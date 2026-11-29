@@ -62,9 +62,7 @@ class ExportUnique(CloudFormationLintRule):
             # are out of scope for this check.
             if not isinstance(name, str):
                 continue
-            exports.setdefault(name, []).append(
-                (output_name, output.get("Condition"))
-            )
+            exports.setdefault(name, []).append((output_name, output.get("Condition")))
 
         for name, entries in exports.items():
             if len(entries) < 2:
@@ -80,7 +78,7 @@ class ExportUnique(CloudFormationLintRule):
                 ]
                 if not duplicates:
                     continue
-                path = ["Outputs", output_name, "Export", "Name"]
+                path: list[str | int] = ["Outputs", output_name, "Export", "Name"]
                 message = (
                     f"Export name {name!r} is also used by output(s) "
                     f"{sorted(duplicates)!r}. Export names must be "
