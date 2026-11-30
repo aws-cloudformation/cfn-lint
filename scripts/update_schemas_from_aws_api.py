@@ -498,11 +498,22 @@ _SAGEMAKER_INSTANCE_TYPE_SHAPES = {
     "aws_sagemaker_transform": "TransformInstanceType",
 }
 
+# SageMaker retired the P2 and P3 generations, but the service model still
+# enumerates them, so unioning the shape enum admits values the service
+# refuses (#5080). Families do not un-retire, so exclude by prefix rather
+# than listing sizes. This is the smaller fix from #5080: it does not cover
+# sizes a property does not offer (for example ml.c8i.large for processing),
+# which needs the EC2 offerings and service quotas passes described there.
+_RETIRED_SAGEMAKER_INSTANCE_PREFIXES = ("ml.p2.", "ml.p3.")
+
 
 def sagemaker_api():
     """Add types the API accepts to the pricing derived enums (#4884).
 
     Runs after update_specs_from_pricing, which only sees priced products.
+    Retired generations are dropped from the union (#5080): the service
+    model enumerates every value the API has ever accepted, including ones
+    the service now refuses.
     """
     service_model = sagemaker_client.meta.service_model
 
@@ -513,7 +524,15 @@ def sagemaker_api():
             resource,
             "instancetype_enum",
             {
-                region: {"enum": sorted(set(values["enum"]) | instance_types)}
+                region: {
+                    "enum": sorted(
+                        value
+                        for value in set(values["enum"]) | instance_types
+                        if not value.startswith(
+                            _RETIRED_SAGEMAKER_INSTANCE_PREFIXES
+                        )
+                    )
+                }
                 for region, values in schema.items()
                 if region != "description"
             },
