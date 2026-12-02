@@ -112,8 +112,13 @@ class Equal:
         # condition can only take one value. Otherwise a branch guarded by
         # an always-false condition stays satisfiable and rules keep
         # validating values that can never be chosen (e.g. E1151 on the
-        # dead branch of an Fn::If). This mirrors the older solver in
-        # cfnlint.conditions._equals.Equal.build_cnf.
+        # dead branch of an Fn::If). Note this deliberately does not
+        # mirror the older solver in cfnlint.conditions._equals: that one
+        # stringifies operands with str(), so a boolean true becomes
+        # "True" and [true, "true"] folds to false. Here operands go
+        # through equals_string, so [true, "true"] folds to true,
+        # matching what CloudFormation actually does (see
+        # EqualsIsUseful). Do not align this fold with the older solver.
         if self.is_static is True:
             object.__setattr__(self, "cnf", BooleanTrue())
         elif self.is_static is False:
