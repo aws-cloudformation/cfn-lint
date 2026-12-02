@@ -62,7 +62,7 @@ class VpcSubnetCidr(CfnLintKeyword):
         return None
 
     def _resources_via_vpc_id(
-        self, validator: Validator, vpc_name: str, resource_type: str
+        self, validator: Validator, vpc_name: str | int, resource_type: str
     ) -> list[str]:
         """Return resources of resource_type attached to the VPC by VpcId.
 
@@ -70,6 +70,8 @@ class VpcSubnetCidr(CfnLintKeyword):
         count. Edges from DependsOn or from any other property do not
         make the resource part of the VPC.
         """
+        if not validator.cfn.graph:
+            return []
         sources: list[str] = []
         graph = validator.cfn.graph.graph
         for source, _, data in graph.in_edges(vpc_name, data=True):
