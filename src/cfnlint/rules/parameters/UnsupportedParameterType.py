@@ -40,7 +40,9 @@ class UnsupportedParameterType(CfnLintKeyword):
         # that form deploys, so W2002 may still warn about it below.
         if instance.startswith("List<") and instance.endswith(">"):
             inner = instance[5:-1]
-            if inner.startswith("AWS::SSM::Parameter::Value<") and inner.endswith(">"):
+            if inner == "AWS::SSM::Parameter::Value" or (
+                inner.startswith("AWS::SSM::Parameter::Value<") and inner.endswith(">")
+            ):
                 return
 
         # Check if it's an SSM or List type but not in the supported list

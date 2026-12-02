@@ -43,7 +43,9 @@ class Types(CfnLintKeyword):
         # that form deploys, so it must not be reported as an error.
         if instance.startswith("List<") and instance.endswith(">"):
             inner = instance[5:-1]
-            if inner.startswith("AWS::SSM::Parameter::Value<") and inner.endswith(">"):
+            if inner == "AWS::SSM::Parameter::Value" or (
+                inner.startswith("AWS::SSM::Parameter::Value<") and inner.endswith(">")
+            ):
                 yield ValidationError(
                     f"{instance!r} is not supported by CloudFormation. "
                     "Lists of Systems Manager parameter types are not "

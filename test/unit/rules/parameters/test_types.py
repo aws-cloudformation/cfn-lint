@@ -75,6 +75,25 @@ def rule():
             ],
         ),
         (
+            "List of bare SSM parameter value type is rejected",
+            "List<AWS::SSM::Parameter::Value>",
+            [
+                ValidationError(
+                    "'List<AWS::SSM::Parameter::Value>' is not "
+                    "supported by CloudFormation.",
+                    rule=Types(),
+                )
+            ],
+        ),
+        (
+            # List<AWS::SSM::Parameter::Name> deploys, so it is not an
+            # error here. W2002 still warns about it (see
+            # test_unsupported_parameter_type.py).
+            "List of SSM parameter names is not an error",
+            "List<AWS::SSM::Parameter::Name>",
+            [],
+        ),
+        (
             "Invalid type (not string)",
             [],
             [],
