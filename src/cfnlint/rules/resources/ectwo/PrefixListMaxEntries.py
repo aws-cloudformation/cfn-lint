@@ -12,7 +12,7 @@ from cfnlint.rules.jsonschema.CfnLintKeyword import CfnLintKeyword
 
 
 class PrefixListMaxEntries(CfnLintKeyword):
-    id = "E3727"
+    id = "E3732"
     shortdesc = "Prefix list entries exceed MaxEntries"
     description = (
         "Check that the number of literal Entries in an "
