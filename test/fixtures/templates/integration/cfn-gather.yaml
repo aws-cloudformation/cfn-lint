@@ -129,3 +129,21 @@ Resources:
       ProvisionedPollerConfig:
         MinimumPollers: 2
         MaximumPollers: 4
+  # E3705: ProvisionedPollerConfig only when Provisioned is true, so
+  # BatchSize 100 fails in the scenario where Provisioned is false
+  FifoConditionalMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt SqsFifoQueue.Arn
+      FunctionName: !Ref FifoProcessor
+      BatchSize: 100
+      ProvisionedPollerConfig: !If
+        - Provisioned
+        - MinimumPollers: 2
+          MaximumPollers: 4
+        - !Ref AWS::NoValue
+Parameters:
+  Environment:
+    Type: String
+Conditions:
+  Provisioned: !Equals [!Ref Environment, prod]
