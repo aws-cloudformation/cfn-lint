@@ -27,7 +27,7 @@
     },
     {
         "Filename": "test/fixtures/templates/integration/cfn-gather.yaml",
-        "Id": "061b93eb-8243-1097-665f-b94dd0931fe2",
+        "Id": "86110aa8-e88d-215c-861d-2c4358df6255",
         "Level": "Informational",
         "Location": {
             "End": {
@@ -43,7 +43,7 @@
                 "LineNumber": 4
             }
         },
-        "Message": "These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: TaskDef (AWS::ECS::TaskDefinition), FargateService (AWS::ECS::Service), AwsvpcTaskDef (AWS::ECS::TaskDefinition), ServiceNoNetConfig (AWS::ECS::Service), FifoQueue (AWS::SQS::Queue), StandardDLQ (AWS::SQS::Queue), RestApi (AWS::ApiGateway::RestApi), CognitoAuthorizer (AWS::ApiGateway::Authorizer), MethodBadAuth (AWS::ApiGateway::Method), RestApi2 (AWS::ApiGateway::RestApi), Deployment (AWS::ApiGateway::Deployment), StageBadApi (AWS::ApiGateway::Stage), SqsFifoQueue (AWS::SQS::Queue), FifoProcessor (AWS::Lambda::Function), FifoMapping (AWS::Lambda::EventSourceMapping), AuroraCluster (AWS::RDS::DBCluster), BadEngineInstance (AWS::RDS::DBInstance). For each listed resource, add Metadata.com.aws.cloudformation.Context. Set 'why' to the resource's purpose or design rationale. If the rationale is not documented, set trust to {src: infer, conf: low, note: \"rationale not documented\"} instead of guessing. Add 'must' as a list only for known constraints whose violation would break the system; otherwise omit it. Leave unlisted resources unchanged.",
+        "Message": "These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: TaskDef (AWS::ECS::TaskDefinition), FargateService (AWS::ECS::Service), AwsvpcTaskDef (AWS::ECS::TaskDefinition), ServiceNoNetConfig (AWS::ECS::Service), FifoQueue (AWS::SQS::Queue), StandardDLQ (AWS::SQS::Queue), RestApi (AWS::ApiGateway::RestApi), CognitoAuthorizer (AWS::ApiGateway::Authorizer), MethodBadAuth (AWS::ApiGateway::Method), RestApi2 (AWS::ApiGateway::RestApi), Deployment (AWS::ApiGateway::Deployment), StageBadApi (AWS::ApiGateway::Stage), SqsFifoQueue (AWS::SQS::Queue), FifoProcessor (AWS::Lambda::Function), FifoMapping (AWS::Lambda::EventSourceMapping), AuroraCluster (AWS::RDS::DBCluster), BadEngineInstance (AWS::RDS::DBInstance), FifoProvisionedMapping (AWS::Lambda::EventSourceMapping). For each listed resource, add Metadata.com.aws.cloudformation.Context. Set 'why' to the resource's purpose or design rationale. If the rationale is not documented, set trust to {src: infer, conf: low, note: \"rationale not documented\"} instead of guessing. Add 'must' as a list only for known constraints whose violation would break the system; otherwise omit it. Leave unlisted resources unchanged.",
         "ParentId": null,
         "Rule": {
             "Description": "Check for a machine-readable Metadata.com.aws.cloudformation.Context block on the template and on architecture-relevant resources. Incidental framework resources, subordinate types such as AWS::Logs::LogGroup, and resource policies (AWS::IAM::Policy, BucketPolicy, TopicPolicy, QueuePolicy, Lambda::Permission) are not expected to carry one.",
@@ -505,7 +505,7 @@
     },
     {
         "Filename": "test/fixtures/templates/integration/cfn-gather.yaml",
-        "Id": "1d33dd89-7cd8-1c7e-4b45-0412f7a5bb8e",
+        "Id": "cb760029-943f-34e0-3bc7-55dd8157cfd3",
         "Level": "Error",
         "Location": {
             "End": {
@@ -526,10 +526,10 @@
         "Message": "15 is greater than the maximum of 10",
         "ParentId": null,
         "Rule": {
-            "Description": "When an EventSourceMapping references a FIFO SQS queue, the BatchSize must be at most 10",
+            "Description": "When an EventSourceMapping references a FIFO SQS queue, the BatchSize must be at most 10, or at most 10000 when ProvisionedPollerConfig is set (provisioned mode)",
             "Id": "E3705",
-            "ShortDescription": "Validate SQS FIFO queue EventSourceMapping BatchSize is at most 10",
-            "Source": "https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html"
+            "ShortDescription": "Validate SQS FIFO queue EventSourceMapping BatchSize maximum",
+            "Source": "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html"
         }
     },
     {

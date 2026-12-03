@@ -14,12 +14,15 @@ from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema, Schema
 
 class EventSourceMappingSqsFifoBatchSize(CfnLintJsonSchema):
     id = "E3705"
-    shortdesc = "Validate SQS FIFO queue EventSourceMapping BatchSize is at most 10"
+    shortdesc = "Validate SQS FIFO queue EventSourceMapping BatchSize maximum"
     description = (
         "When an EventSourceMapping references a FIFO SQS queue, "
-        "the BatchSize must be at most 10"
+        "the BatchSize must be at most 10, or at most 10000 when "
+        "ProvisionedPollerConfig is set (provisioned mode)"
     )
-    source_url = "https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html"
+    source_url = (
+        "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html"
+    )
     tags = ["resources", "lambda", "sqs"]
 
     def __init__(self) -> None:

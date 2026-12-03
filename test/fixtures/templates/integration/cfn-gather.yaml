@@ -118,3 +118,14 @@ Resources:
       DBClusterIdentifier: !Ref AuroraCluster
       DBInstanceClass: db.r5.large
       Engine: aurora-postgresql
+  # E3705: no error, provisioned mode allows BatchSize up to 10000
+  FifoProvisionedMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt SqsFifoQueue.Arn
+      FunctionName: !Ref FifoProcessor
+      BatchSize: 1000
+      MaximumBatchingWindowInSeconds: 5
+      ProvisionedPollerConfig:
+        MinimumPollers: 2
+        MaximumPollers: 4
