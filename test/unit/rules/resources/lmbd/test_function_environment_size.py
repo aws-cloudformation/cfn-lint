@@ -340,6 +340,175 @@ def test_validate(instance, expected, rule, validator):
                 ),
             ],
         ),
+        (
+            "Fn::Sub list mapping with escape, local map, dot attr, unbound param",
+            {
+                "BIG": {
+                    "Fn::Sub": [
+                        "${!Literal}-${Part}-${Role.Arn}-${UnboundParam}",
+                        {"Part": "a" * 4085, "Num": 12},
+                    ]
+                },
+            },
+            {"Parameters": {"UnboundParam": {"Type": "String"}}},
+            [
+                ValidationError(
+                    "Lambda environment variables total size (4108) "
+                    "exceeds the 4 KB (4096 bytes) limit",
+                    rule=FunctionEnvironmentSize(),
+                ),
+            ],
+        ),
+        (
+            "Nested Fn::If with unresolvable branches picks smaller bound",
+            {
+                "K": {
+                    "Fn::Join": [
+                        "",
+                        [
+                            {
+                                "Fn::If": [
+                                    "Cond",
+                                    {
+                                        "Fn::Sub": [
+                                            "${Part}-${UnboundParam}",
+                                            {"Part": "a" * 4100},
+                                        ]
+                                    },
+                                    {
+                                        "Fn::Sub": [
+                                            "${Part}-${UnboundParam}",
+                                            {"Part": "b" * 4095},
+                                        ]
+                                    },
+                                ]
+                            }
+                        ],
+                    ]
+                },
+            },
+            {
+                "Parameters": {
+                    "Env": {"Type": "String"},
+                    "UnboundParam": {"Type": "String"},
+                },
+                "Conditions": {"Cond": {"Fn::Equals": [{"Ref": "Env"}, "prod"]}},
+            },
+            [
+                ValidationError(
+                    "Lambda environment variables total size (4104) "
+                    "exceeds the 4 KB (4096 bytes) limit",
+                    rule=FunctionEnvironmentSize(),
+                ),
+            ],
+        ),
+        (
+            "Nested Fn::If reuses outer condition and skips unsatisfiable branch",
+            {
+                "Fn::If": [
+                    "Cond",
+                    {
+                        "K": {
+                            "Fn::Join": [
+                                "",
+                                [
+                                    {
+                                        "Fn::If": [
+                                            "Cond",
+                                            {
+                                                "Fn::Sub": [
+                                                    "${Part}-${UnboundParam}",
+                                                    {"Part": "a" * 4100},
+                                                ]
+                                            },
+                                            "ok",
+                                        ]
+                                    }
+                                ],
+                            ]
+                        }
+                    },
+                    {"Ref": "AWS::NoValue"},
+                ],
+            },
+            {
+                "Parameters": {
+                    "Env": {"Type": "String"},
+                    "UnboundParam": {"Type": "String"},
+                },
+                "Conditions": {"Cond": {"Fn::Equals": [{"Ref": "Env"}, "prod"]}},
+            },
+            [
+                ValidationError(
+                    "Lambda environment variables total size (4109) "
+                    "exceeds the 4 KB (4096 bytes) limit",
+                    rule=FunctionEnvironmentSize(),
+                ),
+            ],
+        ),
+        (
+            "Nested Fn::If with non-string condition evaluates both branches",
+            {
+                "K": {
+                    "Fn::Join": [
+                        "",
+                        [
+                            {
+                                "Fn::If": [
+                                    123,
+                                    {
+                                        "Fn::Sub": [
+                                            "${Part}-${UnboundParam}",
+                                            {"Part": "a" * 4100},
+                                        ]
+                                    },
+                                    {
+                                        "Fn::Sub": [
+                                            "${Part}-${UnboundParam}",
+                                            {"Part": "b" * 4095},
+                                        ]
+                                    },
+                                ]
+                            }
+                        ],
+                    ]
+                },
+            },
+            {"Parameters": {"UnboundParam": {"Type": "String"}}},
+            [
+                ValidationError(
+                    "Lambda environment variables total size (4104) "
+                    "exceeds the 4 KB (4096 bytes) limit",
+                    rule=FunctionEnvironmentSize(),
+                ),
+            ],
+        ),
+        (
+            "Fn::Join dynamic delimiter and non-scalar/malformed intrinsics",
+            {
+                "JOIN_DELIM_FN": {
+                    "Fn::Join": [
+                        {"Fn::Sub": ["${D}-${UnboundParam}", {"D": "-"}]},
+                        ["a" * 2048, "b" * 2048, None],
+                    ]
+                },
+                "JOIN_DELIM_BAD": {"Fn::Join": [123, ["x", "y"]]},
+                "JOIN_BAD_SHAPE": {"Fn::Join": [","]},
+                "JOIN_BAD_VALUES": {"Fn::Join": [",", "not-a-list"]},
+                "SUB_BAD": {"Fn::Sub": ["only-one"]},
+                "IF_BAD": {"Fn::If": ["Cond", "a"]},
+                "IF_NON_STR_COND": {"Fn::If": [123, "a", "b"]},
+                123: "non-string-key-ignored",
+            },
+            {"Parameters": {"UnboundParam": {"Type": "String"}}},
+            [
+                ValidationError(
+                    "Lambda environment variables total size (4230) "
+                    "exceeds the 4 KB (4096 bytes) limit",
+                    rule=FunctionEnvironmentSize(),
+                ),
+            ],
+        ),
     ],
 )
 def test_validate_intrinsics(name, instance, template, expected, rule, validator):
