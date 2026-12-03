@@ -1368,9 +1368,7 @@ ElasticLoadBalancer -> MyEC2Instance [key=0, source_paths="[\\"Properties\\", \\
         for _ in range(25):
             nested = {"Key": [nested]}
 
-        results = template.get_object_without_nested_conditions(
-            nested, ["Resources"]
-        )
+        results = template.get_object_without_nested_conditions(nested, ["Resources"])
         self.assertEqual(results, [{"Object": nested, "Scenario": None}])
 
     def test_get_condition_scenarios_below_path(self):

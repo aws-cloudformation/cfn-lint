@@ -1186,9 +1186,9 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                     )
                     for condition_name, condition_values in result.items():
                         if condition_name in results:
-                            results[condition_name] = results[
-                                condition_name
-                            ].union(condition_values)
+                            results[condition_name] = results[condition_name].union(
+                                condition_values
+                            )
                         else:
                             results[condition_name] = condition_values
 
