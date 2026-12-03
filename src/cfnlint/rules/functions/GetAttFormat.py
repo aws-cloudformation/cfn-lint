@@ -42,8 +42,20 @@ class GetAttFormat(CfnLintKeyword):
         self, validator: Validator, _, instance: Any, schema: Any
     ) -> ValidationResult:
         fmt = schema.get("format")
-        if not fmt or fmt in self._exceptions:
+        if fmt and fmt in self._exceptions:
             return
+
+        if not fmt:
+            # The destination may carry its formats only in an anyOf.
+            # compare_schemas handles that shape, so only skip when
+            # no format exists anywhere in the schema.
+            any_of_formats = [
+                subschema.get("format")
+                for subschema in schema.get("anyOf", [])
+                if subschema.get("format") is not None
+            ]
+            if not any_of_formats or all(f in self._exceptions for f in any_of_formats):
+                return
 
         resource, attr = instance[0:2]
 
