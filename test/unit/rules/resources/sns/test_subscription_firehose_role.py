@@ -75,6 +75,44 @@ def rule():
                 "when 'Protocol' is 'firehose'"
             ),
         ),
+        # Valid: inline Topic subscriptions with other protocols
+        (
+            {
+                "Subscription": [
+                    {
+                        "Protocol": "sqs",
+                        "Endpoint": "arn:aws:sqs:us-east-1:123456789012:q",
+                    },
+                    {"Protocol": {"Ref": "Protocol"}, "Endpoint": _endpoint},
+                ]
+            },
+            0,
+            None,
+        ),
+        # Valid: Topic without inline subscriptions
+        (
+            {"TopicName": "topic"},
+            0,
+            None,
+        ),
+        # Invalid: inline Topic subscription with firehose
+        (
+            {
+                "Subscription": [
+                    {
+                        "Protocol": "sqs",
+                        "Endpoint": "arn:aws:sqs:us-east-1:123456789012:q",
+                    },
+                    {"Protocol": "firehose", "Endpoint": _endpoint},
+                ]
+            },
+            1,
+            (
+                "An inline Topic Subscription cannot use the 'firehose' protocol "
+                "because it has no SubscriptionRoleArn; use an "
+                "AWS::SNS::Subscription resource instead"
+            ),
+        ),
     ],
 )
 def test_validate(instance, expected_count, expected_message, rule, validator):

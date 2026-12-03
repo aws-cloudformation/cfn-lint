@@ -18,14 +18,19 @@ class SubscriptionFirehoseRole(CfnLintJsonSchema):
     description = (
         "When an SNS Subscription Protocol is 'firehose', SubscriptionRoleArn "
         "must be specified. SNS rejects the subscription with 'Delivery protocol "
-        "firehose can only be subscribed with subscription role arn'."
+        "firehose can only be subscribed with subscription role arn'. An inline "
+        "AWS::SNS::Topic Subscription has no SubscriptionRoleArn, so it cannot "
+        "use the 'firehose' protocol."
     )
     source_url = "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-sns-subscription.html#cfn-sns-subscription-subscriptionrolearn"
     tags = ["resources", "sns"]
 
     def __init__(self) -> None:
         super().__init__(
-            keywords=["Resources/AWS::SNS::Subscription/Properties"],
+            keywords=[
+                "Resources/AWS::SNS::Subscription/Properties",
+                "Resources/AWS::SNS::Topic/Properties",
+            ],
             schema_details=SchemaDetails(
                 module=cfnlint.data.schemas.extensions.aws_sns_subscription,
                 filename="subscription_firehose_role.json",
@@ -33,4 +38,10 @@ class SubscriptionFirehoseRole(CfnLintJsonSchema):
         )
 
     def message(self, instance: Any, err: ValidationError) -> str:
+        if err.validator == "not":
+            return (
+                "An inline Topic Subscription cannot use the 'firehose' protocol "
+                "because it has no SubscriptionRoleArn; use an "
+                "AWS::SNS::Subscription resource instead"
+            )
         return f"{err.message} when 'Protocol' is 'firehose'"
