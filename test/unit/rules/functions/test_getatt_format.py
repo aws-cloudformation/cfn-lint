@@ -104,6 +104,61 @@ def template():
                 )
             ],
         ),
+        (
+            "Valid GetAtt matching one format in an anyOf destination",
+            ["MyVpc", "VpcId"],
+            {
+                "anyOf": [
+                    {"format": "AWS::KMS::Key.Arn"},
+                    {"format": "AWS::EC2::VPC.Id"},
+                ]
+            },
+            [],
+        ),
+        (
+            "Invalid GetAtt matching no format in an anyOf destination",
+            ["MyBucket", "Arn"],
+            {
+                "anyOf": [
+                    {"format": "AWS::KMS::Key.Arn"},
+                    {"format": "AWS::KMS::Key.Id"},
+                    {"format": "AWS::KMS::Alias.AliasName"},
+                ]
+            },
+            [
+                ValidationError(
+                    "{'Fn::GetAtt': ['MyBucket', 'Arn']} "
+                    "does not match destination format of "
+                    "['AWS::KMS::Key.Arn', 'AWS::KMS::Key.Id', "
+                    "'AWS::KMS::Alias.AliasName']",
+                    rule=GetAttFormat(),
+                )
+            ],
+        ),
+        (
+            "Valid GetAtt with no format anywhere in the destination",
+            ["MyBucket", "Arn"],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt to a resource that is not in the template",
+            ["MyModuleSubResource", "Arn"],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt with a non-string attribute name",
+            ["MyBucket", {"Ref": "Attr"}],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt with a non-string resource name",
+            [{"Ref": "Resource"}, "Arn"],
+            {"type": "string"},
+            [],
+        ),
     ],
 )
 def test_validate(name, instance, schema, expected, rule, validator):
