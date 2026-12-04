@@ -5,7 +5,6 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
-import os
 from abc import ABC, abstractmethod
 from collections import deque
 from copy import deepcopy
@@ -28,6 +27,7 @@ from cfnlint.helpers import (
     TRANSFORM_SAM,
     get_partition,
     get_url_suffix,
+    resolve_local_template_path,
 )
 from cfnlint.schema import PROVIDER_SCHEMA_MANAGER, AttributeDict
 
@@ -460,20 +460,8 @@ def _nested_stack_get_atts(filename: str, template_url: str) -> None | Attribute
     ):
         return None
 
-    # Block absolute paths specified directly in the template
-    if os.path.isabs(template_url):
-        return None
-
-    # realpath so symlinks can't escape the containment check below
-    base_dir = os.path.dirname(os.path.realpath(filename))
-    template_path = os.path.realpath(os.path.join(base_dir, template_url))
-
-    # the nested template must stay inside the working directory
-    cwd = os.path.realpath(os.getcwd())
-    try:
-        if os.path.commonpath([cwd, template_path]) != cwd:
-            return None
-    except ValueError:
+    template_path = resolve_local_template_path(filename, template_url)
+    if template_path is None:
         return None
 
     if re.match(REGEX_DYN_REF, template_path):
