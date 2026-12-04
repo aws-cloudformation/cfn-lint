@@ -141,6 +141,24 @@ def template():
             {"type": "string"},
             [],
         ),
+        (
+            "Valid GetAtt to a resource that is not in the template",
+            ["MyModuleSubResource", "Arn"],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt with a non-string attribute name",
+            ["MyBucket", {"Ref": "Attr"}],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt with a non-string resource name",
+            [{"Ref": "Resource"}, "Arn"],
+            {"type": "string"},
+            [],
+        ),
     ],
 )
 def test_validate(name, instance, schema, expected, rule, validator):
