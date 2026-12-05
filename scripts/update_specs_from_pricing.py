@@ -427,11 +427,6 @@ def main():
     """main function"""
     configure_logging()
 
-    write_output(
-        "aws_ec2_instance",
-        "instancetype_enum",
-        get_results("AmazonEC2", ["Compute Instance", "Compute Instance (bare metal)"]),
-    )
     write_output("aws_amazonmq_broker", "instancetype_enum", get_mq_pricing())
     get_rds_pricing()
     write_output(
