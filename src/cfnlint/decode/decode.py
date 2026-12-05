@@ -89,9 +89,17 @@ def _decode(
             def yaml_match(scanner_err: ScannerError = err) -> Match:
                 return create_match_yaml_parser_error(scanner_err, filename)
 
-            template, matches = _json_fallback(
-                json_f, payload, filename, err, yaml_match
-            )
+            # Prefer the text cfn_yaml already read: re-reading stdin
+            # would give an empty stream (#5101).
+            text = getattr(err, "cfn_yaml_text", None)
+            if isinstance(text, str):
+                template, matches = _json_fallback(
+                    cfn_json.loads, text, filename, err, yaml_match
+                )
+            else:
+                template, matches = _json_fallback(
+                    json_f, payload, filename, err, yaml_match
+                )
         else:
             matches = [create_match_yaml_parser_error(err, filename)]
     except ReaderError as err:
@@ -103,7 +111,22 @@ def _decode(
                 filename, f"Template could not be parsed: {reader_err}"
             )
 
-        template, matches = _json_fallback(json_f, payload, filename, err, reader_match)
+        # Parse the text cfn_yaml already read instead of reading again:
+        # stdin is exhausted by the time the error arrives (#5101).  Skip
+        # the retry when U+FFFE or U+FFFF appears anywhere in the text,
+        # since CloudFormation rejects both and the YAML reader only
+        # reports the first character it rejected.
+        text = getattr(err, "cfn_yaml_text", None)
+        if isinstance(text, str) and ("\ufffe" in text or "\uffff" in text):
+            matches = [reader_match()]
+        elif isinstance(text, str):
+            template, matches = _json_fallback(
+                cfn_json.loads, text, filename, err, reader_match
+            )
+        else:
+            template, matches = _json_fallback(
+                json_f, payload, filename, err, reader_match
+            )
     except (YAMLError, Exception) as err:
         matches = [create_match_file_error(filename, str(err))]
 
