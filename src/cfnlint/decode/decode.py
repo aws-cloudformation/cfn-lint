@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Tuple, Union
 
 from yaml import YAMLError
 from yaml.parser import ParserError
+from yaml.reader import ReaderError
 from yaml.scanner import ScannerError
 
 from cfnlint.decode import cfn_json, cfn_yaml
@@ -84,56 +85,86 @@ def _decode(
             ]
             or err.problem.startswith("found unknown escape character")
         ):
-            try:
-                template = json_f(payload)
-            except cfn_json.JSONDecodeError as json_errs:
-                for json_err in json_errs.matches:
-                    matches.append(
-                        Match(
-                            message=json_err.message,
-                            filename=filename,
-                            linenumber=json_err.linenumber,
-                            columnnumber=json_err.columnnumber,
-                            linenumberend=json_err.linenumberend,
-                            columnnumberend=json_err.columnnumberend,
-                            rule=json_err.rule,
-                            parent_id=json_err.parent_id,
-                        )
-                    )
-            except JSONDecodeError as json_err:
-                if hasattr(json_err, "msg"):
-                    if json_err.msg in [
-                        "No JSON object could be decoded",
-                        "Expecting value",
-                    ]:  # pylint: disable=no-member
-                        matches = [create_match_yaml_parser_error(err, filename)]
-                    else:
-                        matches = [create_match_json_parser_error(json_err, filename)]
-            except Exception as json_err:  # pylint: disable=W0703
-                LOGGER.error("Template %s is malformed: %s", filename, err.problem)
-                LOGGER.error(
-                    "Tried to parse %s as JSON but got error: %s",
-                    filename,
-                    str(json_err),
-                )
-                return (
-                    None,
-                    [
-                        create_match_file_error(
-                            filename,
-                            f"Tried to parse {filename} as JSON but got error:"
-                            f" {str(json_err)}",
-                        )
-                    ],
-                )
+
+            def yaml_match(scanner_err: ScannerError = err) -> Match:
+                return create_match_yaml_parser_error(scanner_err, filename)
+
+            template, matches = _json_fallback(
+                json_f, payload, filename, err, yaml_match
+            )
         else:
             matches = [create_match_yaml_parser_error(err, filename)]
+    except ReaderError as err:
+        # cfn_yaml only lets ReaderError through for characters JSON
+        # allows raw in strings (U+007F and U+0080 to U+009F), so retry
+        # as JSON before reporting the reader error.
+        def reader_match(reader_err: ReaderError = err) -> Match:
+            return create_match_file_error(
+                filename, f"Template could not be parsed: {reader_err}"
+            )
+
+        template, matches = _json_fallback(json_f, payload, filename, err, reader_match)
     except (YAMLError, Exception) as err:
         matches = [create_match_file_error(filename, str(err))]
 
     if matches:
         return None, matches
     return template, matches
+
+
+def _json_fallback(
+    json_f: Callable,
+    payload: str | None,
+    filename: str | None,
+    yaml_err: Exception,
+    yaml_match: Callable[[], Match],
+) -> Decode:
+    """Retry payload as JSON after a YAML parse failure.
+
+    yaml_match builds the match to report when the payload does not parse
+    as JSON either; it is only called in that case.
+    """
+    try:
+        return json_f(payload), []
+    except cfn_json.JSONDecodeError as json_errs:
+        return None, [
+            Match(
+                message=json_err.message,
+                filename=filename,
+                linenumber=json_err.linenumber,
+                columnnumber=json_err.columnnumber,
+                linenumberend=json_err.linenumberend,
+                columnnumberend=json_err.columnnumberend,
+                rule=json_err.rule,
+                parent_id=json_err.parent_id,
+            )
+            for json_err in json_errs.matches
+        ]
+    except JSONDecodeError as json_err:
+        if hasattr(json_err, "msg"):
+            if json_err.msg in [
+                "No JSON object could be decoded",
+                "Expecting value",
+            ]:  # pylint: disable=no-member
+                return None, [yaml_match()]
+            return None, [create_match_json_parser_error(json_err, filename)]
+        return None, []
+    except Exception as json_err:  # pylint: disable=W0703
+        LOGGER.error("Template %s is malformed: %s", filename, yaml_err)
+        LOGGER.error(
+            "Tried to parse %s as JSON but got error: %s",
+            filename,
+            str(json_err),
+        )
+        return (
+            None,
+            [
+                create_match_file_error(
+                    filename,
+                    f"Tried to parse {filename} as JSON but got error: {str(json_err)}",
+                )
+            ],
+        )
 
 
 def create_match_yaml_parser_error(parser_error, filename):

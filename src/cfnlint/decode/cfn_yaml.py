@@ -24,6 +24,7 @@ except ImportError:
 
 from yaml.constructor import ConstructorError, SafeConstructor
 from yaml.parser import ParserError
+from yaml.reader import ReaderError
 from yaml.scanner import ScannerError
 
 from cfnlint.decode.mark import Mark
@@ -469,6 +470,27 @@ def loads(yaml_string, fname=None):
     except (ScannerError, ParserError):
         # Let YAML parsing errors bubble up so decode.py can handle JSON fallback
         raise
+    except ReaderError as exc:
+        # JSON allows U+007F and U+0080 to U+009F raw in strings, but the
+        # YAML reader rejects them, so let those bubble up for the JSON
+        # fallback in decode.py.  Anything else (for example U+FFFE, which
+        # CloudFormation also rejects) stays a parse error below.
+        if isinstance(exc.character, int) and (
+            exc.character == 0x7F or 0x80 <= exc.character <= 0x9F
+        ):
+            raise
+        raise CfnParseError(
+            fname,
+            [
+                build_match(
+                    filename=fname,
+                    message=f"Template could not be parsed: {str(exc)}",
+                    line_number=0,
+                    column_number=0,
+                    key="",
+                )
+            ],
+        ) from exc
     except Exception as exc:
         raise CfnParseError(
             fname,
