@@ -837,6 +837,8 @@
      "certificate"
     ]
    },
+   "deletemembercertificate": {},
+   "deletemembercertificateauthority": {},
    "describeacmeaccount": {
     "Resources": [
      "acme-endpoint"
@@ -878,6 +880,8 @@
      "certificate"
     ]
    },
+   "getinventoryconfiguration": {},
+   "getinventoryinsights": {},
    "importcertificate": {
     "Resources": [
      "certificate"
@@ -905,6 +909,9 @@
     ]
    },
    "listcertificates": {},
+   "listinventoryfindings": {},
+   "listinventoryrelatedresources": {},
+   "listinventoryusages": {},
    "listtagsforcertificate": {
     "Resources": [
      "certificate"
@@ -918,6 +925,7 @@
     ]
    },
    "putaccountconfiguration": {},
+   "putinventoryconfiguration": {},
    "removetagsfromcertificate": {
     "Resources": [
      "certificate"
@@ -928,12 +936,14 @@
      "certificate"
     ]
    },
+   "renewmembercertificate": {},
    "requestcertificate": {},
    "resendvalidationemail": {
     "Resources": [
      "certificate"
     ]
    },
+   "restoremembercertificateauthority": {},
    "revokeacmeaccount": {
     "Resources": [
      "acme-endpoint"
@@ -949,7 +959,10 @@
      "certificate"
     ]
    },
+   "revokemembercertificate": {},
+   "revokememberissuedcertificate": {},
    "searchcertificates": {},
+   "searchinventory": {},
    "tagresource": {
     "Resources": [
      "acme-domain-validation",
@@ -983,7 +996,9 @@
     "Resources": [
      "certificate"
     ]
-   }
+   },
+   "updatemembercertificateauthority": {},
+   "updatemembercertificateoptions": {}
   },
   "Resources": {
    "acme-domain-validation": {
@@ -1023,7 +1038,17 @@
  "acm-pca": {
   "Actions": {
    "createcertificateauthority": {},
+   "createcertificateauthorityassociation": {
+    "Resources": [
+     "certificate-authority"
+    ]
+   },
    "createcertificateauthorityauditreport": {
+    "Resources": [
+     "certificate-authority"
+    ]
+   },
+   "createcertificateauthorityreplica": {
     "Resources": [
      "certificate-authority"
     ]
@@ -1034,6 +1059,11 @@
     ]
    },
    "deletecertificateauthority": {
+    "Resources": [
+     "certificate-authority"
+    ]
+   },
+   "deletecertificateauthorityassociation": {
     "Resources": [
      "certificate-authority"
     ]
@@ -1089,6 +1119,16 @@
     ]
    },
    "listcertificateauthorities": {},
+   "listcertificateauthorityassociations": {
+    "Resources": [
+     "certificate-authority"
+    ]
+   },
+   "listcertificateauthorityreplicas": {
+    "Resources": [
+     "certificate-authority"
+    ]
+   },
    "listpermissions": {
     "Resources": [
      "certificate-authority"
@@ -1150,6 +1190,7 @@
      "AutomationRule"
     ]
    },
+   "deleteorganizationenrollmentconfiguration": {},
    "disassociateaccounts": {},
    "getautomationevent": {},
    "getautomationrule": {
@@ -1165,6 +1206,8 @@
    "listautomationrulepreview": {},
    "listautomationrulepreviewsummaries": {},
    "listautomationrules": {},
+   "listorganizationalunits": {},
+   "listorganizationenrollmentconfigurations": {},
    "listrecommendedactions": {},
    "listrecommendedactionsummaries": {},
    "listtagsforresource": {
@@ -1172,6 +1215,7 @@
      "AutomationRule"
     ]
    },
+   "putorganizationenrollmentconfiguration": {},
    "rollbackautomationevent": {},
    "startautomationevent": {},
    "tagresource": {
@@ -1221,12 +1265,39 @@
   },
   "Resources": {}
  },
+ "agent-discovery": {
+  "Actions": {
+   "searchpublicrecords": {}
+  },
+  "Resources": {}
+ },
  "agent-registry": {
   "Actions": {
+   "associatepublisher": {
+    "Resources": [
+     "publisher",
+     "registry-record"
+    ]
+   },
+   "completeregistryrecordtokenauth": {
+    "Resources": [
+     "registry"
+    ]
+   },
+   "createpublisher": {
+    "Resources": [
+     "publisher"
+    ]
+   },
    "createregistry": {},
    "createregistryrecord": {
     "Resources": [
      "registry"
+    ]
+   },
+   "deletepublisher": {
+    "Resources": [
+     "publisher"
     ]
    },
    "deleteregistry": {
@@ -1241,12 +1312,23 @@
    },
    "deleteresourcepolicy": {
     "Resources": [
+     "publisher",
      "registry"
+    ]
+   },
+   "disassociatepublisher": {
+    "Resources": [
+     "registry-record"
     ]
    },
    "getdiscoverableregistryrecord": {
     "Resources": [
      "registry-record"
+    ]
+   },
+   "getpublisher": {
+    "Resources": [
+     "publisher"
     ]
    },
    "getregistry": {
@@ -1261,6 +1343,7 @@
    },
    "getresourcepolicy": {
     "Resources": [
+     "publisher",
      "registry"
     ]
    },
@@ -1274,6 +1357,12 @@
      "registry"
     ]
    },
+   "listpublisherassociations": {
+    "Resources": [
+     "publisher"
+    ]
+   },
+   "listpublishers": {},
    "listregistries": {},
    "listregistryrecords": {
     "Resources": [
@@ -1282,13 +1371,25 @@
    },
    "listtagsforresource": {
     "Resources": [
+     "publisher",
      "registry",
      "registry-record"
     ]
    },
-   "putresourcepolicy": {
+   "putrecordvisibilityconfiguration": {
     "Resources": [
      "registry"
+    ]
+   },
+   "putresourcepolicy": {
+    "Resources": [
+     "publisher",
+     "registry"
+    ]
+   },
+   "quarantineregisteredworkload": {
+    "Resources": [
+     "registry-record"
     ]
    },
    "searchdiscoverableregistryrecords": {
@@ -1303,13 +1404,25 @@
    },
    "tagresource": {
     "Resources": [
+     "publisher",
      "registry",
+     "registry-record"
+    ]
+   },
+   "unquarantineregisteredworkload": {
+    "Resources": [
      "registry-record"
     ]
    },
    "untagresource": {
     "Resources": [
+     "publisher",
      "registry",
+     "registry-record"
+    ]
+   },
+   "updatepublisherassociationapprovalstatus": {
+    "Resources": [
      "registry-record"
     ]
    },
@@ -1327,9 +1440,22 @@
     "Resources": [
      "registry-record"
     ]
+   },
+   "validatepublisher": {
+    "Resources": [
+     "publisher"
+    ]
    }
   },
   "Resources": {
+   "publisher": {
+    "ARNFormats": [
+     "arn:${Partition}:agent-registry::${Account}:publisher/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "registry": {
     "ARNFormats": [
      "arn:${Partition}:agent-registry:${Region}:${Account}:registry/.*"
@@ -1386,6 +1512,36 @@
      "agentspace"
     ]
    },
+   "batchcreateaccessprofileassignment": {
+    "Resources": [
+     "access-profile",
+     "agentspace"
+    ]
+   },
+   "batchdeleteaccessprofileassignment": {
+    "Resources": [
+     "access-profile",
+     "agentspace"
+    ]
+   },
+   "batchdeleteaccessprofileentitlement": {
+    "Resources": [
+     "access-profile",
+     "agentspace"
+    ]
+   },
+   "batchputaccessprofileentitlement": {
+    "Resources": [
+     "access-profile",
+     "agentspace"
+    ]
+   },
+   "completeuserassociation": {},
+   "createaccessprofile": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
    "createaccesstoken": {
     "Resources": [
      "agentspace"
@@ -1436,6 +1592,12 @@
      "agentspace"
     ]
    },
+   "deleteaccessprofile": {
+    "Resources": [
+     "access-profile",
+     "agentspace"
+    ]
+   },
    "deleteagentspace": {
     "Resources": [
      "agentspace"
@@ -1466,6 +1628,7 @@
      "agentspace"
     ]
    },
+   "deleteuserassociation": {},
    "deregisterservice": {
     "Resources": [
      "service"
@@ -1509,6 +1672,12 @@
    },
    "endchatforcase": {
     "Resources": [
+     "agentspace"
+    ]
+   },
+   "getaccessprofile": {
+    "Resources": [
+     "access-profile",
      "agentspace"
     ]
    },
@@ -1590,7 +1759,27 @@
      "agentspace"
     ]
    },
+   "getuserassociation": {},
    "initiatechatforcase": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "initiateserviceregistration": {},
+   "initiateuserassociation": {},
+   "listaccessprofileassignments": {
+    "Resources": [
+     "access-profile",
+     "agentspace"
+    ]
+   },
+   "listaccessprofileentitlements": {
+    "Resources": [
+     "access-profile",
+     "agentspace"
+    ]
+   },
+   "listaccessprofiles": {
     "Resources": [
      "agentspace"
     ]
@@ -1694,6 +1883,7 @@
      "agentspace"
     ]
    },
+   "listuserassociations": {},
    "listwebhooks": {
     "Resources": [
      "agentspace",
@@ -1743,6 +1933,17 @@
      "agentspace",
      "private-connection",
      "service"
+    ]
+   },
+   "updateaccessprofile": {
+    "Resources": [
+     "access-profile",
+     "agentspace"
+    ]
+   },
+   "updateaccessprofilesorder": {
+    "Resources": [
+     "agentspace"
     ]
    },
    "updateagentspace": {
@@ -1811,6 +2012,7 @@
      "agentspace"
     ]
    },
+   "updateuserassociation": {},
    "validateawsassociations": {
     "Resources": [
      "agentspace"
@@ -1818,6 +2020,11 @@
    }
   },
   "Resources": {
+   "access-profile": {
+    "ARNFormats": [
+     "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
+    ]
+   },
    "agentspace": {
     "ARNFormats": [
      "arn:${Partition}:aidevops:${Region}:${Account}:agentspace/.*"
@@ -2678,6 +2885,458 @@
    }
   }
  },
+ "amplifygen3": {
+  "Actions": {
+   "acceptforkpullrequestdeployment": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "allowvendedlogdeliveryforresource": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "associatewebacl": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "cancelgradualrollout": {
+    "Resources": [
+     "Alias"
+    ]
+   },
+   "connect": {
+    "Resources": [
+     "Branch"
+    ]
+   },
+   "createapp": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "createdeployment": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "createdomainassociation": {
+    "Resources": [
+     "DomainAssociation"
+    ]
+   },
+   "createenvironment": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "createintegrationconfiguration": {
+    "Resources": [
+     "IntegrationConfiguration"
+    ]
+   },
+   "createintegrationconnection": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "createnetworkconnector": {
+    "Resources": [
+     "NetworkConnector"
+    ]
+   },
+   "createsourceupload": {},
+   "deletealias": {
+    "Resources": [
+     "Alias"
+    ]
+   },
+   "deleteapp": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "deletebackendfromapp": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "deletebranch": {
+    "Resources": [
+     "Branch"
+    ]
+   },
+   "deletedeployment": {
+    "Resources": [
+     "Deployment"
+    ]
+   },
+   "deletedomainassociation": {
+    "Resources": [
+     "DomainAssociation"
+    ]
+   },
+   "deleteenvironment": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "deleteenvironmentvariables": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "deletegitconnection": {},
+   "deleteidentityproviderconfig": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "deleteintegrationconfiguration": {
+    "Resources": [
+     "IntegrationConfiguration"
+    ]
+   },
+   "deleteintegrationconnection": {},
+   "deletenetworkconnector": {
+    "Resources": [
+     "NetworkConnector"
+    ]
+   },
+   "deletesourceupload": {},
+   "disableaccesscontrol": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "disassociatewebacl": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "enableaccesscontrol": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "getaccesscontrol": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "getalias": {
+    "Resources": [
+     "Alias"
+    ]
+   },
+   "getapikey": {
+    "Resources": [
+     "Branch"
+    ]
+   },
+   "getapp": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "getbranch": {
+    "Resources": [
+     "Branch"
+    ]
+   },
+   "getdeployment": {
+    "Resources": [
+     "Deployment"
+    ]
+   },
+   "getdomainassociation": {
+    "Resources": [
+     "DomainAssociation"
+    ]
+   },
+   "getdomainconnecturl": {
+    "Resources": [
+     "DomainAssociation"
+    ]
+   },
+   "getenvironment": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "getenvironmentsfornetworkconnector": {
+    "Resources": [
+     "NetworkConnector"
+    ]
+   },
+   "getfile": {},
+   "getfolder": {},
+   "getidentityproviderconfig": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "getintegrationconfiguration": {
+    "Resources": [
+     "IntegrationConfiguration"
+    ]
+   },
+   "getintegrationconnection": {},
+   "getnetworkconnector": {
+    "Resources": [
+     "NetworkConnector"
+    ]
+   },
+   "getrestorewindow": {
+    "Resources": [
+     "Branch"
+    ]
+   },
+   "getsourceupload": {},
+   "getwebaclforresource": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "listaccesscontrols": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "listaliases": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "listapikeys": {
+    "Resources": [
+     "Branch"
+    ]
+   },
+   "listapps": {},
+   "listbranches": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "listdeploymentsforapp": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "listdeploymentsforenvironment": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "listdomainassociationsforaccount": {},
+   "listdomainassociationsforapp": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "listenvironments": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "listenvironmentvariables": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "listgitbranches": {},
+   "listgitconnections": {},
+   "listintegrationconfigurations": {},
+   "listintegrationconnections": {},
+   "listintegrationtypes": {},
+   "listnetworkconnectors": {},
+   "listplanviolations": {},
+   "listrepositories": {},
+   "listresourcesforwebacl": {},
+   "listsourceuploads": {},
+   "listtagsforresource": {
+    "Resources": [
+     "Alias",
+     "App",
+     "Branch",
+     "Deployment",
+     "DomainAssociation",
+     "Environment",
+     "IntegrationConfiguration",
+     "NetworkConnector"
+    ]
+   },
+   "putenvironmentvariables": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "putidentityproviderconfig": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "resetcache": {
+    "Resources": [
+     "Deployment"
+    ]
+   },
+   "restorebranch": {
+    "Resources": [
+     "Branch"
+    ]
+   },
+   "resumebackend": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "revokeapikey": {
+    "Resources": [
+     "Branch"
+    ]
+   },
+   "rotateidentityprovidersecret": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "startauthorizationflow": {},
+   "startcacherevalidation": {
+    "Resources": [
+     "Deployment"
+    ]
+   },
+   "tagresource": {
+    "Resources": [
+     "Alias",
+     "App",
+     "Branch",
+     "Deployment",
+     "DomainAssociation",
+     "Environment",
+     "IntegrationConfiguration",
+     "NetworkConnector"
+    ]
+   },
+   "untagresource": {
+    "Resources": [
+     "Alias",
+     "App",
+     "Branch",
+     "Deployment",
+     "DomainAssociation",
+     "Environment",
+     "IntegrationConfiguration",
+     "NetworkConnector"
+    ]
+   },
+   "updateaccesscontrol": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "updatealiasrouting": {
+    "Resources": [
+     "Alias"
+    ]
+   },
+   "updateapp": {
+    "Resources": [
+     "App"
+    ]
+   },
+   "updatedomainassociation": {
+    "Resources": [
+     "DomainAssociation"
+    ]
+   },
+   "updateenvironment": {
+    "Resources": [
+     "Environment"
+    ]
+   },
+   "updateintegrationconfiguration": {
+    "Resources": [
+     "IntegrationConfiguration"
+    ]
+   },
+   "updatenetworkconnector": {
+    "Resources": [
+     "NetworkConnector"
+    ]
+   }
+  },
+  "Resources": {
+   "alias": {
+    "ARNFormats": [
+     "arn:${Partition}:amplifygen3:${Region}:${Account}:app/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "app": {
+    "ARNFormats": [
+     "arn:${Partition}:amplifygen3:${Region}:${Account}:app/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "branch": {
+    "ARNFormats": [
+     "arn:${Partition}:amplifygen3:${Region}:${Account}:app/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "deployment": {
+    "ARNFormats": [
+     "arn:${Partition}:amplifygen3:${Region}:${Account}:app/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "domainassociation": {
+    "ARNFormats": [
+     "arn:${Partition}:amplifygen3:${Region}:${Account}:app/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "environment": {
+    "ARNFormats": [
+     "arn:${Partition}:amplifygen3:${Region}:${Account}:app/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "integrationconfiguration": {
+    "ARNFormats": [
+     "arn:${Partition}:amplifygen3:${Region}:${Account}:integration-configuration/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "networkconnector": {
+    "ARNFormats": [
+     "arn:${Partition}:amplifygen3:${Region}:${Account}:network-connector/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   }
+  }
+ },
  "amplifyuibuilder": {
   "Actions": {
    "createcomponent": {},
@@ -2998,6 +3657,14 @@
     ]
    }
   }
+ },
+ "apex": {
+  "Actions": {
+   "getstatistics": {},
+   "getstatisticstimeseries": {},
+   "search": {}
+  },
+  "Resources": {}
  },
  "apigateway": {
   "Actions": {
@@ -8590,6 +9257,11 @@
      "workgroup"
     ]
    },
+   "getqueryresultstream": {
+    "Resources": [
+     "workgroup"
+    ]
+   },
    "getqueryruntimestatistics": {
     "Resources": [
      "workgroup"
@@ -9360,6 +10032,13 @@
   },
   "Resources": {}
  },
+ "aws-catalog": {
+  "Actions": {
+   "getcatalogdiscovery": {},
+   "putcatalogdiscovery": {}
+  },
+  "Resources": {}
+ },
  "aws-external-anthropic": {
   "Actions": {
    "archiveagent": {
@@ -9909,6 +10588,11 @@
    },
    "listinvoicesubmissiontasks": {},
    "listissuedtaxinvoices": {},
+   "listlistingattributes": {
+    "Resources": [
+     "Listing"
+    ]
+   },
    "listpayables": {},
    "listprivatelistings": {},
    "listprivatemarketplacerequests": {},
@@ -9919,6 +10603,7 @@
    },
    "listtagsforresource": {
     "Resources": [
+     "Assessment",
      "ChangeSet",
      "DataSubscription",
      "DeploymentConfiguration",
@@ -10001,6 +10686,7 @@
    "subscribe": {},
    "tagresource": {
     "Resources": [
+     "Assessment",
      "ChangeSet",
      "DataSubscription",
      "DeploymentConfiguration",
@@ -10016,6 +10702,7 @@
    "unsubscribe": {},
    "untagresource": {
     "Resources": [
+     "Assessment",
      "ChangeSet",
      "DataSubscription",
      "DeploymentConfiguration",
@@ -10450,6 +11137,11 @@
    "createlegalhold": {
     "Resources": [
      "legalHold"
+    ]
+   },
+   "createlocalbackupvault": {
+    "Resources": [
+     "backupVault"
     ]
    },
    "createlogicallyairgappedbackupvault": {
@@ -10940,6 +11632,209 @@
    }
   }
  },
+ "backup-external": {
+  "Actions": {
+   "applianceplatform": {},
+   "associatedisk": {
+    "Resources": [
+     "Appliance",
+     "ApplianceNode"
+    ]
+   },
+   "createappliance": {
+    "Resources": [
+     "Appliance"
+    ]
+   },
+   "createresourceprovider": {
+    "Resources": [
+     "Appliance",
+     "ResourceProvider",
+     "ResourceTarget"
+    ]
+   },
+   "deleteappliance": {
+    "Resources": [
+     "Appliance"
+    ]
+   },
+   "deletenode": {
+    "Resources": [
+     "Appliance",
+     "ApplianceNode"
+    ]
+   },
+   "deleteresourceprovider": {
+    "Resources": [
+     "ResourceProvider"
+    ]
+   },
+   "deleteresourcetarget": {
+    "Resources": [
+     "ResourceTarget"
+    ]
+   },
+   "getactivationcredentials": {
+    "Resources": [
+     "Appliance"
+    ]
+   },
+   "getagentdownload": {
+    "Resources": [
+     "Appliance"
+    ]
+   },
+   "getagentupgradesettings": {
+    "Resources": [
+     "Appliance"
+    ]
+   },
+   "getappliance": {
+    "Resources": [
+     "Appliance"
+    ]
+   },
+   "getappliancesizingrecommendation": {},
+   "getnode": {
+    "Resources": [
+     "Appliance",
+     "ApplianceNode"
+    ]
+   },
+   "getresourceprovider": {
+    "Resources": [
+     "ResourceProvider"
+    ]
+   },
+   "getresourcetarget": {
+    "Resources": [
+     "ResourceTarget"
+    ]
+   },
+   "listappliances": {},
+   "listdisks": {
+    "Resources": [
+     "Appliance",
+     "ApplianceNode"
+    ]
+   },
+   "listnodes": {
+    "Resources": [
+     "Appliance"
+    ]
+   },
+   "listresourceproviders": {},
+   "listresourcetargets": {},
+   "listtags": {
+    "Resources": [
+     "Appliance",
+     "ApplianceNode",
+     "ResourceProvider",
+     "ResourceTarget"
+    ]
+   },
+   "putagentupgradesettings": {
+    "Resources": [
+     "Appliance"
+    ]
+   },
+   "startbackupjob": {
+    "Resources": [
+     "ResourceTarget"
+    ]
+   },
+   "startcopyjob": {},
+   "startresourceprovideragentupgrade": {
+    "Resources": [
+     "ResourceProvider"
+    ]
+   },
+   "startresourceprovidermigration": {
+    "Resources": [
+     "Appliance",
+     "ResourceProvider"
+    ]
+   },
+   "startresourceprovidersync": {
+    "Resources": [
+     "ResourceProvider"
+    ]
+   },
+   "startrestorejob": {},
+   "tagresource": {
+    "Resources": [
+     "Appliance",
+     "ApplianceNode",
+     "ResourceProvider",
+     "ResourceTarget"
+    ]
+   },
+   "untagresource": {
+    "Resources": [
+     "Appliance",
+     "ApplianceNode",
+     "ResourceProvider",
+     "ResourceTarget"
+    ]
+   },
+   "updateappliance": {
+    "Resources": [
+     "Appliance"
+    ]
+   },
+   "updateresourceprovider": {
+    "Resources": [
+     "ResourceProvider",
+     "ResourceTarget"
+    ]
+   },
+   "updateresourcetarget": {
+    "Resources": [
+     "ResourceTarget"
+    ]
+   },
+   "verifynodes": {
+    "Resources": [
+     "Appliance",
+     "ApplianceNode"
+    ]
+   }
+  },
+  "Resources": {
+   "appliance": {
+    "ARNFormats": [
+     "arn:${Partition}:backup-external:${Region}:${Account}:appliance:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "appliancenode": {
+    "ARNFormats": [
+     "arn:${Partition}:backup-external:${Region}:${Account}:appliance-node:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "resourceprovider": {
+    "ARNFormats": [
+     "arn:${Partition}:backup-external:${Region}:${Account}:resource-provider:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "resourcetarget": {
+    "ARNFormats": [
+     "arn:${Partition}:backup-external:${Region}:${Account}:resource-target:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   }
+  }
+ },
  "backup-gateway": {
   "Actions": {
    "associategatewaytoserver": {
@@ -11168,17 +12063,23 @@
  "backup-storage": {
   "Actions": {
    "commitbackupjob": {},
+   "deletechunk": {},
+   "deleteobject": {},
    "deleteobjects": {},
    "describebackupjob": {},
    "getbasebackup": {},
    "getchunk": {},
+   "getchunks": {},
    "getincrementalbasebackup": {},
    "getobjectmetadata": {},
    "listchunks": {},
+   "listinprocesschunks": {},
+   "listinprocessobjects": {},
    "listobjects": {},
    "mountcapsule": {},
    "notifyobjectcomplete": {},
    "putchunk": {},
+   "putchunks": {},
    "putobject": {},
    "startobject": {},
    "updateobjectcomplete": {}
@@ -11749,6 +12650,7 @@
     ]
    },
    "getpreferences": {},
+   "getusagelinesestimatedcost": {},
    "getworkloadestimate": {
     "Resources": [
      "workload-estimate"
@@ -11841,6 +12743,9 @@
    "bill-estimate": {
     "ARNFormats": [
      "arn:${Partition}:bcm-pricing-calculator::${Account}:bill-estimate/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "bill-scenario": {
@@ -11872,13 +12777,39 @@
    "agenticretrievestream": {},
    "allowvendedlogdeliveryforresource": {
     "Resources": [
-     "knowledge-base"
+     "knowledge-base",
+     "project"
     ]
    },
    "applyguardrail": {
     "Resources": [
      "guardrail",
      "guardrail-profile"
+    ]
+   },
+   "archiveanthropicagent": {
+    "Resources": [
+     "anthropic-agent"
+    ]
+   },
+   "archiveanthropicmemorystore": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "archiveanthropicsession": {
+    "Resources": [
+     "anthropic-session"
+    ]
+   },
+   "archiveanthropicsessionthread": {
+    "Resources": [
+     "anthropic-session"
+    ]
+   },
+   "archiveproject": {
+    "Resources": [
+     "project"
     ]
    },
    "associateagentcollaborator": {
@@ -11941,6 +12872,46 @@
    "createagentalias": {
     "Resources": [
      "agent"
+    ]
+   },
+   "createanthropicagent": {
+    "Resources": [
+     "agentcore-gateway",
+     "anthropic-agent",
+     "inference-profile",
+     "s3-object"
+    ]
+   },
+   "createanthropicmemory": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "createanthropicmemorystore": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "createanthropicsession": {
+    "Resources": [
+     "agentcore-gateway",
+     "agentcore-runtime",
+     "anthropic-agent",
+     "anthropic-memory-store",
+     "anthropic-self-hosted",
+     "anthropic-session",
+     "inference-profile",
+     "s3-object"
+    ]
+   },
+   "createanthropicsessionattachment": {
+    "Resources": [
+     "anthropic-session"
+    ]
+   },
+   "createanthropicsessionconnection": {
+    "Resources": [
+     "anthropic-session"
     ]
    },
    "createautomatedreasoningpolicy": {},
@@ -12050,6 +13021,11 @@
      "model-invocation-job"
     ]
    },
+   "createproject": {
+    "Resources": [
+     "project"
+    ]
+   },
    "createprompt": {},
    "createpromptrouter": {
     "Resources": [
@@ -12076,6 +13052,15 @@
     ]
    },
    "createsession": {},
+   "createsmartrouter": {
+    "Resources": [
+     "application-inference-profile",
+     "foundation-model",
+     "inference-profile",
+     "smart-router"
+    ]
+   },
+   "deleteaccountdataretentionstorage": {},
    "deleteagent": {
     "Resources": [
      "agent"
@@ -12099,6 +13084,21 @@
    "deleteagentversion": {
     "Resources": [
      "agent"
+    ]
+   },
+   "deleteanthropicmemory": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "deleteanthropicmemorystore": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "deleteanthropicsession": {
+    "Resources": [
+     "anthropic-session"
     ]
    },
    "deleteautomatedreasoningpolicy": {
@@ -12201,6 +13201,12 @@
     ]
    },
    "deletemodelinvocationloggingconfiguration": {},
+   "deleteorganizationdataretentionstorage": {},
+   "deleteprojectdataretentionstorage": {
+    "Resources": [
+     "project"
+    ]
+   },
    "deleteprompt": {
     "Resources": [
      "prompt",
@@ -12233,6 +13239,11 @@
    "deletesession": {
     "Resources": [
      "session"
+    ]
+   },
+   "deletesmartrouter": {
+    "Resources": [
+     "smart-router"
     ]
    },
    "deregistermarketplacemodelendpoint": {
@@ -12269,6 +13280,7 @@
    },
    "generatequery": {},
    "getaccountdataretention": {},
+   "getaccountdataretentionstorage": {},
    "getadvancedpromptoptimizationjob": {
     "Resources": [
      "advanced-prompt-optimization-job"
@@ -12308,6 +13320,76 @@
    "getagentversion": {
     "Resources": [
      "agent"
+    ]
+   },
+   "getanthropicagent": {
+    "Resources": [
+     "anthropic-agent"
+    ]
+   },
+   "getanthropicencryptionconfiguration": {
+    "Resources": [
+     "anthropic-encryption-configuration"
+    ]
+   },
+   "getanthropicmemories": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "getanthropicmemory": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "getanthropicmemorystore": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "getanthropicmemoryversion": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "getanthropicmemoryversions": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "getanthropicsession": {
+    "Resources": [
+     "anthropic-session"
+    ]
+   },
+   "getanthropicsessionevents": {
+    "Resources": [
+     "anthropic-session"
+    ]
+   },
+   "getanthropicsessioneventswithresponsestream": {
+    "Resources": [
+     "anthropic-session"
+    ]
+   },
+   "getanthropicsessionthread": {
+    "Resources": [
+     "anthropic-session"
+    ]
+   },
+   "getanthropicsessionthreadevents": {
+    "Resources": [
+     "anthropic-session"
+    ]
+   },
+   "getanthropicsessionthreadeventswithresponsestream": {
+    "Resources": [
+     "anthropic-session"
+    ]
+   },
+   "getanthropicsessionthreads": {
+    "Resources": [
+     "anthropic-session"
     ]
    },
    "getasyncinvoke": {
@@ -12518,6 +13600,17 @@
     ]
    },
    "getmodelinvocationloggingconfiguration": {},
+   "getorganizationdataretentionstorage": {},
+   "getproject": {
+    "Resources": [
+     "project"
+    ]
+   },
+   "getprojectdataretentionstorage": {
+    "Resources": [
+     "project"
+    ]
+   },
    "getprompt": {
     "Resources": [
      "prompt",
@@ -12551,6 +13644,33 @@
    "getsession": {
     "Resources": [
      "session"
+    ]
+   },
+   "getsmartrouter": {
+    "Resources": [
+     "smart-router"
+    ]
+   },
+   "gettrustedaccessprogram": {
+    "Resources": [
+     "project",
+     "trusted-access-program"
+    ]
+   },
+   "gettrustedaccessprogramaccountenrollment": {
+    "Resources": [
+     "trusted-access-program"
+    ]
+   },
+   "gettrustedaccessprogramorganizationenrollment": {
+    "Resources": [
+     "trusted-access-program"
+    ]
+   },
+   "gettrustedaccessprogramprojectenrollment": {
+    "Resources": [
+     "project",
+     "trusted-access-program"
     ]
    },
    "getusecaseformodelaccess": {},
@@ -12621,6 +13741,7 @@
      "project",
      "prompt-router",
      "provisioned-model",
+     "smart-router",
      "system-tool"
     ]
    },
@@ -12633,8 +13754,10 @@
      "foundation-model",
      "imported-model",
      "inference-profile",
+     "project",
      "prompt-router",
      "provisioned-model",
+     "smart-router",
      "system-tool"
     ]
    },
@@ -12668,6 +13791,26 @@
    "listagentversions": {
     "Resources": [
      "agent"
+    ]
+   },
+   "listanthropicagents": {
+    "Resources": [
+     "project"
+    ]
+   },
+   "listanthropicagentversions": {
+    "Resources": [
+     "anthropic-agent"
+    ]
+   },
+   "listanthropicmemorystores": {
+    "Resources": [
+     "project"
+    ]
+   },
+   "listanthropicsessions": {
+    "Resources": [
+     "project"
     ]
    },
    "listasyncinvokes": {},
@@ -12758,7 +13901,12 @@
     ]
    },
    "listimportedmodels": {},
-   "listinferenceprofiles": {},
+   "listinferenceprofiles": {
+    "Resources": [
+     "application-inference-profile",
+     "inference-profile"
+    ]
+   },
    "listingestionjobs": {
     "Resources": [
      "knowledge-base"
@@ -12786,6 +13934,11 @@
    "listmodelevaluationjobs": {},
    "listmodelimportjobs": {},
    "listmodelinvocationjobs": {},
+   "listprojects": {
+    "Resources": [
+     "project"
+    ]
+   },
    "listpromptrouters": {},
    "listprompts": {
     "Resources": [
@@ -12800,11 +13953,15 @@
     ]
    },
    "listsessions": {},
+   "listsmartrouters": {},
    "listtagsforresource": {
     "Resources": [
      "advanced-prompt-optimization-job",
      "agent",
      "agent-alias",
+     "anthropic-agent",
+     "anthropic-memory-store",
+     "anthropic-session",
      "application-inference-profile",
      "async-invoke",
      "automated-reasoning-policy",
@@ -12828,12 +13985,20 @@
      "model-evaluation-job",
      "model-import-job",
      "model-invocation-job",
+     "project",
      "prompt",
      "prompt-router",
      "prompt-version",
      "provisioned-model",
      "retrieval-instruction",
-     "session"
+     "session",
+     "smart-router"
+    ]
+   },
+   "listtrustedaccessprograms": {
+    "Resources": [
+     "project",
+     "trusted-access-program"
     ]
    },
    "optimizeprompt": {},
@@ -12848,6 +14013,12 @@
     ]
    },
    "putaccountdataretention": {},
+   "putaccountdataretentionstorage": {},
+   "putanthropicencryptionconfiguration": {
+    "Resources": [
+     "anthropic-encryption-configuration"
+    ]
+   },
    "putenforcedguardrailconfiguration": {},
    "putfoundationmodelentitlement": {},
    "putinvocationstep": {
@@ -12856,6 +14027,12 @@
     ]
    },
    "putmodelinvocationloggingconfiguration": {},
+   "putorganizationdataretentionstorage": {},
+   "putprojectdataretentionstorage": {
+    "Resources": [
+     "project"
+    ]
+   },
    "putresourcepolicy": {
     "Resources": [
      "custom-model",
@@ -12864,7 +14041,28 @@
      "knowledge-base"
     ]
    },
+   "puttrustedaccessprogramaccountenrollment": {
+    "Resources": [
+     "trusted-access-program"
+    ]
+   },
+   "puttrustedaccessprogramorganizationenrollment": {
+    "Resources": [
+     "trusted-access-program"
+    ]
+   },
+   "puttrustedaccessprogramprojectenrollment": {
+    "Resources": [
+     "project",
+     "trusted-access-program"
+    ]
+   },
    "putusecaseformodelaccess": {},
+   "redactanthropicmemoryversion": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
    "registermarketplacemodelendpoint": {
     "Resources": [
      "bedrock-marketplace-model-endpoint"
@@ -12883,6 +14081,21 @@
     ]
    },
    "retrieveandgenerate": {},
+   "selectmodel": {
+    "Resources": [
+     "smart-router"
+    ]
+   },
+   "sendanthropicsessionevents": {
+    "Resources": [
+     "anthropic-session"
+    ]
+   },
+   "sendknowledgebaseentities": {
+    "Resources": [
+     "knowledge-base"
+    ]
+   },
    "startautomatedreasoningpolicybuildworkflow": {
     "Resources": [
      "automated-reasoning-policy"
@@ -12902,6 +14115,22 @@
    "startingestionjob": {
     "Resources": [
      "knowledge-base"
+    ]
+   },
+   "starttrustedaccessprogramaccountapplication": {
+    "Resources": [
+     "trusted-access-program"
+    ]
+   },
+   "starttrustedaccessprogramorganizationapplication": {
+    "Resources": [
+     "trusted-access-program"
+    ]
+   },
+   "starttrustedaccessprogramprojectapplication": {
+    "Resources": [
+     "project",
+     "trusted-access-program"
     ]
    },
    "stopadvancedpromptoptimizationjob": {
@@ -12941,6 +14170,9 @@
      "advanced-prompt-optimization-job",
      "agent",
      "agent-alias",
+     "anthropic-agent",
+     "anthropic-memory-store",
+     "anthropic-session",
      "application-inference-profile",
      "async-invoke",
      "automated-reasoning-policy",
@@ -12964,12 +14196,14 @@
      "model-evaluation-job",
      "model-import-job",
      "model-invocation-job",
+     "project",
      "prompt",
      "prompt-router",
      "prompt-version",
      "provisioned-model",
      "retrieval-instruction",
-     "session"
+     "session",
+     "smart-router"
     ]
    },
    "untagresource": {
@@ -12977,6 +14211,9 @@
      "advanced-prompt-optimization-job",
      "agent",
      "agent-alias",
+     "anthropic-agent",
+     "anthropic-memory-store",
+     "anthropic-session",
      "application-inference-profile",
      "async-invoke",
      "automated-reasoning-policy",
@@ -13000,12 +14237,14 @@
      "model-evaluation-job",
      "model-import-job",
      "model-invocation-job",
+     "project",
      "prompt",
      "prompt-router",
      "prompt-version",
      "provisioned-model",
      "retrieval-instruction",
-     "session"
+     "session",
+     "smart-router"
     ]
    },
    "updateagent": {
@@ -13032,6 +14271,31 @@
     "Resources": [
      "agent",
      "knowledge-base"
+    ]
+   },
+   "updateanthropicagent": {
+    "Resources": [
+     "agentcore-gateway",
+     "anthropic-agent",
+     "inference-profile",
+     "s3-object"
+    ]
+   },
+   "updateanthropicmemory": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "updateanthropicmemorystore": {
+    "Resources": [
+     "anthropic-memory-store"
+    ]
+   },
+   "updateanthropicsession": {
+    "Resources": [
+     "agentcore-gateway",
+     "anthropic-agent",
+     "anthropic-session"
     ]
    },
    "updateautomatedreasoningpolicy": {
@@ -13105,6 +14369,11 @@
      "bedrock-marketplace-model-endpoint"
     ]
    },
+   "updateproject": {
+    "Resources": [
+     "project"
+    ]
+   },
    "updateprompt": {
     "Resources": [
      "prompt"
@@ -13125,6 +14394,14 @@
    "updatesession": {
     "Resources": [
      "session"
+    ]
+   },
+   "updatesmartrouter": {
+    "Resources": [
+     "application-inference-profile",
+     "foundation-model",
+     "inference-profile",
+     "smart-router"
     ]
    },
    "validateflowdefinition": {}
@@ -13152,6 +14429,51 @@
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "agentcore-gateway": {
+    "ARNFormats": [
+     "arn:${Partition}:bedrock-agentcore:${Region}:${Account}:gateway/.*"
+    ]
+   },
+   "agentcore-runtime": {
+    "ARNFormats": [
+     "arn:${Partition}:bedrock-agentcore:${Region}:${Account}:runtime/.*"
+    ]
+   },
+   "anthropic-agent": {
+    "ARNFormats": [
+     "arn:${Partition}:bedrock:${Region}:${Account}:project/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "anthropic-encryption-configuration": {
+    "ARNFormats": [
+     "arn:${Partition}:bedrock:${Region}:${Account}:project/.*"
+    ]
+   },
+   "anthropic-memory-store": {
+    "ARNFormats": [
+     "arn:${Partition}:bedrock:${Region}:${Account}:project/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "anthropic-self-hosted": {
+    "ARNFormats": [
+     "arn:${Partition}:bedrock:${Region}:${Account}:project/.*"
+    ]
+   },
+   "anthropic-session": {
+    "ARNFormats": [
+     "arn:${Partition}:bedrock:${Region}:${Account}:project/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}",
+     "bedrock:AnthropicAgentsCreatorRoleArn"
     ]
    },
    "application-inference-profile": {
@@ -13421,6 +14743,11 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "s3-object": {
+    "ARNFormats": [
+     "arn:${Partition}:s3:::.*"
+    ]
+   },
    "session": {
     "ARNFormats": [
      "arn:${Partition}:bedrock:${Region}:${Account}:session/.*"
@@ -13429,9 +14756,22 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "smart-router": {
+    "ARNFormats": [
+     "arn:${Partition}:bedrock:${Region}:${Account}:smart-router/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "system-tool": {
     "ARNFormats": [
      "arn:${Partition}:bedrock::${Account}:system-tool/.*"
+    ]
+   },
+   "trusted-access-program": {
+    "ARNFormats": [
+     "arn:${Partition}:bedrock::aws:trusted-access-program/.*"
     ]
    }
   }
@@ -13455,6 +14795,11 @@
      "policy-engine"
     ]
    },
+   "authorizepaymentintent": {
+    "Resources": [
+     "payment-manager"
+    ]
+   },
    "batchcreatememoryrecords": {
     "Resources": [
      "memory"
@@ -13473,6 +14818,16 @@
    "batchupdatememoryrecords": {
     "Resources": [
      "memory"
+    ]
+   },
+   "cancelpaymentintent": {
+    "Resources": [
+     "payment-manager"
+    ]
+   },
+   "capturepaymentintent": {
+    "Resources": [
+     "payment-manager"
     ]
    },
    "completeresourcetokenauth": {
@@ -13500,6 +14855,11 @@
    },
    "createbrowser": {},
    "createbrowserprofile": {},
+   "createbuyerapprovalurl": {
+    "Resources": [
+     "payment-manager"
+    ]
+   },
    "createcapacityprovider": {},
    "createcodeinterpreter": {},
    "createconfigurationbundle": {},
@@ -13562,6 +14922,11 @@
     ]
    },
    "createpaymentinstrument": {
+    "Resources": [
+     "payment-manager"
+    ]
+   },
+   "createpaymentintent": {
     "Resources": [
      "payment-manager"
     ]
@@ -13658,6 +15023,11 @@
     ]
    },
    "deletedatasetexamples": {
+    "Resources": [
+     "dataset"
+    ]
+   },
+   "deletedatasetgeneration": {
     "Resources": [
      "dataset"
     ]
@@ -13901,6 +15271,11 @@
      "dataset"
     ]
    },
+   "getdatasetgeneration": {
+    "Resources": [
+     "dataset"
+    ]
+   },
    "getevaluator": {
     "Resources": [
      "evaluator"
@@ -13980,6 +15355,11 @@
     ]
    },
    "getpaymentinstrumentbalance": {
+    "Resources": [
+     "payment-manager"
+    ]
+   },
+   "getpaymentintent": {
     "Resources": [
      "payment-manager"
     ]
@@ -14108,20 +15488,31 @@
      "memory"
     ]
    },
+   "initiatepaymentintent": {
+    "Resources": [
+     "payment-manager"
+    ]
+   },
    "invokeagentruntime": {
     "Resources": [
+     "harness",
+     "harness-endpoint",
      "runtime",
      "runtime-endpoint"
     ]
    },
    "invokeagentruntimecommand": {
     "Resources": [
+     "harness",
+     "harness-endpoint",
      "runtime",
      "runtime-endpoint"
     ]
    },
    "invokeagentruntimecommandshell": {
     "Resources": [
+     "harness",
+     "harness-endpoint",
      "runtime",
      "runtime-endpoint"
     ]
@@ -14214,6 +15605,11 @@
    },
    "listconsentportals": {},
    "listdatasetexamples": {
+    "Resources": [
+     "dataset"
+    ]
+   },
+   "listdatasetgenerations": {
     "Resources": [
      "dataset"
     ]
@@ -14392,6 +15788,11 @@
      "capacity-provider"
     ]
    },
+   "quarantineagentruntime": {
+    "Resources": [
+     "runtime"
+    ]
+   },
    "resettokenvaultkeymaterial": {
     "Resources": [
      "token-vault"
@@ -14400,6 +15801,11 @@
    "retrievememoryrecords": {
     "Resources": [
      "memory"
+    ]
+   },
+   "rotatepaymentconnectorcredentials": {
+    "Resources": [
+     "payment-manager"
     ]
    },
    "savebrowsersessionprofile": {
@@ -14431,6 +15837,11 @@
     "Resources": [
      "code-interpreter",
      "code-interpreter-custom"
+    ]
+   },
+   "startdatasetgeneration": {
+    "Resources": [
+     "dataset"
     ]
    },
    "startmemoryextractionjob": {
@@ -14498,6 +15909,11 @@
      "token-vault",
      "workload-identity",
      "workload-identity-directory"
+    ]
+   },
+   "unquarantineagentruntime": {
+    "Resources": [
+     "runtime"
     ]
    },
    "untagresource": {
@@ -21145,6 +22561,11 @@
  "cloudwatch": {
   "Actions": {
    "assumeaccessprofile": {},
+   "batchgetomnisloreport": {
+    "Resources": [
+     "omni-slo"
+    ]
+   },
    "batchgetservicelevelindicatorreport": {},
    "batchgetservicelevelobjectivebudgetreport": {
     "Resources": [
@@ -21152,17 +22573,31 @@
     ]
    },
    "callwithbearertoken": {},
+   "completeexperimentrun": {
+    "Resources": [
+     "experiment"
+    ]
+   },
    "createaccessgrant": {},
    "createaccessprofile": {},
    "createalert": {},
    "createdomain": {},
    "createdomainaccessgrantfororganization": {},
    "createdomainfororganization": {},
+   "createexperiment": {},
    "createingestionendpoint": {},
    "createintegration": {},
+   "createlookup": {},
+   "createomniagentasset": {},
    "createomnidashboard": {},
+   "createomnislo": {
+    "Resources": [
+     "omni-slo"
+    ]
+   },
    "createomnithread": {},
    "createonetimedeeplinkcode": {},
+   "createprovisioningrolesfororganization": {},
    "createresourcemetricsconfiguration": {},
    "createservicelevelobjective": {},
    "createspace": {},
@@ -21213,6 +22648,16 @@
      "organization-domain"
     ]
    },
+   "deleteexperiment": {
+    "Resources": [
+     "experiment"
+    ]
+   },
+   "deleteexperimentrun": {
+    "Resources": [
+     "experiment"
+    ]
+   },
    "deleteingestionendpoint": {
     "Resources": [
      "ingestion-endpoint"
@@ -21228,6 +22673,11 @@
      "integration"
     ]
    },
+   "deletelookup": {
+    "Resources": [
+     "lookup"
+    ]
+   },
    "deletemetricdataquerydefinition": {
     "Resources": [
      "metric-query-definition"
@@ -21238,9 +22688,19 @@
      "metric-stream"
     ]
    },
+   "deleteomniagentasset": {
+    "Resources": [
+     "omni-agent-asset"
+    ]
+   },
    "deleteomnidashboard": {
     "Resources": [
      "omni-dashboard"
+    ]
+   },
+   "deleteomnislo": {
+    "Resources": [
+     "omni-slo"
     ]
    },
    "deleteomnithread": {},
@@ -21349,6 +22809,16 @@
      "organization-domain"
     ]
    },
+   "getexperiment": {
+    "Resources": [
+     "experiment"
+    ]
+   },
+   "getexperimentrun": {
+    "Resources": [
+     "experiment"
+    ]
+   },
    "getingestionendpoint": {
     "Resources": [
      "ingestion-endpoint"
@@ -21365,6 +22835,11 @@
     ]
    },
    "getintelligenceconfiguration": {},
+   "getlookup": {
+    "Resources": [
+     "lookup"
+    ]
+   },
    "getmetricdata": {
     "Resources": [
      "dataset"
@@ -21382,9 +22857,20 @@
     ]
    },
    "getmetricwidgetimage": {},
+   "getmonitoringassessment": {},
+   "getomniagentasset": {
+    "Resources": [
+     "omni-agent-asset"
+    ]
+   },
    "getomnidashboard": {
     "Resources": [
      "omni-dashboard"
+    ]
+   },
+   "getomnislo": {
+    "Resources": [
+     "omni-slo"
     ]
    },
    "getomnithread": {},
@@ -21439,12 +22925,25 @@
    },
    "listalertcontributors": {},
    "listalerts": {},
+   "listanomalies": {},
    "listdashboards": {},
    "listdomainaccessgrantsfororganization": {},
    "listdomains": {},
    "listentitiesformetric": {},
+   "listexperimentruns": {
+    "Resources": [
+     "experiment"
+    ]
+   },
+   "listexperiments": {},
    "listingestionendpoints": {},
    "listintegrations": {},
+   "listintegrationtargets": {
+    "Resources": [
+     "integration"
+    ]
+   },
+   "listlookups": {},
    "listmanagedinsightrules": {},
    "listmetricdataquerydefinitions": {},
    "listmetrics": {
@@ -21453,7 +22952,12 @@
     ]
    },
    "listmetricstreams": {},
+   "listmonitoringassessmentresults": {},
+   "listmonitoringassessments": {},
+   "listobservations": {},
+   "listomniagentassets": {},
    "listomnidashboards": {},
+   "listomnislos": {},
    "listomnithreads": {},
    "listservicelevelobjectives": {},
    "listservices": {},
@@ -21466,9 +22970,12 @@
      "alarm-mute-rule",
      "dashboard",
      "dataset",
+     "experiment",
      "insight-rule",
+     "lookup",
      "metric-query-definition",
      "metric-stream",
+     "omni-slo",
      "service",
      "slo"
     ]
@@ -21491,6 +22998,11 @@
    "putdashboard": {
     "Resources": [
      "dashboard"
+    ]
+   },
+   "putexperimentrunresults": {
+    "Resources": [
+     "experiment"
     ]
    },
    "putinsightrule": {
@@ -21544,15 +23056,26 @@
      "alarm"
     ]
    },
+   "startexperimentrun": {
+    "Resources": [
+     "experiment"
+    ]
+   },
    "startmetricstreams": {
     "Resources": [
      "metric-stream"
     ]
    },
+   "startmonitoringassessment": {},
    "startomnithreadsession": {},
    "startotelenrichment": {},
    "starttelemetryquery": {},
    "starttelemetryquerysession": {},
+   "stopexperimentrun": {
+    "Resources": [
+     "experiment"
+    ]
+   },
    "stopmetricstreams": {
     "Resources": [
      "metric-stream"
@@ -21569,9 +23092,12 @@
      "alarm-mute-rule",
      "dashboard",
      "dataset",
+     "experiment",
      "insight-rule",
+     "lookup",
      "metric-query-definition",
      "metric-stream",
+     "omni-slo",
      "service",
      "slo"
     ]
@@ -21582,9 +23108,12 @@
      "alarm-mute-rule",
      "dashboard",
      "dataset",
+     "experiment",
      "insight-rule",
+     "lookup",
      "metric-query-definition",
      "metric-stream",
+     "omni-slo",
      "service",
      "slo"
     ]
@@ -21609,6 +23138,11 @@
      "organization-domain"
     ]
    },
+   "updateexperiment": {
+    "Resources": [
+     "experiment"
+    ]
+   },
    "updateingestionendpoint": {
     "Resources": [
      "ingestion-endpoint"
@@ -21619,9 +23153,24 @@
      "integration"
     ]
    },
+   "updatelookup": {
+    "Resources": [
+     "lookup"
+    ]
+   },
+   "updateomniagentasset": {
+    "Resources": [
+     "omni-agent-asset"
+    ]
+   },
    "updateomnidashboard": {
     "Resources": [
      "omni-dashboard"
+    ]
+   },
+   "updateomnislo": {
+    "Resources": [
+     "omni-slo"
     ]
    },
    "updateomnithread": {},
@@ -21709,6 +23258,14 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "experiment": {
+    "ARNFormats": [
+     "arn:${Partition}:cloudwatch:${Region}:${Account}:experiment/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "ingestion-endpoint": {
     "ARNFormats": [
      "arn:${Partition}:cloudwatch:${Region}:${Account}:ingestion-endpoint/.*"
@@ -21733,6 +23290,14 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "lookup": {
+    "ARNFormats": [
+     "arn:${Partition}:cloudwatch:${Region}:${Account}:lookup/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "metric-query-definition": {
     "ARNFormats": [
      "arn:${Partition}:cloudwatch:${Region}:${Account}:metric-query-definition/.*"
@@ -21749,9 +23314,25 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "omni-agent-asset": {
+    "ARNFormats": [
+     "arn:${Partition}:cloudwatch:${Region}:${Account}:omni-agent-asset/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "omni-dashboard": {
     "ARNFormats": [
      "arn:${Partition}:cloudwatch:${Region}:${Account}:omni-dashboard/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "omni-slo": {
+    "ARNFormats": [
+     "arn:${Partition}:cloudwatch:${Region}:${Account}:omni-slo/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}"
@@ -23042,6 +24623,11 @@
    "getrepositorysyncstatus": {
     "Resources": [
      "RepositoryLink"
+    ]
+   },
+   "getresourcepolicy": {
+    "Resources": [
+     "Connection"
     ]
    },
    "getresourcesyncstatus": {},
@@ -24456,10 +26042,20 @@
      "webacl"
     ]
    },
+   "cancelpointintimerecovery": {
+    "Resources": [
+     "userpool"
+    ]
+   },
    "changepassword": {},
    "confirmdevice": {},
    "confirmforgotpassword": {},
    "confirmsignup": {},
+   "createcimdpolicy": {
+    "Resources": [
+     "userpool"
+    ]
+   },
    "creategroup": {
     "Resources": [
      "userpool"
@@ -24502,6 +26098,11 @@
     ]
    },
    "createuserpoolreplica": {
+    "Resources": [
+     "userpool"
+    ]
+   },
+   "deletecimdpolicy": {
     "Resources": [
      "userpool"
     ]
@@ -24558,6 +26159,11 @@
      "userpool"
     ]
    },
+   "describecimdpolicy": {
+    "Resources": [
+     "userpool"
+    ]
+   },
    "describeidentityprovider": {
     "Resources": [
      "userpool"
@@ -24569,6 +26175,11 @@
     ]
    },
    "describemanagedloginbrandingbyclient": {
+    "Resources": [
+     "userpool"
+    ]
+   },
+   "describepointintimerecovery": {
     "Resources": [
      "userpool"
     ]
@@ -24622,6 +26233,7 @@
      "userpool"
     ]
    },
+   "getderivedtoken": {},
    "getdevice": {},
    "getgroup": {
     "Resources": [
@@ -24674,6 +26286,21 @@
    },
    "globalsignout": {},
    "initiateauth": {},
+   "initiatepointintimerecovery": {
+    "Resources": [
+     "userpool"
+    ]
+   },
+   "listcimdpolicies": {
+    "Resources": [
+     "userpool"
+    ]
+   },
+   "listclientmetadataurls": {
+    "Resources": [
+     "userpool"
+    ]
+   },
    "listdevices": {},
    "listgroups": {
     "Resources": [
@@ -24681,6 +26308,11 @@
     ]
    },
    "listidentityproviders": {
+    "Resources": [
+     "userpool"
+    ]
+   },
+   "listpointintimerecoveries": {
     "Resources": [
      "userpool"
     ]
@@ -24774,6 +26406,11 @@
    },
    "setusersettings": {},
    "signup": {},
+   "startpointintimerecovery": {
+    "Resources": [
+     "userpool"
+    ]
+   },
    "startuserimportjob": {
     "Resources": [
      "userpool"
@@ -24795,6 +26432,16 @@
     ]
    },
    "updateautheventfeedback": {
+    "Resources": [
+     "userpool"
+    ]
+   },
+   "updatecimdpolicy": {
+    "Resources": [
+     "userpool"
+    ]
+   },
+   "updateclientmetadataurlstate": {
     "Resources": [
      "userpool"
     ]
@@ -28654,6 +30301,388 @@
   },
   "Resources": {}
  },
+ "context": {
+  "Actions": {
+   "acceptcurationproposal": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "agenticretrieve": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "agenticretrievestream": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "allowvendedlogdeliveryforresource": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "associatecurationpolicy": {
+    "Resources": [
+     "agent-context",
+     "curation-policy"
+    ]
+   },
+   "cancelontologyinduction": {
+    "Resources": [
+     "ontology-induction"
+    ]
+   },
+   "canceltask": {
+    "Resources": [
+     "task"
+    ]
+   },
+   "createagentcontext": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "createchangeset": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "createconnection": {
+    "Resources": [
+     "connection"
+    ]
+   },
+   "createcurationpolicy": {
+    "Resources": [
+     "curation-policy"
+    ]
+   },
+   "createcurationpolicyversion": {
+    "Resources": [
+     "curation-policy"
+    ]
+   },
+   "createontology": {
+    "Resources": [
+     "ontology"
+    ]
+   },
+   "deleteagentcontext": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "deleteconnection": {
+    "Resources": [
+     "connection"
+    ]
+   },
+   "deletecurationpolicy": {
+    "Resources": [
+     "curation-policy"
+    ]
+   },
+   "deleteevaluation": {
+    "Resources": [
+     "evaluation"
+    ]
+   },
+   "deleteontology": {
+    "Resources": [
+     "ontology"
+    ]
+   },
+   "deleteontologyinduction": {
+    "Resources": [
+     "ontology-induction"
+    ]
+   },
+   "deleteresourcepolicy": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "disassociatecurationpolicy": {
+    "Resources": [
+     "agent-context",
+     "curation-policy"
+    ]
+   },
+   "executesql": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "getagentcontext": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "getagentcontextdata": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "getagentcontextgraph": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "getagentcontextstatistics": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "getagentcontexttracestatistics": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "getchangeset": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "getconnection": {
+    "Resources": [
+     "connection"
+    ]
+   },
+   "getcurationpolicy": {
+    "Resources": [
+     "curation-policy"
+    ]
+   },
+   "getcurationproposal": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "getevaluation": {
+    "Resources": [
+     "evaluation"
+    ]
+   },
+   "getontology": {
+    "Resources": [
+     "ontology"
+    ]
+   },
+   "getontologyinduction": {
+    "Resources": [
+     "ontology-induction"
+    ]
+   },
+   "getresourcepolicy": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "getsampleagentcontextjob": {},
+   "gettask": {
+    "Resources": [
+     "task"
+    ]
+   },
+   "ingestagentcontext": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "listagentcontexts": {},
+   "listchangesetoperations": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "listchangesets": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "listconnections": {},
+   "listcurationpolicies": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "listcurationproposals": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "listevaluations": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "listontologies": {},
+   "listontologyinductions": {},
+   "listtagsforresource": {
+    "Resources": [
+     "agent-context",
+     "connection",
+     "curation-policy",
+     "ontology",
+     "ontology-induction"
+    ]
+   },
+   "listtasks": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "passconnection": {
+    "Resources": [
+     "connection"
+    ]
+   },
+   "putresourcepolicy": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "puttrace": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "rejectcurationproposal": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "searchagentcontext": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "startevaluation": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "startontologyinduction": {
+    "Resources": [
+     "ontology-induction"
+    ]
+   },
+   "startsampleagentcontextjob": {},
+   "starttask": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "tagresource": {
+    "Resources": [
+     "agent-context",
+     "connection",
+     "curation-policy",
+     "ontology",
+     "ontology-induction"
+    ]
+   },
+   "traverseagentcontext": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "untagresource": {
+    "Resources": [
+     "agent-context",
+     "connection",
+     "curation-policy",
+     "ontology",
+     "ontology-induction"
+    ]
+   },
+   "updateagentcontext": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "updatechangeset": {
+    "Resources": [
+     "agent-context"
+    ]
+   },
+   "updateconnection": {
+    "Resources": [
+     "connection"
+    ]
+   },
+   "updatecurationpolicy": {
+    "Resources": [
+     "curation-policy"
+    ]
+   },
+   "updateontology": {
+    "Resources": [
+     "ontology"
+    ]
+   }
+  },
+  "Resources": {
+   "agent-context": {
+    "ARNFormats": [
+     "arn:${Partition}:context:${Region}:${Account}:agent-context/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "connection": {
+    "ARNFormats": [
+     "arn:${Partition}:context:${Region}:${Account}:connection/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "curation-policy": {
+    "ARNFormats": [
+     "arn:${Partition}:context:${Region}:${Account}:curation-policy/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "evaluation": {
+    "ARNFormats": [
+     "arn:${Partition}:context:${Region}:${Account}:agent-context/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "ontology": {
+    "ARNFormats": [
+     "arn:${Partition}:context:${Region}:${Account}:ontology/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "ontology-induction": {
+    "ARNFormats": [
+     "arn:${Partition}:context:${Region}:${Account}:ontology-induction/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "task": {
+    "ARNFormats": [
+     "arn:${Partition}:context:${Region}:${Account}:agent-context/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   }
+  }
+ },
  "continuum": {
   "Actions": {
    "associatecollector": {
@@ -28689,6 +30718,17 @@
      "integrations"
     ]
    },
+   "createpackagedecision": {},
+   "createsupplychainpolicy": {
+    "Resources": [
+     "supply-chain-policy"
+    ]
+   },
+   "createsupplychainpolicyexception": {
+    "Resources": [
+     "supply-chain-policy-exception"
+    ]
+   },
    "deletecollector": {
     "Resources": [
      "collectors"
@@ -28702,6 +30742,16 @@
    "deleteintegration": {
     "Resources": [
      "integrations"
+    ]
+   },
+   "deletesupplychainpolicy": {
+    "Resources": [
+     "supply-chain-policy"
+    ]
+   },
+   "deletesupplychainpolicyexception": {
+    "Resources": [
+     "supply-chain-policy-exception"
     ]
    },
    "disassociatecollector": {
@@ -28749,11 +30799,28 @@
      "integrations"
     ]
    },
+   "getpackagedecision": {},
    "getresourcepolicy": {
     "Resources": [
      "collectors"
     ]
    },
+   "getsupplychainmanagedpolicy": {
+    "Resources": [
+     "supply-chain-managed-policy"
+    ]
+   },
+   "getsupplychainpolicy": {
+    "Resources": [
+     "supply-chain-policy"
+    ]
+   },
+   "getsupplychainpolicyexception": {
+    "Resources": [
+     "supply-chain-policy-exception"
+    ]
+   },
+   "getvulnerability": {},
    "listassociatedcollectors": {
     "Resources": [
      "environments"
@@ -28789,6 +30856,7 @@
      "collectors"
     ]
    },
+   "listdecisionevidence": {},
    "listenvironments": {
     "Resources": [
      "environments"
@@ -28799,12 +30867,41 @@
      "integrations"
     ]
    },
+   "listpackagedecisions": {},
+   "listsupplychainpolicies": {
+    "Resources": [
+     "supply-chain-policy"
+    ]
+   },
+   "listsupplychainpolicyexceptions": {
+    "Resources": [
+     "supply-chain-policy-exception"
+    ]
+   },
+   "listtagsforresource": {
+    "Resources": [
+     "supply-chain-policy",
+     "supply-chain-policy-exception"
+    ]
+   },
    "putresourcepolicy": {
     "Resources": [
      "collectors"
     ]
    },
    "startintegrationauthorization": {},
+   "tagresource": {
+    "Resources": [
+     "supply-chain-policy",
+     "supply-chain-policy-exception"
+    ]
+   },
+   "untagresource": {
+    "Resources": [
+     "supply-chain-policy",
+     "supply-chain-policy-exception"
+    ]
+   },
    "updatecollector": {
     "Resources": [
      "collectors"
@@ -28819,6 +30916,16 @@
    "updateintegration": {
     "Resources": [
      "integrations"
+    ]
+   },
+   "updatesupplychainpolicy": {
+    "Resources": [
+     "supply-chain-policy"
+    ]
+   },
+   "updatesupplychainpolicyexception": {
+    "Resources": [
+     "supply-chain-policy-exception"
     ]
    }
   },
@@ -28851,6 +30958,27 @@
    "integrations": {
     "ARNFormats": [
      "arn:${Partition}:continuum:${Region}:${Account}:integrations/.*"
+    ]
+   },
+   "supply-chain-managed-policy": {
+    "ARNFormats": [
+     "arn:${Partition}:continuum:${Region}:${Account}:supply-chain-managed-policy/.*"
+    ]
+   },
+   "supply-chain-policy": {
+    "ARNFormats": [
+     "arn:${Partition}:continuum:${Region}:${Account}:supply-chain-policy/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "supply-chain-policy-exception": {
+    "ARNFormats": [
+     "arn:${Partition}:continuum:${Region}:${Account}:supply-chain-policy-exception/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    }
   }
@@ -29081,6 +31209,118 @@
    "updatepreferences": {}
   },
   "Resources": {}
+ },
+ "credentialbroker": {
+  "Actions": {
+   "authorize": {},
+   "callback": {},
+   "completeoauthsessionbinding": {
+    "Resources": [
+     "credentialprovider"
+    ]
+   },
+   "createcredentialprovider": {
+    "Resources": [
+     "credentialprovider",
+     "credentialproviderpool"
+    ]
+   },
+   "createcredentialproviderpool": {
+    "Resources": [
+     "credentialproviderpool"
+    ]
+   },
+   "deletecredentialprovider": {
+    "Resources": [
+     "credentialprovider",
+     "credentialproviderpool"
+    ]
+   },
+   "deletecredentialproviderpool": {
+    "Resources": [
+     "credentialproviderpool"
+    ]
+   },
+   "getapikey": {
+    "Resources": [
+     "credentialprovider"
+    ]
+   },
+   "getcredentialprovider": {
+    "Resources": [
+     "credentialprovider",
+     "credentialproviderpool"
+    ]
+   },
+   "getcredentialproviderpool": {
+    "Resources": [
+     "credentialproviderpool"
+    ]
+   },
+   "getoauthtoken": {
+    "Resources": [
+     "credentialprovider"
+    ]
+   },
+   "listcredentialproviderpools": {},
+   "listcredentialproviders": {
+    "Resources": [
+     "credentialproviderpool"
+    ]
+   },
+   "listtagsforresource": {
+    "Resources": [
+     "credentialprovider",
+     "credentialproviderpool"
+    ]
+   },
+   "startoauthsession": {
+    "Resources": [
+     "credentialprovider"
+    ]
+   },
+   "tagresource": {
+    "Resources": [
+     "credentialprovider",
+     "credentialproviderpool"
+    ]
+   },
+   "untagresource": {
+    "Resources": [
+     "credentialprovider",
+     "credentialproviderpool"
+    ]
+   },
+   "updatecredentialprovider": {
+    "Resources": [
+     "credentialprovider",
+     "credentialproviderpool"
+    ]
+   },
+   "updatecredentialproviderpool": {
+    "Resources": [
+     "credentialproviderpool"
+    ]
+   }
+  },
+  "Resources": {
+   "credentialprovider": {
+    "ARNFormats": [
+     "arn:${Partition}:credentialbroker:${Region}:${Account}:credentialproviderpool/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "credentialproviderpool": {
+    "ARNFormats": [
+     "arn:${Partition}:credentialbroker:${Region}:${Account}:credentialproviderpool/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   }
+  }
  },
  "cur": {
   "Actions": {
@@ -33503,6 +35743,11 @@
    "putlaunchaction": {
     "Resources": [
      "LaunchConfigurationTemplateResource",
+     "SourceServerResource"
+    ]
+   },
+   "rebindsourceserver": {
+    "Resources": [
      "SourceServerResource"
     ]
    },
@@ -40519,24 +42764,48 @@
  },
  "ecr-public": {
   "Actions": {
+   "associaterepositories": {
+    "Resources": [
+     "premium-repository",
+     "repository"
+    ]
+   },
    "batchchecklayeravailability": {
     "Resources": [
+     "premium-repository",
      "repository"
     ]
    },
    "batchdeleteimage": {
     "Resources": [
+     "premium-repository",
      "repository"
     ]
    },
    "completelayerupload": {
     "Resources": [
+     "premium-repository",
      "repository"
+    ]
+   },
+   "createpremiumrepository": {
+    "Resources": [
+     "premium-repository"
     ]
    },
    "createrepository": {
     "Resources": [
      "repository"
+    ]
+   },
+   "deletepremiumrepository": {
+    "Resources": [
+     "premium-repository"
+    ]
+   },
+   "deletepremiumrepositorypolicy": {
+    "Resources": [
+     "premium-repository"
     ]
    },
    "deleterepository": {
@@ -40549,14 +42818,41 @@
      "repository"
     ]
    },
+   "describeentitledimages": {
+    "Resources": [
+     "entitled-repository"
+    ]
+   },
+   "describeentitledimagetags": {
+    "Resources": [
+     "entitled-repository"
+    ]
+   },
+   "describeentitledrepositories": {
+    "Resources": [
+     "entitled-repository"
+    ]
+   },
    "describeimages": {
     "Resources": [
+     "premium-repository",
      "repository"
+    ]
+   },
+   "describeimagescanfindings": {
+    "Resources": [
+     "premium-repository"
     ]
    },
    "describeimagetags": {
     "Resources": [
+     "premium-repository",
      "repository"
+    ]
+   },
+   "describepremiumrepositories": {
+    "Resources": [
+     "premium-repository"
     ]
    },
    "describeregistries": {
@@ -40569,7 +42865,34 @@
      "repository"
     ]
    },
+   "disassociaterepositories": {
+    "Resources": [
+     "premium-repository",
+     "repository"
+    ]
+   },
    "getauthorizationtoken": {},
+   "getdownloadurlforpublisherreport": {
+    "Resources": [
+     "registry"
+    ]
+   },
+   "getpremiumimage": {
+    "Resources": [
+     "entitled-repository",
+     "premium-repository"
+    ]
+   },
+   "getpremiumrepositorycatalogdata": {
+    "Resources": [
+     "premium-repository"
+    ]
+   },
+   "getpremiumrepositorypolicy": {
+    "Resources": [
+     "premium-repository"
+    ]
+   },
    "getregistrycatalogdata": {
     "Resources": [
      "registry"
@@ -40587,17 +42910,35 @@
    },
    "initiatelayerupload": {
     "Resources": [
+     "premium-repository",
      "repository"
+    ]
+   },
+   "listpublisherreports": {
+    "Resources": [
+     "registry"
     ]
    },
    "listtagsforresource": {
     "Resources": [
+     "premium-repository",
      "repository"
     ]
    },
    "putimage": {
     "Resources": [
+     "premium-repository",
      "repository"
+    ]
+   },
+   "putpremiumrepositorycatalogdata": {
+    "Resources": [
+     "premium-repository"
+    ]
+   },
+   "putpremiumrepositoryproducts": {
+    "Resources": [
+     "premium-repository"
     ]
    },
    "putregistrycatalogdata": {
@@ -40610,28 +42951,62 @@
      "repository"
     ]
    },
+   "setimagestatus": {
+    "Resources": [
+     "premium-repository",
+     "repository"
+    ]
+   },
+   "setpremiumrepositorypolicy": {
+    "Resources": [
+     "premium-repository"
+    ]
+   },
    "setrepositorypolicy": {
     "Resources": [
      "repository"
     ]
    },
+   "setrepositorystate": {
+    "Resources": [
+     "premium-repository",
+     "repository"
+    ]
+   },
    "tagresource": {
     "Resources": [
+     "premium-repository",
      "repository"
     ]
    },
    "untagresource": {
     "Resources": [
+     "premium-repository",
      "repository"
     ]
    },
    "uploadlayerpart": {
     "Resources": [
+     "premium-repository",
      "repository"
     ]
    }
   },
   "Resources": {
+   "entitled-repository": {
+    "ARNFormats": [
+     "arn:${Partition}:ecr-public:::entitled-repository/.*"
+    ]
+   },
+   "premium-repository": {
+    "ARNFormats": [
+     "arn:${Partition}:ecr-public::${Account}:premium-repository/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}",
+     "ecr-public:ResourceTag/${TagKey}"
+    ]
+   },
    "registry": {
     "ARNFormats": [
      "arn:${Partition}:ecr-public::${Account}:registry/.*"
@@ -42679,6 +45054,11 @@
     ]
    },
    "createfilesystem": {},
+   "createmountsession": {
+    "Resources": [
+     "file-system"
+    ]
+   },
    "createmounttarget": {
     "Resources": [
      "file-system"
@@ -42856,6 +45236,43 @@
    }
   }
  },
+ "elasticfilesystem-endpoint": {
+  "Actions": {
+   "clientmount": {
+    "Resources": [
+     "file-system"
+    ]
+   },
+   "clientrootaccess": {
+    "Resources": [
+     "file-system"
+    ]
+   },
+   "clientwrite": {
+    "Resources": [
+     "file-system"
+    ]
+   }
+  },
+  "Resources": {
+   "access-point": {
+    "ARNFormats": [
+     "arn:${Partition}:elasticfilesystem:${Region}:${Account}:access-point/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "file-system": {
+    "ARNFormats": [
+     "arn:${Partition}:elasticfilesystem:${Region}:${Account}:file-system/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   }
+  }
+ },
  "elasticloadbalancing": {
   "Actions": {
    "addlistenercertificates": {
@@ -42890,9 +45307,19 @@
      "loadbalancer"
     ]
    },
+   "associatecertificate": {
+    "Resources": [
+     "proxy"
+    ]
+   },
    "attachloadbalancertosubnets": {
     "Resources": [
      "loadbalancer"
+    ]
+   },
+   "cancelproxyversionupdate": {
+    "Resources": [
+     "proxy"
     ]
    },
    "configurehealthcheck": {
@@ -42935,6 +45362,12 @@
      "loadbalancer"
     ]
    },
+   "createproxy": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "createproxywafassociation": {},
    "createrule": {
     "Resources": [
      "listener/app",
@@ -42981,6 +45414,12 @@
      "loadbalancer"
     ]
    },
+   "deleteproxy": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "deleteproxywafassociation": {},
    "deleterule": {
     "Resources": [
      "listener-rule/app",
@@ -43047,6 +45486,11 @@
      "loadbalancer"
     ]
    },
+   "disassociatecertificate": {
+    "Resources": [
+     "proxy"
+    ]
+   },
    "enableavailabilityzonesforloadbalancer": {
     "Resources": [
      "loadbalancer"
@@ -43057,6 +45501,27 @@
      "loadbalancer/app/"
     ]
    },
+   "getproxy": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "getproxyattributes": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "getproxyconfigurationcontents": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "getproxyupdate": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "getproxywafassociation": {},
    "getresourcepolicy": {
     "Resources": [
      "truststore"
@@ -43070,6 +45535,24 @@
    "gettruststorerevocationcontent": {
     "Resources": [
      "truststore"
+    ]
+   },
+   "listcertificateassociations": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "listproxies": {},
+   "listproxyupdates": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "listproxyversions": {},
+   "listproxywafassociations": {},
+   "listtagsforresource": {
+    "Resources": [
+     "proxy"
     ]
    },
    "modifycapacityreservation": {
@@ -43204,7 +45687,37 @@
      "loadbalancer/net/"
     ]
    },
-   "setwebacl": {}
+   "setwebacl": {},
+   "tagresource": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "untagresource": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "updateproxyattributes": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "updateproxyconfiguration": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "updateproxynetworkconfiguration": {
+    "Resources": [
+     "proxy"
+    ]
+   },
+   "updateproxyversion": {
+    "Resources": [
+     "proxy"
+    ]
+   }
   },
   "Resources": {
    "listener-rule/app": {
@@ -43286,6 +45799,14 @@
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}",
      "elasticloadbalancing:ResourceTag/${TagKey}"
+    ]
+   },
+   "proxy": {
+    "ARNFormats": [
+     "arn:${Partition}:elasticloadbalancing:${Region}:${Account}:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "targetgroup": {
@@ -43478,6 +45999,7 @@
      "studio"
     ]
    },
+   "getsystemtablesconfiguration": {},
    "linkrepository": {},
    "listbootstrapactions": {
     "Resources": [
@@ -43560,6 +46082,7 @@
      "cluster"
     ]
    },
+   "putsystemtablesconfiguration": {},
    "putworkspaceaccess": {
     "Resources": [
      "editor"
@@ -43861,6 +46384,13 @@
    },
    "createdictionary": {},
    "createfeed": {},
+   "createfunction": {},
+   "createquestionset": {},
+   "createquestionsetversion": {
+    "Resources": [
+     "question-set"
+    ]
+   },
    "createscheduleaction": {
     "Resources": [
      "feed"
@@ -43879,6 +46409,21 @@
    "deletefeedpolicy": {
     "Resources": [
      "feed"
+    ]
+   },
+   "deletefunction": {
+    "Resources": [
+     "function"
+    ]
+   },
+   "deletequestionset": {
+    "Resources": [
+     "question-set"
+    ]
+   },
+   "deletequestionsetversion": {
+    "Resources": [
+     "question-set"
     ]
    },
    "deletescheduleaction": {
@@ -43911,13 +46456,30 @@
      "feed"
     ]
    },
+   "getfunction": {
+    "Resources": [
+     "function"
+    ]
+   },
    "getmetadata": {
     "Resources": [
      "feed"
     ]
    },
+   "getquestionset": {
+    "Resources": [
+     "question-set"
+    ]
+   },
    "listdictionaries": {},
    "listfeeds": {},
+   "listfunctions": {},
+   "listquestionsets": {},
+   "listquestionsetversions": {
+    "Resources": [
+     "question-set"
+    ]
+   },
    "listscheduleactions": {
     "Resources": [
      "feed"
@@ -43938,6 +46500,7 @@
     "Resources": [
      "dictionary",
      "feed",
+     "function",
      "question-set"
     ]
    },
@@ -43945,6 +46508,7 @@
     "Resources": [
      "dictionary",
      "feed",
+     "function",
      "question-set"
     ]
    },
@@ -43956,6 +46520,16 @@
    "updatefeed": {
     "Resources": [
      "feed"
+    ]
+   },
+   "updatefunction": {
+    "Resources": [
+     "function"
+    ]
+   },
+   "updatequestionset": {
+    "Resources": [
+     "question-set"
     ]
    }
   },
@@ -43971,6 +46545,22 @@
    "feed": {
     "ARNFormats": [
      "arn:${Partition}:elemental-inference:${Region}:${Account}:feed/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "function": {
+    "ARNFormats": [
+     "arn:${Partition}:elemental-inference:${Region}:${Account}:function/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "question-set": {
+    "ARNFormats": [
+     "arn:${Partition}:elemental-inference:${Region}:${Account}:question-set/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}"
@@ -45517,6 +48107,11 @@
      "rule-on-default-event-bus"
     ]
    },
+   "putwebhookevents": {
+    "Resources": [
+     "event-busv2"
+    ]
+   },
    "removepermission": {},
    "removetargets": {
     "Resources": [
@@ -45532,6 +48127,11 @@
    "revokeresource": {
     "Resources": [
      "event-busv2"
+    ]
+   },
+   "rotatewebhookcredentials": {
+    "Resources": [
+     "event-sourcev2"
     ]
    },
    "startreplay": {
@@ -45889,54 +48489,251 @@
  },
  "finops-agent": {
   "Actions": {
-   "acceptagentrequest": {},
-   "canceltask": {},
-   "cancelturn": {},
+   "acceptagentrequest": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "canceltask": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "cancelturn": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
    "createagentspace": {},
-   "createautomation": {},
-   "createconnection": {},
-   "createconversation": {},
-   "createdocument": {},
+   "createautomation": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "createconnection": {
+    "Resources": [
+     "agentspace",
+     "integration"
+    ]
+   },
+   "createconversation": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "createdocument": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
    "createintegration": {},
-   "createonetimeloginsession": {},
-   "createtask": {},
-   "createturn": {},
-   "deleteagentspace": {},
-   "deleteartifact": {},
-   "deleteautomation": {},
-   "deleteconnection": {},
-   "deletedocument": {},
-   "deleteintegration": {},
-   "getagentrequest": {},
-   "getagentspace": {},
-   "getartifactcontent": {},
-   "getartifactmetadata": {},
-   "getautomation": {},
-   "getconnection": {},
-   "getdocumentcontent": {},
-   "getdocumentmetadata": {},
-   "getintegration": {},
-   "gettask": {},
-   "getturn": {},
+   "createonetimeloginsession": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "createtask": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "createturn": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "deleteagentspace": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "deleteartifact": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "deleteautomation": {
+    "Resources": [
+     "automation"
+    ]
+   },
+   "deleteconnection": {
+    "Resources": [
+     "connection"
+    ]
+   },
+   "deletedocument": {
+    "Resources": [
+     "document"
+    ]
+   },
+   "deleteintegration": {
+    "Resources": [
+     "integration"
+    ]
+   },
+   "getagentrequest": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "getagentspace": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "getartifactcontent": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "getartifactmetadata": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "getautomation": {
+    "Resources": [
+     "automation"
+    ]
+   },
+   "getconnection": {
+    "Resources": [
+     "connection"
+    ]
+   },
+   "getdocumentcontent": {
+    "Resources": [
+     "document"
+    ]
+   },
+   "getdocumentmetadata": {
+    "Resources": [
+     "document"
+    ]
+   },
+   "getintegration": {
+    "Resources": [
+     "integration"
+    ]
+   },
+   "getorganizationaccess": {},
+   "gettask": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "getturn": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
    "listagentspaces": {},
-   "listartifacts": {},
-   "listautomations": {},
-   "listconnections": {},
-   "listconversations": {},
-   "listdocuments": {},
+   "listartifacts": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "listautomations": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "listconnections": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "listconversations": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "listdocuments": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
    "listintegrations": {},
-   "listrecords": {},
-   "listtasks": {},
-   "listturns": {},
-   "rejectagentrequest": {},
-   "restoredocument": {},
-   "sendfeedback": {},
-   "updateagentspace": {},
-   "updateautomation": {},
-   "updateconnection": {},
-   "updatedocument": {}
+   "listrecords": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "listtasks": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "listturns": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "rejectagentrequest": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "restoredocument": {
+    "Resources": [
+     "document"
+    ]
+   },
+   "sendfeedback": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "updateagentspace": {
+    "Resources": [
+     "agentspace"
+    ]
+   },
+   "updateautomation": {
+    "Resources": [
+     "automation"
+    ]
+   },
+   "updateconnection": {
+    "Resources": [
+     "connection"
+    ]
+   },
+   "updatedocument": {
+    "Resources": [
+     "document"
+    ]
+   },
+   "updateorganizationaccess": {}
   },
-  "Resources": {}
+  "Resources": {
+   "agentspace": {
+    "ARNFormats": [
+     "arn:${Partition}:finops-agent:${Region}:${Account}:agentspace/.*"
+    ]
+   },
+   "automation": {
+    "ARNFormats": [
+     "arn:${Partition}:finops-agent:${Region}:${Account}:agentspace/.*"
+    ]
+   },
+   "connection": {
+    "ARNFormats": [
+     "arn:${Partition}:finops-agent:${Region}:${Account}:agentspace/.*"
+    ]
+   },
+   "document": {
+    "ARNFormats": [
+     "arn:${Partition}:finops-agent:${Region}:${Account}:agentspace/.*"
+    ]
+   },
+   "integration": {
+    "ARNFormats": [
+     "arn:${Partition}:finops-agent:${Region}:${Account}:integration/.*"
+    ]
+   }
+  }
  },
  "finspace": {
   "Actions": {
@@ -47884,6 +50681,12 @@
      "volume"
     ]
    },
+   "createclusterpeer": {
+    "Resources": [
+     "cluster-peer",
+     "file-system"
+    ]
+   },
    "createdatarepositoryassociation": {
     "Resources": [
      "association",
@@ -47913,16 +50716,43 @@
      "file-system"
     ]
    },
+   "createsnapmirrorpolicy": {
+    "Resources": [
+     "file-system",
+     "snapmirror-policy",
+     "storage-virtual-machine"
+    ]
+   },
+   "createsnapmirrorrelationship": {
+    "Resources": [
+     "snapmirror-policy",
+     "snapmirror-relationship",
+     "volume"
+    ]
+   },
    "createsnapshot": {
     "Resources": [
      "snapshot",
      "volume"
     ]
    },
+   "createsnapshotpolicy": {
+    "Resources": [
+     "file-system",
+     "snapshot-policy",
+     "storage-virtual-machine"
+    ]
+   },
    "createstoragevirtualmachine": {
     "Resources": [
      "file-system",
      "storage-virtual-machine"
+    ]
+   },
+   "createstoragevirtualmachinepeer": {
+    "Resources": [
+     "storage-virtual-machine",
+     "svm-peer"
     ]
    },
    "createvolume": {
@@ -47942,6 +50772,11 @@
    "deletebackup": {
     "Resources": [
      "backup"
+    ]
+   },
+   "deleteclusterpeer": {
+    "Resources": [
+     "cluster-peer"
     ]
    },
    "deletedatarepositoryassociation": {
@@ -47966,14 +50801,34 @@
      "volume"
     ]
    },
+   "deletesnapmirrorpolicy": {
+    "Resources": [
+     "snapmirror-policy"
+    ]
+   },
+   "deletesnapmirrorrelationship": {
+    "Resources": [
+     "snapmirror-relationship"
+    ]
+   },
    "deletesnapshot": {
     "Resources": [
      "snapshot"
     ]
    },
+   "deletesnapshotpolicy": {
+    "Resources": [
+     "snapshot-policy"
+    ]
+   },
    "deletestoragevirtualmachine": {
     "Resources": [
      "storage-virtual-machine"
+    ]
+   },
+   "deletestoragevirtualmachinepeer": {
+    "Resources": [
+     "svm-peer"
     ]
    },
    "deletevolume": {
@@ -47988,6 +50843,7 @@
     ]
    },
    "describebackups": {},
+   "describeclusterpeers": {},
    "describedatarepositoryassociations": {},
    "describedatarepositorytasks": {},
    "describefilecaches": {},
@@ -47999,7 +50855,11 @@
    "describefilesystems": {},
    "describes3accesspointattachments": {},
    "describesharedvpcconfiguration": {},
+   "describesnapmirrorpolicies": {},
+   "describesnapmirrorrelationships": {},
+   "describesnapshotpolicies": {},
    "describesnapshots": {},
+   "describestoragevirtualmachinepeers": {},
    "describestoragevirtualmachines": {},
    "describevolumes": {},
    "detachanddeletes3accesspoint": {
@@ -48026,10 +50886,15 @@
     "Resources": [
      "association",
      "backup",
+     "cluster-peer",
      "file-cache",
      "file-system",
+     "snapmirror-policy",
+     "snapmirror-relationship",
      "snapshot",
+     "snapshot-policy",
      "storage-virtual-machine",
+     "svm-peer",
      "task",
      "volume"
     ]
@@ -48064,10 +50929,15 @@
     "Resources": [
      "association",
      "backup",
+     "cluster-peer",
      "file-cache",
      "file-system",
+     "snapmirror-policy",
+     "snapmirror-relationship",
      "snapshot",
+     "snapshot-policy",
      "storage-virtual-machine",
+     "svm-peer",
      "task",
      "volume"
     ]
@@ -48076,12 +50946,22 @@
     "Resources": [
      "association",
      "backup",
+     "cluster-peer",
      "file-cache",
      "file-system",
+     "snapmirror-policy",
+     "snapmirror-relationship",
      "snapshot",
+     "snapshot-policy",
      "storage-virtual-machine",
+     "svm-peer",
      "task",
      "volume"
+    ]
+   },
+   "updateclusterpeer": {
+    "Resources": [
+     "cluster-peer"
     ]
    },
    "updatedatarepositoryassociation": {
@@ -48100,14 +50980,35 @@
     ]
    },
    "updatesharedvpcconfiguration": {},
+   "updatesnapmirrorpolicy": {
+    "Resources": [
+     "snapmirror-policy"
+    ]
+   },
+   "updatesnapmirrorrelationship": {
+    "Resources": [
+     "snapmirror-policy",
+     "snapmirror-relationship"
+    ]
+   },
    "updatesnapshot": {
     "Resources": [
      "snapshot"
     ]
    },
+   "updatesnapshotpolicy": {
+    "Resources": [
+     "snapshot-policy"
+    ]
+   },
    "updatestoragevirtualmachine": {
     "Resources": [
      "storage-virtual-machine"
+    ]
+   },
+   "updatestoragevirtualmachinepeer": {
+    "Resources": [
+     "svm-peer"
     ]
    },
    "updatevolume": {
@@ -48133,6 +51034,14 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "cluster-peer": {
+    "ARNFormats": [
+     "arn:${Partition}:fsx:${Region}:${Account}:cluster-peer/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "file-cache": {
     "ARNFormats": [
      "arn:${Partition}:fsx:${Region}:${Account}:file-cache/.*"
@@ -48149,6 +51058,22 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "snapmirror-policy": {
+    "ARNFormats": [
+     "arn:${Partition}:fsx:${Region}:${Account}:snapmirror-policy/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "snapmirror-relationship": {
+    "ARNFormats": [
+     "arn:${Partition}:fsx:${Region}:${Account}:snapmirror-relationship/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "snapshot": {
     "ARNFormats": [
      "arn:${Partition}:fsx:${Region}:${Account}:snapshot/.*"
@@ -48157,9 +51082,25 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "snapshot-policy": {
+    "ARNFormats": [
+     "arn:${Partition}:fsx:${Region}:${Account}:snapshot-policy/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "storage-virtual-machine": {
     "ARNFormats": [
      "arn:${Partition}:fsx:${Region}:${Account}:storage-virtual-machine/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "svm-peer": {
+    "ARNFormats": [
+     "arn:${Partition}:fsx:${Region}:${Account}:svm-peer/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}"
@@ -49803,6 +52744,7 @@
  "glue": {
   "Actions": {
    "accessdataqualityruntimeconfiguration": {},
+   "associateglossaryterms": {},
    "authorizeinboundintegration": {
     "Resources": [
      "integration"
@@ -49862,6 +52804,7 @@
      "devendpoint"
     ]
    },
+   "batchgetiterableforms": {},
    "batchgetjobs": {
     "Resources": [
      "job"
@@ -49968,6 +52911,8 @@
    },
    "createdataqualityruleset": {},
    "createdevendpoint": {},
+   "createglossary": {},
+   "createglossaryterm": {},
    "createglueidentitycenterconfiguration": {},
    "createinboundintegration": {},
    "createintegration": {
@@ -50070,6 +53015,8 @@
      "workflow"
     ]
    },
+   "deleteasset": {},
+   "deleteattachment": {},
    "deleteblueprint": {
     "Resources": [
      "blueprint"
@@ -50146,6 +53093,9 @@
      "devendpoint"
     ]
    },
+   "deleteformtype": {},
+   "deleteglossary": {},
+   "deleteglossaryterm": {},
    "deleteglueidentitycenterconfiguration": {},
    "deleteintegration": {
     "Resources": [
@@ -50289,12 +53239,15 @@
      "integration"
     ]
    },
+   "disassociateglossaryterms": {},
    "federateauthorization": {
     "Resources": [
      "catalog",
      "rootcatalog"
     ]
    },
+   "getasset": {},
+   "getassettype": {},
    "getblueprint": {
     "Resources": [
      "blueprint"
@@ -50397,6 +53350,7 @@
      "rootcatalog"
     ]
    },
+   "getdatacatalogexportconfiguration": {},
    "getdataflowgraph": {},
    "getdatapreviewstatement": {},
    "getdataqualityevaluationconfig": {
@@ -50452,7 +53406,10 @@
    "getenvironment": {},
    "getexecutors": {},
    "getexecutorsthreads": {},
+   "getformtype": {},
    "getgeneratedcode": {},
+   "getglossary": {},
+   "getglossaryterm": {},
    "getglueidentitycenterconfiguration": {},
    "getintegrationresourceproperty": {
     "Resources": [
@@ -50491,8 +53448,10 @@
      "job"
     ]
    },
+   "getlineagenode": {},
    "getlogparsingstatus": {},
    "getmapping": {},
+   "getmaterializedviewrefreshtaskrun": {},
    "getmltaskrun": {
     "Resources": [
      "mlTransform"
@@ -50619,6 +53578,7 @@
      "session"
     ]
    },
+   "getsystemtable": {},
    "gettable": {
     "Resources": [
      "catalog",
@@ -50729,6 +53689,7 @@
      "rootcatalog"
     ]
    },
+   "listassettypes": {},
    "listblueprints": {},
    "listcolumnstatisticstaskruns": {},
    "listconnectiontypes": {},
@@ -50772,6 +53733,9 @@
      "rootcatalog"
     ]
    },
+   "listformtypes": {},
+   "listglossaries": {},
+   "listglossaryterms": {},
    "listintegrationresourceproperties": {
     "Resources": [
      "catalog",
@@ -50781,12 +53745,14 @@
     ]
    },
    "listintegrationtableproperties": {},
+   "listiterableforms": {},
    "listjobs": {},
    "listjobupgradeanalyses": {
     "Resources": [
      "job"
     ]
    },
+   "listmaterializedviewrefreshtaskruns": {},
    "listmltransforms": {
     "Resources": [
      "mlTransform"
@@ -50836,16 +53802,20 @@
      "connection"
     ]
    },
+   "postlineageevent": {},
    "publishdataquality": {
     "Resources": [
      "dataQualityRuleset"
     ]
    },
+   "putasset": {},
+   "putattachment": {},
    "putdatacatalogencryptionsettings": {
     "Resources": [
      "rootcatalog"
     ]
    },
+   "putdatacatalogexportconfiguration": {},
    "putdataqualityprofileannotation": {
     "Resources": [
      "dataQualityRuleset",
@@ -50858,6 +53828,7 @@
      "job"
     ]
    },
+   "putformtype": {},
    "putresourcepolicy": {
     "Resources": [
      "catalog",
@@ -50928,6 +53899,7 @@
      "session"
     ]
    },
+   "searchassets": {},
    "searchtables": {
     "Resources": [
      "catalog",
@@ -50994,6 +53966,7 @@
      "job"
     ]
    },
+   "startmaterializedviewrefreshtaskrun": {},
    "startmlevaluationtaskrun": {
     "Resources": [
      "mlTransform"
@@ -51040,6 +54013,7 @@
      "job"
     ]
    },
+   "stopmaterializedviewrefreshtaskrun": {},
    "stopsession": {
     "Resources": [
      "session"
@@ -51110,6 +54084,7 @@
      "workflow"
     ]
    },
+   "updateasset": {},
    "updateblueprint": {
     "Resources": [
      "blueprint"
@@ -51180,6 +54155,8 @@
      "devendpoint"
     ]
    },
+   "updateglossary": {},
+   "updateglossaryterm": {},
    "updateglueidentitycenterconfiguration": {},
    "updateintegrationresourceproperty": {
     "Resources": [
@@ -51235,6 +54212,7 @@
      "job"
     ]
    },
+   "updatesystemtable": {},
    "updatetable": {
     "Resources": [
      "catalog",
@@ -52293,6 +55271,14 @@
     ]
    }
   }
+ },
+ "greenlight": {
+  "Actions": {
+   "analyzepolicies": {},
+   "checkaction": {},
+   "simulatepolicies": {}
+  },
+  "Resources": {}
  },
  "groundstation": {
   "Actions": {
@@ -53783,6 +56769,11 @@
      "delegation-request"
     ]
    },
+   "associateworkloadidentitytemplate": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
    "attachgrouppolicy": {
     "Resources": [
      "group"
@@ -53872,6 +56863,21 @@
    "createvirtualmfadevice": {
     "Resources": [
      "mfa"
+    ]
+   },
+   "createworkloadidentityprovider": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "createworkloadidentityprovideroutboundsigner": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "createworkloadidentitytemplate": {
+    "Resources": [
+     "workload-identity-template"
     ]
    },
    "deactivatemfadevice": {
@@ -53988,6 +56994,31 @@
      "sms-mfa"
     ]
    },
+   "deleteworkloadidentityprovider": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "deleteworkloadidentityprovideroutboundsigner": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "deleteworkloadidentityproviderresourcepolicy": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "deleteworkloadidentitytemplate": {
+    "Resources": [
+     "workload-identity-template"
+    ]
+   },
+   "deleteworkloadidentitytemplateattestationpolicy": {
+    "Resources": [
+     "workload-identity-template"
+    ]
+   },
    "detachgrouppolicy": {
     "Resources": [
      "group"
@@ -54003,17 +57034,34 @@
      "user"
     ]
    },
+   "disableorganizationlevelresources": {},
    "disableorganizationsrootcredentialsmanagement": {},
    "disableorganizationsrootsessions": {},
    "disableoutboundwebidentityfederation": {},
+   "disableworkloadidentityprovideroutboundsigner": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "disassociateworkloadidentitytemplate": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
    "enablemfadevice": {
     "Resources": [
      "user"
     ]
    },
+   "enableorganizationlevelresources": {},
    "enableorganizationsrootcredentialsmanagement": {},
    "enableorganizationsrootsessions": {},
    "enableoutboundwebidentityfederation": {},
+   "enableworkloadidentityprovideroutboundsigner": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
    "generatecredentialreport": {},
    "generateorganizationsaccessreport": {
     "Resources": [
@@ -54148,6 +57196,31 @@
    "getuserpolicy": {
     "Resources": [
      "user"
+    ]
+   },
+   "getworkloadidentityprovider": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "getworkloadidentityproviderdeletionstatus": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "getworkloadidentityproviderresourcepolicy": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "getworkloadidentitytemplate": {
+    "Resources": [
+     "workload-identity-template"
+    ]
+   },
+   "getworkloadidentitytemplateattestationpolicy": {
+    "Resources": [
+     "workload-identity-template"
     ]
    },
    "listaccesskeys": {
@@ -54286,9 +57359,35 @@
     ]
    },
    "listvirtualmfadevices": {},
+   "listworkloadidentityprovideroutboundsigners": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "listworkloadidentityproviders": {},
+   "listworkloadidentityprovidertags": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "listworkloadidentitytemplates": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "listworkloadidentitytemplatetags": {
+    "Resources": [
+     "workload-identity-template"
+    ]
+   },
    "passrole": {
     "Resources": [
      "role"
+    ]
+   },
+   "passworkloadidentitytemplate": {
+    "Resources": [
+     "workload-identity-template"
     ]
    },
    "putaccountproperties": {},
@@ -54315,6 +57414,16 @@
    "putuserpolicy": {
     "Resources": [
      "user"
+    ]
+   },
+   "putworkloadidentityproviderresourcepolicy": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "putworkloadidentitytemplateattestationpolicy": {
+    "Resources": [
+     "workload-identity-template"
     ]
    },
    "rejectdelegationrequest": {
@@ -54407,6 +57516,16 @@
      "user"
     ]
    },
+   "tagworkloadidentityprovider": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "tagworkloadidentitytemplate": {
+    "Resources": [
+     "workload-identity-template"
+    ]
+   },
    "untaginstanceprofile": {
     "Resources": [
      "instance-profile"
@@ -54447,6 +57566,16 @@
      "user"
     ]
    },
+   "untagworkloadidentityprovider": {
+    "Resources": [
+     "workload-identity-provider"
+    ]
+   },
+   "untagworkloadidentitytemplate": {
+    "Resources": [
+     "workload-identity-template"
+    ]
+   },
    "updateaccesskey": {
     "Resources": [
      "user"
@@ -54469,6 +57598,11 @@
    "updateloginprofile": {
     "Resources": [
      "user"
+    ]
+   },
+   "updateopenidconnectprovider": {
+    "Resources": [
+     "oidc-provider"
     ]
    },
    "updateopenidconnectproviderthumbprint": {
@@ -54514,6 +57648,11 @@
    "updateuser": {
     "Resources": [
      "user"
+    ]
+   },
+   "updateworkloadidentityprovideroutboundsigner": {
+    "Resources": [
+     "workload-identity-provider"
     ]
    },
    "uploadcloudfrontpublickey": {},
@@ -54636,6 +57775,22 @@
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}",
      "iam:ResourceTag/${TagKey}"
+    ]
+   },
+   "workload-identity-provider": {
+    "ARNFormats": [
+     "arn:${Partition}:iam::${AccountOrOrganizationId}:workload-identity-provider/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "workload-identity-template": {
+    "ARNFormats": [
+     "arn:${Partition}:iam::${AccountOrOrganizationId}:workload-identity-template/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    }
   }
@@ -61119,6 +64274,12 @@
      "cluster"
     ]
    },
+   "createassessment": {
+    "Resources": [
+     "assessment",
+     "cluster"
+    ]
+   },
    "createchannel": {
     "Resources": [
      "cluster"
@@ -61157,6 +64318,11 @@
      "vpc-connection"
     ]
    },
+   "deleteassessment": {
+    "Resources": [
+     "assessment"
+    ]
+   },
    "deletechannel": {
     "Resources": [
      "channel",
@@ -61191,6 +64357,11 @@
    "deletevpcconnection": {
     "Resources": [
      "vpc-connection"
+    ]
+   },
+   "describeassessment": {
+    "Resources": [
+     "assessment"
     ]
    },
    "describechannel": {
@@ -61236,6 +64407,12 @@
      "topic"
     ]
    },
+   "describetopicreassignment": {
+    "Resources": [
+     "cluster",
+     "topic-reassignment"
+    ]
+   },
    "describevpcconnection": {
     "Resources": [
      "vpc-connection"
@@ -61248,6 +64425,16 @@
     ]
    },
    "getcompatiblekafkaversions": {},
+   "listassessmentfindings": {
+    "Resources": [
+     "assessment"
+    ]
+   },
+   "listassessments": {
+    "Resources": [
+     "cluster"
+    ]
+   },
    "listchannels": {
     "Resources": [
      "cluster"
@@ -61290,6 +64477,12 @@
    },
    "listtagsforresource": {
     "Resources": [
+     "assessment",
+     "cluster"
+    ]
+   },
+   "listtopicreassignments": {
+    "Resources": [
      "cluster"
     ]
    },
@@ -61315,14 +64508,28 @@
      "vpc-connection"
     ]
    },
+   "starttopicreassignment": {
+    "Resources": [
+     "cluster",
+     "topic-reassignment"
+    ]
+   },
+   "stoptopicreassignment": {
+    "Resources": [
+     "cluster",
+     "topic-reassignment"
+    ]
+   },
    "tagresource": {
     "Resources": [
+     "assessment",
      "cluster",
      "vpc-connection"
     ]
    },
    "untagresource": {
     "Resources": [
+     "assessment",
      "cluster",
      "vpc-connection"
     ]
@@ -61401,6 +64608,14 @@
    }
   },
   "Resources": {
+   "assessment": {
+    "ARNFormats": [
+     "arn:${Partition}:kafka:${Region}:${Account}:assessment/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "channel": {
     "ARNFormats": [
      "arn:${Partition}:kafka:${Region}:${Account}:channel/.*"
@@ -61438,6 +64653,11 @@
    "topic": {
     "ARNFormats": [
      "arn:${Partition}:kafka:${Region}:${Account}:topic/.*"
+    ]
+   },
+   "topic-reassignment": {
+    "ARNFormats": [
+     "arn:${Partition}:kafka:${Region}:${Account}:topic-reassignment/.*"
     ]
    },
    "transactional-id": {
@@ -63261,6 +66481,7 @@
  "lakeformation": {
   "Actions": {
    "addlftagstoresource": {},
+   "analyzeaccess": {},
    "attachrlspolicy": {},
    "batchgrantpermissions": {},
    "batchrevokepermissions": {},
@@ -63297,6 +66518,7 @@
    "getresourcelftags": {},
    "getrlspolicy": {},
    "gettableobjects": {},
+   "gettemporarygluefunctioncredentials": {},
    "gettemporarygluepartitioncredentials": {},
    "gettemporarygluetablecredentials": {},
    "getworkunitresults": {},
@@ -74302,12 +77524,18 @@
      "deployment"
     ]
    },
+   "listentitycoverages": {
+    "Resources": [
+     "policy"
+    ]
+   },
    "listpolicies": {},
    "listpolicysnapshots": {
     "Resources": [
      "policy"
     ]
    },
+   "listprotectedresourcecoverages": {},
    "listresourceassociations": {
     "Resources": [
      "deployment",
@@ -74736,6 +77964,11 @@
      "link"
     ]
    },
+   "associatenetworkscopeprincipal": {
+    "Resources": [
+     "network-scope"
+    ]
+   },
    "associatetransitgatewayconnectpeer": {
     "Resources": [
      "device",
@@ -74791,6 +78024,7 @@
      "site"
     ]
    },
+   "createnetworkscope": {},
    "createsite": {
     "Resources": [
      "global-network"
@@ -74799,6 +78033,18 @@
    "createsitetositevpnattachment": {
     "Resources": [
      "core-network"
+    ]
+   },
+   "createsseconnect": {},
+   "createsseconnectattachment": {
+    "Resources": [
+     "core-network",
+     "sse-connect"
+    ]
+   },
+   "createsseconnecttransitgatewayattachment": {
+    "Resources": [
+     "sse-connect"
     ]
    },
    "createtransitgatewaypeering": {
@@ -74869,6 +78115,11 @@
      "link"
     ]
    },
+   "deletenetworkscope": {
+    "Resources": [
+     "network-scope"
+    ]
+   },
    "deletepeering": {
     "Resources": [
      "peering"
@@ -74883,6 +78134,16 @@
     "Resources": [
      "global-network",
      "site"
+    ]
+   },
+   "deletesseconnect": {
+    "Resources": [
+     "sse-connect"
+    ]
+   },
+   "deletesseconnecttransitgatewayattachment": {
+    "Resources": [
+     "sse-connect-tgw-attachment"
     ]
    },
    "deregistertransitgateway": {
@@ -74915,6 +78176,11 @@
      "device",
      "global-network",
      "link"
+    ]
+   },
+   "disassociatenetworkscopeprincipal": {
+    "Resources": [
+     "network-scope"
     ]
    },
    "disassociatetransitgatewayconnectpeer": {
@@ -75032,6 +78298,11 @@
      "global-network"
     ]
    },
+   "getnetworkscope": {
+    "Resources": [
+     "network-scope"
+    ]
+   },
    "getnetworktelemetry": {
     "Resources": [
      "global-network"
@@ -75056,6 +78327,26 @@
    "getsitetositevpnattachment": {
     "Resources": [
      "attachment"
+    ]
+   },
+   "getsseconnect": {
+    "Resources": [
+     "sse-connect"
+    ]
+   },
+   "getsseconnectattachment": {
+    "Resources": [
+     "attachment"
+    ]
+   },
+   "getsseconnectroutes": {
+    "Resources": [
+     "sse-connect"
+    ]
+   },
+   "getsseconnecttransitgatewayattachment": {
+    "Resources": [
+     "sse-connect-tgw-attachment"
     ]
    },
    "gettransitgatewayconnectpeerassociations": {
@@ -75123,6 +78414,7 @@
      "context-store"
     ]
    },
+   "listcorenetworkdryrunroutes": {},
    "listcorenetworkpolicyversions": {
     "Resources": [
      "core-network"
@@ -75139,8 +78431,26 @@
     ]
    },
    "listcorenetworks": {},
+   "listfindings": {
+    "Resources": [
+     "network-scope"
+    ]
+   },
+   "listnetworkscopeprincipals": {
+    "Resources": [
+     "network-scope"
+    ]
+   },
+   "listnetworkscopes": {
+    "Resources": [
+     "network-scope"
+    ]
+   },
    "listorganizationserviceaccessstatus": {},
    "listpeerings": {},
+   "listsseconnects": {},
+   "listsseconnecttransitgatewayattachments": {},
+   "listsseregions": {},
    "listtagsforresource": {
     "Resources": [
      "attachment",
@@ -75172,6 +78482,11 @@
      "core-network"
     ]
    },
+   "querytopology": {
+    "Resources": [
+     "network-scope"
+    ]
+   },
    "registertransitgateway": {
     "Resources": [
      "global-network"
@@ -75189,6 +78504,11 @@
     ]
    },
    "restorecorenetworkpolicyversion": {
+    "Resources": [
+     "core-network"
+    ]
+   },
+   "startcorenetworkpolicydryrun": {
     "Resources": [
      "core-network"
     ]
@@ -75211,7 +78531,9 @@
      "link",
      "network-scope",
      "peering",
-     "site"
+     "site",
+     "sse-connect",
+     "sse-connect-tgw-attachment"
     ]
    },
    "untagresource": {
@@ -75226,7 +78548,9 @@
      "link",
      "network-scope",
      "peering",
-     "site"
+     "site",
+     "sse-connect",
+     "sse-connect-tgw-attachment"
     ]
    },
    "updateattachmentnatconfiguration": {
@@ -75277,10 +78601,20 @@
      "global-network"
     ]
    },
+   "updatenetworkscope": {
+    "Resources": [
+     "network-scope"
+    ]
+   },
    "updatesite": {
     "Resources": [
      "global-network",
      "site"
+    ]
+   },
+   "updatesseconnect": {
+    "Resources": [
+     "sse-connect"
     ]
    },
    "updatevpcattachment": {
@@ -75374,6 +78708,22 @@
    "site": {
     "ARNFormats": [
      "arn:${Partition}:networkmanager::${Account}:site/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "sse-connect": {
+    "ARNFormats": [
+     "arn:${Partition}:networkmanager::${Account}:sse-connect/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "sse-connect-tgw-attachment": {
+    "ARNFormats": [
+     "arn:${Partition}:networkmanager::${Account}:sse-connect-tgw-attachment/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}"
@@ -76153,6 +79503,7 @@
   "Actions": {
    "createlink": {
     "Resources": [
+     "Link",
      "Sink"
     ]
    },
@@ -76214,7 +79565,8 @@
    },
    "updatelink": {
     "Resources": [
-     "Link"
+     "Link",
+     "Sink"
     ]
    }
   },
@@ -77235,8 +80587,7 @@
    },
    "getreadset": {
     "Resources": [
-     "readSet",
-     "sequenceStore"
+     "readSet"
     ]
    },
    "getreadsetactivationjob": {
@@ -77256,14 +80607,12 @@
    },
    "getreadsetmetadata": {
     "Resources": [
-     "readSet",
-     "sequenceStore"
+     "readSet"
     ]
    },
    "getreference": {
     "Resources": [
-     "reference",
-     "referenceStore"
+     "reference"
     ]
    },
    "getreferenceimportjob": {
@@ -77273,8 +80622,7 @@
    },
    "getreferencemetadata": {
     "Resources": [
-     "reference",
-     "referenceStore"
+     "reference"
     ]
    },
    "getreferencestore": {
@@ -79199,6 +82547,11 @@
      "BusinessPlan"
     ]
    },
+   "cancelchannelcontract": {
+    "Resources": [
+     "ChannelContract"
+    ]
+   },
    "cancelchannelhandshake": {
     "Resources": [
      "ChannelHandshake"
@@ -79229,6 +82582,11 @@
    "createcampaign": {
     "Resources": [
      "Campaign"
+    ]
+   },
+   "createchannelcontract": {
+    "Resources": [
+     "ChannelContract"
     ]
    },
    "createchannelhandshake": {
@@ -79446,6 +82804,11 @@
     ]
    },
    "getcampaigntemplate": {},
+   "getchannelcontract": {
+    "Resources": [
+     "ChannelContract"
+    ]
+   },
    "getcollaborationchannel": {},
    "getconnection": {
     "Resources": [
@@ -79642,6 +83005,7 @@
     ]
    },
    "listcampaigns": {},
+   "listchannelcontracts": {},
    "listchannelhandshakes": {
     "Resources": [
      "ChannelHandshake"
@@ -79843,6 +83207,7 @@
      "BenefitApplication",
      "BusinessPlan",
      "Campaign",
+     "ChannelContract",
      "ChannelHandshake",
      "CustomerAccount",
      "DataSubscription",
@@ -79860,6 +83225,7 @@
      "BenefitApplication",
      "BusinessPlan",
      "Campaign",
+     "ChannelContract",
      "ChannelHandshake",
      "CustomerAccount",
      "DataSubscription",
@@ -79968,6 +83334,14 @@
     ]
    },
    "campaign": {
+    "ARNFormats": [
+     "arn:${Partition}:partnercentral:${Region}:${Account}:catalog/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "channelcontract": {
     "ARNFormats": [
      "arn:${Partition}:partnercentral:${Region}:${Account}:catalog/.*"
     ],
@@ -80407,20 +83781,39 @@
  "payments": {
   "Actions": {
    "acceptfinancingapplicationterms": {},
+   "batchgetfinancialrecord": {},
    "createconnectedaccount": {},
    "createfinancingapplication": {},
    "createpaymentinstrument": {},
+   "createpaymentsmanagerintegration": {},
+   "createpaymentsmanagerintegrationuser": {
+    "Resources": [
+     "payments-manager-integration"
+    ]
+   },
    "deleteconnectedaccount": {
     "Resources": [
      "connectedaccount"
     ]
    },
    "deletepaymentinstrument": {},
+   "deletepaymentsmanagerintegration": {
+    "Resources": [
+     "payments-manager-integration"
+    ]
+   },
+   "deletepaymentsmanagerintegrationuser": {
+    "Resources": [
+     "payments-manager-integration"
+    ]
+   },
+   "getaccountbalance": {},
    "getconnectedaccount": {
     "Resources": [
      "connectedaccount"
     ]
    },
+   "getfinancialrecord": {},
    "getfinancingapplication": {},
    "getfinancingline": {},
    "getfinancinglinewithdrawal": {},
@@ -80430,8 +83823,14 @@
      "payment-instrument"
     ]
    },
+   "getpaymentsmanagerintegration": {
+    "Resources": [
+     "payments-manager-integration"
+    ]
+   },
    "getpaymentstatus": {},
    "listconnectedaccounts": {},
+   "listfinancialrecords": {},
    "listfinancingapplications": {},
    "listfinancinglines": {},
    "listfinancinglinewithdrawals": {},
@@ -80439,28 +83838,42 @@
    "listpaymentpreferences": {},
    "listpaymentprogramoptions": {},
    "listpaymentprogramstatus": {},
+   "listpaymentsmanagerintegrations": {},
+   "listpaymentsmanagerintegrationusers": {
+    "Resources": [
+     "payments-manager-integration"
+    ]
+   },
    "listtagsforresource": {
     "Resources": [
      "connectedaccount",
-     "payment-instrument"
+     "payment-instrument",
+     "payments-manager-integration"
     ]
    },
    "makepayment": {},
    "tagresource": {
     "Resources": [
      "connectedaccount",
-     "payment-instrument"
+     "payment-instrument",
+     "payments-manager-integration"
     ]
    },
    "untagresource": {
     "Resources": [
      "connectedaccount",
-     "payment-instrument"
+     "payment-instrument",
+     "payments-manager-integration"
     ]
    },
    "updatefinancingapplication": {},
    "updatepaymentinstrument": {},
-   "updatepaymentpreferences": {}
+   "updatepaymentpreferences": {},
+   "updatepaymentsmanagerintegration": {
+    "Resources": [
+     "payments-manager-integration"
+    ]
+   }
   },
   "Resources": {
    "connectedaccount": {
@@ -80474,6 +83887,14 @@
    "payment-instrument": {
     "ARNFormats": [
      "arn:${Partition}:payments::${Account}:payment-instrument:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "payments-manager-integration": {
+    "ARNFormats": [
+     "arn:${Partition}:payments::${Account}:payments-manager-integration/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}"
@@ -81482,9 +84903,19 @@
  },
  "polly": {
   "Actions": {
+   "createvoice": {
+    "Resources": [
+     "voice"
+    ]
+   },
    "deletelexicon": {
     "Resources": [
      "lexicon"
+    ]
+   },
+   "deletevoice": {
+    "Resources": [
+     "voice"
     ]
    },
    "describevoices": {},
@@ -81494,11 +84925,17 @@
     ]
    },
    "getspeechsynthesistask": {},
+   "getvoice": {
+    "Resources": [
+     "voice"
+    ]
+   },
    "listlexicons": {},
    "listspeechsynthesistasks": {},
    "listtagsforresource": {
     "Resources": [
-     "lexicon"
+     "lexicon",
+     "voice"
     ]
    },
    "putlexicon": {
@@ -81508,27 +84945,32 @@
    },
    "startspeechsynthesisstream": {
     "Resources": [
-     "lexicon"
+     "lexicon",
+     "voice"
     ]
    },
    "startspeechsynthesistask": {
     "Resources": [
-     "lexicon"
+     "lexicon",
+     "voice"
     ]
    },
    "synthesizespeech": {
     "Resources": [
-     "lexicon"
+     "lexicon",
+     "voice"
     ]
    },
    "tagresource": {
     "Resources": [
-     "lexicon"
+     "lexicon",
+     "voice"
     ]
    },
    "untagresource": {
     "Resources": [
-     "lexicon"
+     "lexicon",
+     "voice"
     ]
    }
   },
@@ -81536,6 +84978,14 @@
    "lexicon": {
     "ARNFormats": [
      "arn:${Partition}:polly:${Region}:${Account}:lexicon/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "voice": {
+    "ARNFormats": [
+     "arn:${Partition}:polly:${Region}:${Account}:voice/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}"
@@ -81763,6 +85213,11 @@
      "calculated-attributes"
     ]
    },
+   "batchgetintentforprofile": {
+    "Resources": [
+     "intents"
+    ]
+   },
    "batchgetprofile": {
     "Resources": [
      "domains"
@@ -81781,6 +85236,11 @@
    "createdomainlayout": {
     "Resources": [
      "layouts"
+    ]
+   },
+   "createdomainreplicadefinition": {
+    "Resources": [
+     "domains"
     ]
    },
    "createeventstream": {
@@ -81879,6 +85339,11 @@
      "integrations"
     ]
    },
+   "deleteintentdefinition": {
+    "Resources": [
+     "intents"
+    ]
+   },
    "deleteprofile": {
     "Resources": [
      "domains"
@@ -81970,6 +85435,11 @@
      "domain-object-types"
     ]
    },
+   "getdomainreplicadefinition": {
+    "Resources": [
+     "domains"
+    ]
+   },
    "geteventstream": {
     "Resources": [
      "event-streams"
@@ -81988,6 +85458,11 @@
    "getintegration": {
     "Resources": [
      "integrations"
+    ]
+   },
+   "getintentdefinition": {
+    "Resources": [
+     "intents"
     ]
    },
    "getmatches": {
@@ -82124,6 +85599,11 @@
      "domains"
     ]
    },
+   "listdomainreplicadefinitions": {
+    "Resources": [
+     "domains"
+    ]
+   },
    "listdomains": {},
    "listeventstreams": {
     "Resources": [
@@ -82145,6 +85625,7 @@
      "domains"
     ]
    },
+   "listintenttypes": {},
    "listobjecttypeattributes": {
     "Resources": [
      "object-types"
@@ -82216,6 +85697,7 @@
      "event-streams",
      "event-triggers",
      "integrations",
+     "intents",
      "layouts",
      "object-types",
      "recommender-filters",
@@ -82247,6 +85729,11 @@
    "putintegration": {
     "Resources": [
      "integrations"
+    ]
+   },
+   "putintentdefinition": {
+    "Resources": [
+     "intents"
     ]
    },
    "putprofileobject": {
@@ -82298,6 +85785,7 @@
      "event-streams",
      "event-triggers",
      "integrations",
+     "intents",
      "layouts",
      "object-types",
      "recommender-filters",
@@ -82314,6 +85802,7 @@
      "event-streams",
      "event-triggers",
      "integrations",
+     "intents",
      "layouts",
      "object-types",
      "recommender-filters",
@@ -82335,6 +85824,11 @@
    "updatedomainlayout": {
     "Resources": [
      "layouts"
+    ]
+   },
+   "updatedomainreplicadefinition": {
+    "Resources": [
+     "domains"
     ]
    },
    "updateeventtrigger": {
@@ -82395,6 +85889,14 @@
     ]
    },
    "integrations": {
+    "ARNFormats": [
+     "arn:${Partition}:profile:${Region}:${Account}:domains/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "intents": {
     "ARNFormats": [
      "arn:${Partition}:profile:${Region}:${Account}:domains/.*"
     ],
@@ -84428,6 +87930,12 @@
      "knowledgeBase"
     ]
    },
+   "batchdeletepolicyassignmentbypolicy": {
+    "Resources": [
+     "custompermissions",
+     "limitsProfile"
+    ]
+   },
    "batchdeletetopicreviewedanswer": {
     "Resources": [
      "topic"
@@ -84439,6 +87947,12 @@
     ]
    },
    "batchgetpreferences": {},
+   "batchputpolicyassignmentbypolicy": {
+    "Resources": [
+     "custompermissions",
+     "limitsProfile"
+    ]
+   },
    "batchupdatepreferences": {},
    "cancelingestion": {
     "Resources": [
@@ -84569,6 +88083,11 @@
    "createknowledgebase": {
     "Resources": [
      "datasource",
+     "knowledgeBase"
+    ]
+   },
+   "createknowledgebaserefreshschedule": {
+    "Resources": [
      "knowledgeBase"
     ]
    },
@@ -84774,6 +88293,11 @@
      "knowledgeBase"
     ]
    },
+   "deleteknowledgebaserefreshschedule": {
+    "Resources": [
+     "knowledgeBase"
+    ]
+   },
    "deletelimitsprofile": {
     "Resources": [
      "limitsProfile"
@@ -84787,6 +88311,12 @@
    "deleteoauthclientapplication": {
     "Resources": [
      "oauthClientApplication"
+    ]
+   },
+   "deletepolicyassignment": {
+    "Resources": [
+     "custompermissions",
+     "limitsProfile"
     ]
    },
    "deleterefreshschedule": {
@@ -85079,6 +88609,11 @@
      "knowledgeBase"
     ]
    },
+   "describeknowledgebaserefreshschedule": {
+    "Resources": [
+     "knowledgeBase"
+    ]
+   },
    "describelimitsprofile": {
     "Resources": [
      "limitsProfile"
@@ -85201,6 +88736,7 @@
      "dashboard"
     ]
    },
+   "geteffectivecustompermissions": {},
    "getflowmetadata": {
     "Resources": [
      "flow"
@@ -85215,6 +88751,12 @@
    "getidentitycontext": {
     "Resources": [
      "user"
+    ]
+   },
+   "getpolicyassignment": {
+    "Resources": [
+     "custompermissions",
+     "limitsProfile"
     ]
    },
    "getsessionembedurl": {},
@@ -85323,6 +88865,11 @@
    "listinboundconnectors": {},
    "listingestions": {},
    "listkmskeysforuser": {},
+   "listknowledgebaserefreshschedules": {
+    "Resources": [
+     "knowledgeBase"
+    ]
+   },
    "listknowledgebases": {},
    "listlimitsprofiles": {
     "Resources": [
@@ -85331,6 +88878,12 @@
    },
    "listnamespaces": {},
    "listoauthclientapplications": {},
+   "listprincipalsforpolicy": {
+    "Resources": [
+     "custompermissions",
+     "limitsProfile"
+    ]
+   },
    "listrefreshschedules": {},
    "listrolememberships": {},
    "listselfupgrades": {
@@ -85361,6 +88914,7 @@
      "flow",
      "folder",
      "inboundConnector",
+     "knowledgeBase",
      "namespace",
      "oauthClientApplication",
      "template",
@@ -85441,6 +88995,12 @@
      "dataset"
     ]
    },
+   "putpolicyassignment": {
+    "Resources": [
+     "custompermissions",
+     "limitsProfile"
+    ]
+   },
    "quicksuiteusagemetrics": {},
    "registercustomermanagedkey": {},
    "registeruser": {
@@ -85503,11 +89063,7 @@
      "group"
     ]
    },
-   "searchknowledgebases": {
-    "Resources": [
-     "knowledgeBase"
-    ]
-   },
+   "searchknowledgebases": {},
    "searchspaces": {},
    "searchtopics": {
     "Resources": [
@@ -85570,6 +89126,7 @@
      "folder",
      "inboundConnector",
      "ingestion",
+     "knowledgeBase",
      "namespace",
      "oauthClientApplication",
      "template",
@@ -85603,6 +89160,7 @@
      "folder",
      "inboundConnector",
      "ingestion",
+     "knowledgeBase",
      "namespace",
      "oauthClientApplication",
      "template",
@@ -85804,6 +89362,11 @@
     ]
    },
    "updateknowledgebasepermissions": {
+    "Resources": [
+     "knowledgeBase"
+    ]
+   },
+   "updateknowledgebaserefreshschedule": {
     "Resources": [
      "knowledgeBase"
     ]
@@ -86458,6 +90021,12 @@
  },
  "rds": {
   "Actions": {
+   "adddbclustertodbclustergroup": {
+    "Resources": [
+     "cluster",
+     "cluster-group"
+    ]
+   },
    "addroletodbcluster": {
     "Resources": [
      "cluster"
@@ -86473,15 +90042,21 @@
      "es"
     ]
    },
+   "addtagstodatagroup": {},
    "addtagstoresource": {
     "Resources": [
      "auto-backup",
+     "branch",
      "cev",
      "cluster",
      "cluster-auto-backup",
      "cluster-endpoint",
+     "cluster-group",
+     "cluster-group-auto-backup",
+     "cluster-group-snapshot",
      "cluster-pg",
      "cluster-snapshot",
+     "data-group",
      "db",
      "db-capacity-reservation",
      "deployment",
@@ -86563,9 +90138,20 @@
      "pg"
     ]
    },
+   "createbranch": {
+    "Resources": [
+     "branch",
+     "cluster"
+    ]
+   },
    "createcustomdbengineversion": {
     "Resources": [
      "cev"
+    ]
+   },
+   "createdatagroup": {
+    "Resources": [
+     "cluster"
     ]
    },
    "createdbcapacityreservation": {
@@ -86587,6 +90173,22 @@
     "Resources": [
      "cluster",
      "cluster-endpoint"
+    ]
+   },
+   "createdbclustergroup": {
+    "Resources": [
+     "cluster-group"
+    ]
+   },
+   "createdbclustergroupautomatedbackup": {
+    "Resources": [
+     "cluster-group-auto-backup"
+    ]
+   },
+   "createdbclustergroupsnapshot": {
+    "Resources": [
+     "cluster-group",
+     "cluster-group-snapshot"
     ]
    },
    "createdbclusterparametergroup": {
@@ -86696,9 +90298,20 @@
      "deployment"
     ]
    },
+   "deletebranch": {
+    "Resources": [
+     "branch",
+     "cluster"
+    ]
+   },
    "deletecustomdbengineversion": {
     "Resources": [
      "cev"
+    ]
+   },
+   "deletedatagroup": {
+    "Resources": [
+     "cluster"
     ]
    },
    "deletedbcluster": {
@@ -86715,6 +90328,21 @@
    "deletedbclusterendpoint": {
     "Resources": [
      "cluster-endpoint"
+    ]
+   },
+   "deletedbclustergroup": {
+    "Resources": [
+     "cluster-group"
+    ]
+   },
+   "deletedbclustergroupautomatedbackup": {
+    "Resources": [
+     "cluster-group-auto-backup"
+    ]
+   },
+   "deletedbclustergroupsnapshot": {
+    "Resources": [
+     "cluster-group-snapshot"
     ]
    },
    "deletedbclusterparametergroup": {
@@ -86812,7 +90440,24 @@
      "deployment"
     ]
    },
+   "describebranches": {
+    "Resources": [
+     "branch",
+     "cluster"
+    ]
+   },
    "describecertificates": {},
+   "describedatagrouprestorewindows": {
+    "Resources": [
+     "cluster",
+     "cluster-auto-backup"
+    ]
+   },
+   "describedatagroups": {
+    "Resources": [
+     "cluster"
+    ]
+   },
    "describedbcapacityreservations": {
     "Resources": [
      "db-capacity-reservation"
@@ -86835,6 +90480,27 @@
      "cluster-endpoint"
     ]
    },
+   "describedbclustergroupautomatedbackupmembers": {
+    "Resources": [
+     "cluster-group-auto-backup"
+    ]
+   },
+   "describedbclustergroupautomatedbackups": {
+    "Resources": [
+     "cluster-group-auto-backup"
+    ]
+   },
+   "describedbclustergroups": {
+    "Resources": [
+     "cluster-group"
+    ]
+   },
+   "describedbclustergroupsnapshots": {
+    "Resources": [
+     "cluster-group",
+     "cluster-group-snapshot"
+    ]
+   },
    "describedbclusterparametergroups": {
     "Resources": [
      "cluster-pg"
@@ -86851,6 +90517,11 @@
     ]
    },
    "describedbclustersnapshotattributes": {
+    "Resources": [
+     "cluster-snapshot"
+    ]
+   },
+   "describedbclustersnapshotdatagroups": {
     "Resources": [
      "cluster-snapshot"
     ]
@@ -86992,6 +90663,7 @@
     ]
    },
    "describereserveddbinstancesofferings": {},
+   "describeschemas": {},
    "describesourceregions": {},
    "describetenantdatabases": {
     "Resources": [
@@ -87005,6 +90677,16 @@
     ]
    },
    "disablehttpendpoint": {
+    "Resources": [
+     "cluster"
+    ]
+   },
+   "disableinternetaccessgateway": {
+    "Resources": [
+     "cluster"
+    ]
+   },
+   "disablevpcnetworking": {
     "Resources": [
      "cluster"
     ]
@@ -87024,6 +90706,16 @@
      "cluster"
     ]
    },
+   "enableinternetaccessgateway": {
+    "Resources": [
+     "cluster"
+    ]
+   },
+   "enablevpcnetworking": {
+    "Resources": [
+     "cluster"
+    ]
+   },
    "failoverdbcluster": {
     "Resources": [
      "cluster",
@@ -87039,12 +90731,17 @@
    "listtagsforresource": {
     "Resources": [
      "auto-backup",
+     "branch",
      "cev",
      "cluster",
      "cluster-auto-backup",
      "cluster-endpoint",
+     "cluster-group",
+     "cluster-group-auto-backup",
+     "cluster-group-snapshot",
      "cluster-pg",
      "cluster-snapshot",
+     "data-group",
      "db",
      "db-capacity-reservation",
      "es",
@@ -87080,6 +90777,11 @@
      "cev"
     ]
    },
+   "modifydatagroup": {
+    "Resources": [
+     "cluster"
+    ]
+   },
    "modifydbcapacityreservation": {
     "Resources": [
      "db-capacity-reservation"
@@ -87090,12 +90792,18 @@
      "cluster",
      "cluster-pg",
      "og",
-     "pg"
+     "pg",
+     "subgrp"
     ]
    },
    "modifydbclusterendpoint": {
     "Resources": [
      "cluster-endpoint"
+    ]
+   },
+   "modifydbclustergroup": {
+    "Resources": [
+     "cluster-group"
     ]
    },
    "modifydbclusterparametergroup": {
@@ -87187,6 +90895,11 @@
      "tenant-database"
     ]
    },
+   "movedatagroup": {
+    "Resources": [
+     "cluster"
+    ]
+   },
    "promotereadreplica": {
     "Resources": [
      "db"
@@ -87223,6 +90936,12 @@
      "target-group"
     ]
    },
+   "removedbclusterfromdbclustergroup": {
+    "Resources": [
+     "cluster",
+     "cluster-group"
+    ]
+   },
    "removefromglobalcluster": {
     "Resources": [
      "cluster",
@@ -87244,15 +90963,21 @@
      "es"
     ]
    },
+   "removetagsfromdatagroup": {},
    "removetagsfromresource": {
     "Resources": [
      "auto-backup",
+     "branch",
      "cev",
      "cluster",
      "cluster-auto-backup",
      "cluster-endpoint",
+     "cluster-group",
+     "cluster-group-auto-backup",
+     "cluster-group-snapshot",
      "cluster-pg",
      "cluster-snapshot",
+     "data-group",
      "db",
      "db-capacity-reservation",
      "deployment",
@@ -87294,6 +91019,7 @@
    "restoredbclusterfromsnapshot": {
     "Resources": [
      "cluster",
+     "cluster-group-snapshot",
      "cluster-pg",
      "cluster-snapshot",
      "og",
@@ -87301,10 +91027,23 @@
      "subgrp"
     ]
    },
+   "restoredbclustergroupfromsnapshot": {
+    "Resources": [
+     "cluster-group",
+     "cluster-group-snapshot"
+    ]
+   },
+   "restoredbclustergrouptopointintime": {
+    "Resources": [
+     "cluster-group",
+     "cluster-group-auto-backup"
+    ]
+   },
    "restoredbclustertopointintime": {
     "Resources": [
      "cluster",
      "cluster-auto-backup",
+     "cluster-group-auto-backup",
      "cluster-pg",
      "og",
      "subgrp"
@@ -87339,6 +91078,11 @@
      "og",
      "pg",
      "subgrp"
+    ]
+   },
+   "resyncintegration": {
+    "Resources": [
+     "integration"
     ]
    },
    "revokedbsecuritygroupingress": {
@@ -87424,6 +91168,14 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "branch": {
+    "ARNFormats": [
+     "arn:${Partition}:rds:${Region}:${Account}:branch:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "cev": {
     "ARNFormats": [
      "arn:${Partition}:rds:${Region}:${Account}:cev:.*"
@@ -87457,6 +91209,30 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "cluster-group": {
+    "ARNFormats": [
+     "arn:${Partition}:rds:${Region}:${Account}:cluster-group:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "cluster-group-auto-backup": {
+    "ARNFormats": [
+     "arn:${Partition}:rds:${Region}:${Account}:cluster-group-auto-backup:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "cluster-group-snapshot": {
+    "ARNFormats": [
+     "arn:${Partition}:rds:${Region}:${Account}:cluster-group-snapshot:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "cluster-pg": {
     "ARNFormats": [
      "arn:${Partition}:rds:${Region}:${Account}:cluster-pg:.*"
@@ -87473,6 +91249,11 @@
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}",
      "rds:cluster-snapshot-tag/${TagKey}"
+    ]
+   },
+   "data-group": {
+    "ARNFormats": [
+     "arn:${Partition}:rds:${Region}:${Account}:data-group:.*"
     ]
    },
    "db": {
@@ -87853,6 +91634,8 @@
      "hsmconfiguration",
      "integration",
      "parametergroup",
+     "qev2idcapplication",
+     "redshiftidcapplication",
      "securitygroup",
      "securitygroupingress-cidr",
      "securitygroupingress-ec2securitygroup",
@@ -87967,6 +91750,8 @@
      "hsmconfiguration",
      "integration",
      "parametergroup",
+     "qev2idcapplication",
+     "redshiftidcapplication",
      "securitygroup",
      "securitygroupingress-cidr",
      "securitygroupingress-ec2securitygroup",
@@ -88088,6 +91873,8 @@
      "hsmconfiguration",
      "integration",
      "parametergroup",
+     "qev2idcapplication",
+     "redshiftidcapplication",
      "securitygroup",
      "securitygroupingress-cidr",
      "securitygroupingress-ec2securitygroup",
@@ -88177,6 +91964,7 @@
    "listsavedqueries": {},
    "listschemas": {},
    "listtables": {},
+   "modifyaccountattributes": {},
    "modifyaquaconfiguration": {
     "Resources": [
      "cluster"
@@ -88439,11 +92227,17 @@
    "qev2idcapplication": {
     "ARNFormats": [
      "arn:${Partition}:redshift:${Region}:${Account}:qev2idcapplication:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "redshiftidcapplication": {
     "ARNFormats": [
      "arn:${Partition}:redshift:${Region}:${Account}:redshiftidcapplication:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "securitygroup": {
@@ -88609,6 +92403,11 @@
     ]
    },
    "createreservation": {},
+   "createroleassociation": {
+    "Resources": [
+     "expressConfiguration"
+    ]
+   },
    "createscheduledaction": {
     "Resources": [
      "namespace"
@@ -88631,6 +92430,11 @@
      "workgroup"
     ]
    },
+   "dbconnect": {
+    "Resources": [
+     "expressConfiguration"
+    ]
+   },
    "deletecustomdomainassociation": {
     "Resources": [
      "workgroup"
@@ -88647,6 +92451,11 @@
     ]
    },
    "deleteresourcepolicy": {},
+   "deleteroleassociation": {
+    "Resources": [
+     "expressConfiguration"
+    ]
+   },
    "deletescheduledaction": {},
    "deletesnapshot": {
     "Resources": [
@@ -88663,6 +92472,7 @@
    "describeonetimecredit": {},
    "getcredentials": {
     "Resources": [
+     "expressConfiguration",
      "workgroup"
     ]
    },
@@ -88676,6 +92486,7 @@
      "endpointAccess"
     ]
    },
+   "getexpressconfiguration": {},
    "getidentitycenterauthtoken": {
     "Resources": [
      "workgroup"
@@ -88733,6 +92544,11 @@
    },
    "listreservationofferings": {},
    "listreservations": {},
+   "listroleassociations": {
+    "Resources": [
+     "expressConfiguration"
+    ]
+   },
    "listscheduledactions": {},
    "listsnapshotcopyconfigurations": {
     "Resources": [
@@ -88747,6 +92563,7 @@
    "listtablerestorestatus": {},
    "listtagsforresource": {
     "Resources": [
+     "expressConfiguration",
      "namespace",
      "workgroup"
     ]
@@ -88779,6 +92596,7 @@
    },
    "tagresource": {
     "Resources": [
+     "expressConfiguration",
      "namespace",
      "recoveryPoint",
      "snapshot",
@@ -88787,6 +92605,7 @@
    },
    "untagresource": {
     "Resources": [
+     "expressConfiguration",
      "namespace",
      "recoveryPoint",
      "snapshot",
@@ -88808,6 +92627,7 @@
      "endpointAccess"
     ]
    },
+   "updateexpressconfiguration": {},
    "updatelakehouseconfiguration": {
     "Resources": [
      "namespace"
@@ -88836,6 +92656,14 @@
    "endpointaccess": {
     "ARNFormats": [
      "arn:${Partition}:redshift-serverless:${Region}:${Account}:managedvpcendpoint/.*"
+    ]
+   },
+   "expressconfiguration": {
+    "ARNFormats": [
+     "arn:${Partition}:redshift-serverless:${Region}:${Account}:workgroup/express/express-default"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "managed-workgroup": {
@@ -90937,11 +94765,17 @@
    "changetagsforresource": {
     "Resources": [
      "healthcheck",
+     "healthchecksource",
      "hostedzone"
     ]
    },
    "createcidrcollection": {},
    "createhealthcheck": {},
+   "createhealthchecksource": {
+    "Resources": [
+     "healthchecksource"
+    ]
+   },
    "createhostedzone": {},
    "createipguardrailpolicy": {},
    "createkeysigningkey": {
@@ -90990,6 +94824,11 @@
    "deletehealthcheck": {
     "Resources": [
      "healthcheck"
+    ]
+   },
+   "deletehealthchecksource": {
+    "Resources": [
+     "healthchecksource"
     ]
    },
    "deletehostedzone": {
@@ -91072,12 +94911,22 @@
      "healthcheck"
     ]
    },
+   "gethealthchecksource": {
+    "Resources": [
+     "healthchecksource"
+    ]
+   },
    "gethealthcheckstatus": {
     "Resources": [
      "healthcheck"
     ]
    },
    "gethostedzone": {
+    "Resources": [
+     "hostedzone"
+    ]
+   },
+   "gethostedzonechangebatch": {
     "Resources": [
      "hostedzone"
     ]
@@ -91128,6 +94977,17 @@
    },
    "listgeolocations": {},
    "listhealthchecks": {},
+   "listhealthchecksbysource": {
+    "Resources": [
+     "healthchecksource"
+    ]
+   },
+   "listhealthchecksources": {},
+   "listhostedzonechangebatches": {
+    "Resources": [
+     "hostedzone"
+    ]
+   },
    "listhostedzones": {},
    "listhostedzonesbyname": {},
    "listhostedzonesbyvpc": {},
@@ -91151,12 +95011,14 @@
    "listtagsforresource": {
     "Resources": [
      "healthcheck",
+     "healthchecksource",
      "hostedzone"
     ]
    },
    "listtagsforresources": {
     "Resources": [
      "healthcheck",
+     "healthchecksource",
      "hostedzone"
     ]
    },
@@ -91198,6 +95060,11 @@
      "hostedzone"
     ]
    },
+   "updatehostedzonetier": {
+    "Resources": [
+     "hostedzone"
+    ]
+   },
    "updateipguardrailpolicy": {},
    "updatetrafficpolicycomment": {
     "Resources": [
@@ -91229,6 +95096,14 @@
    "healthcheck": {
     "ARNFormats": [
      "arn:${Partition}:route53:::healthcheck/.*"
+    ]
+   },
+   "healthchecksource": {
+    "ARNFormats": [
+     "arn:${Partition}:route53:::healthchecksource/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "hostedzone": {
@@ -92470,6 +96345,8 @@
      "ResponderGateway"
     ]
    },
+   "getavailablemodule": {},
+   "getavailablemoduleversion": {},
    "getcertificateassociation": {
     "Resources": [
      "ResponderGateway"
@@ -92508,6 +96385,9 @@
      "ResponderGateway"
     ]
    },
+   "getupdate": {},
+   "listavailablemodules": {},
+   "listavailablemoduleversions": {},
    "listcertificateassociations": {
     "Resources": [
      "ResponderGateway"
@@ -92529,6 +96409,12 @@
      "OutboundExternalLink",
      "RequesterGateway",
      "ResponderGateway"
+    ]
+   },
+   "listupdates": {},
+   "putlinkflows": {
+    "Resources": [
+     "Link"
     ]
    },
    "rejectlink": {
@@ -93037,6 +96923,11 @@
      "bucket"
     ]
    },
+   "getbucketdefaultstorageclass": {
+    "Resources": [
+     "bucket"
+    ]
+   },
    "getbucketlocation": {
     "Resources": [
      "accesspoint",
@@ -93113,6 +97004,11 @@
    "getencryptionconfiguration": {
     "Resources": [
      "bucket"
+    ]
+   },
+   "getincompleteupload": {
+    "Resources": [
+     "object"
     ]
    },
    "getintelligenttieringconfiguration": {
@@ -93403,6 +97299,11 @@
     ]
    },
    "putbucketcors": {
+    "Resources": [
+     "bucket"
+    ]
+   },
+   "putbucketdefaultstorageclass": {
     "Resources": [
      "bucket"
     ]
@@ -94339,6 +98240,11 @@
     ]
    },
    "createfilesystem": {},
+   "createmountsession": {
+    "Resources": [
+     "file-system"
+    ]
+   },
    "createmounttarget": {
     "Resources": [
      "file-system"
@@ -94457,6 +98363,43 @@
    }
   }
  },
+ "s3files-endpoint": {
+  "Actions": {
+   "clientmount": {
+    "Resources": [
+     "file-system"
+    ]
+   },
+   "clientrootaccess": {
+    "Resources": [
+     "file-system"
+    ]
+   },
+   "clientwrite": {
+    "Resources": [
+     "file-system"
+    ]
+   }
+  },
+  "Resources": {
+   "access-point": {
+    "ARNFormats": [
+     "arn:${Partition}:s3files:${Region}:${Account}:file-system/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "file-system": {
+    "ARNFormats": [
+     "arn:${Partition}:s3files:${Region}:${Account}:file-system/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   }
+  }
+ },
  "s3tables": {
   "Actions": {
    "completetablemigration": {
@@ -94482,6 +98425,11 @@
    "deletenamespace": {
     "Resources": [
      "TableBucket"
+    ]
+   },
+   "deletestoragelensconfiguration": {
+    "Resources": [
+     "StorageLens"
     ]
    },
    "deletetable": {
@@ -94524,9 +98472,29 @@
      "Table"
     ]
    },
+   "disassociatetablereplication": {
+    "Resources": [
+     "Table"
+    ]
+   },
+   "getchannel": {
+    "Resources": [
+     "Table"
+    ]
+   },
    "getnamespace": {
     "Resources": [
      "TableBucket"
+    ]
+   },
+   "getstoragelensconfiguration": {
+    "Resources": [
+     "StorageLens"
+    ]
+   },
+   "getstoragelensdashboard": {
+    "Resources": [
+     "StorageLens"
     ]
    },
    "gettable": {
@@ -94639,6 +98607,7 @@
      "TableBucket"
     ]
    },
+   "liststoragelensconfigurations": {},
    "listtablebuckets": {},
    "listtablemigrations": {
     "Resources": [
@@ -94653,8 +98622,14 @@
    },
    "listtagsforresource": {
     "Resources": [
+     "StorageLens",
      "Table",
      "TableBucket"
+    ]
+   },
+   "putstoragelensconfiguration": {
+    "Resources": [
+     "StorageLens"
     ]
    },
    "puttablebucketencryption": {
@@ -94744,12 +98719,14 @@
    },
    "tagresource": {
     "Resources": [
+     "StorageLens",
      "Table",
      "TableBucket"
     ]
    },
    "untagresource": {
     "Resources": [
+     "StorageLens",
      "Table",
      "TableBucket"
     ]
@@ -94766,6 +98743,14 @@
    }
   },
   "Resources": {
+   "storagelens": {
+    "ARNFormats": [
+     "arn:${Partition}:s3tables:${Region}:${Account}:storage-lens/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "table": {
     "ARNFormats": [
      "arn:${Partition}:s3tables:${Region}:${Account}:bucket/.*"
@@ -94937,6 +98922,16 @@
      "experiment-trial-component"
     ]
    },
+   "addcandidate": {
+    "Resources": [
+     "leaderboard"
+    ]
+   },
+   "addinferencegateway": {
+    "Resources": [
+     "global-inference-gateway"
+    ]
+   },
    "addtags": {
     "Resources": [
      "action",
@@ -94965,8 +98960,10 @@
      "experiment",
      "experiment-trial",
      "experiment-trial-component",
+     "extension",
      "feature-group",
      "flow-definition",
+     "global-inference-gateway",
      "hub",
      "hub-content",
      "human-task-ui",
@@ -94977,12 +98974,14 @@
      "inference-router",
      "job",
      "labeling-job",
+     "leaderboard",
      "mlflow-app",
      "mlflow-tracking-server",
      "model",
      "model-bias-job-definition",
      "model-card",
      "model-explainability-job-definition",
+     "model-monitor-config",
      "model-package",
      "model-package-group",
      "model-quality-job-definition",
@@ -94995,6 +98994,7 @@
      "processing-job",
      "project",
      "reserved-capacity",
+     "sm-capacity-reservation",
      "space",
      "studio-lifecycle-config",
      "training-job",
@@ -95140,6 +99140,12 @@
      "training-plan"
     ]
    },
+   "createclusterextension": {
+    "Resources": [
+     "cluster",
+     "extension"
+    ]
+   },
    "createclusterschedulerconfig": {
     "Resources": [
      "cluster",
@@ -95165,6 +99171,11 @@
    "createcontext": {
     "Resources": [
      "context"
+    ]
+   },
+   "createconversation": {
+    "Resources": [
+     "user-profile"
     ]
    },
    "createdataqualityjobdefinition": {
@@ -95221,6 +99232,11 @@
    "createflowdefinition": {
     "Resources": [
      "flow-definition"
+    ]
+   },
+   "createglobalinferencegateway": {
+    "Resources": [
+     "global-inference-gateway"
     ]
    },
    "createhub": {
@@ -95291,6 +99307,11 @@
      "labeling-job"
     ]
    },
+   "createleaderboard": {
+    "Resources": [
+     "leaderboard"
+    ]
+   },
    "createlineagegrouppolicy": {},
    "createmlflowapp": {
     "Resources": [
@@ -95325,6 +99346,11 @@
    "createmodelexplainabilityjobdefinition": {
     "Resources": [
      "model-explainability-job-definition"
+    ]
+   },
+   "createmodelmonitorconfig": {
+    "Resources": [
+     "model-monitor-config"
     ]
    },
    "createmodelpackage": {
@@ -95524,9 +99550,20 @@
      "experiment-trial-component"
     ]
    },
+   "deletecandidate": {
+    "Resources": [
+     "leaderboard"
+    ]
+   },
    "deletecluster": {
     "Resources": [
      "cluster"
+    ]
+   },
+   "deleteclusterextension": {
+    "Resources": [
+     "cluster",
+     "extension"
     ]
    },
    "deleteclusterschedulerconfig": {
@@ -95552,6 +99589,11 @@
    "deletecontext": {
     "Resources": [
      "context"
+    ]
+   },
+   "deleteconversation": {
+    "Resources": [
+     "user-profile"
     ]
    },
    "deletedataqualityjobdefinition": {
@@ -95607,6 +99649,11 @@
    "deleteflowdefinition": {
     "Resources": [
      "flow-definition"
+    ]
+   },
+   "deleteglobalinferencegateway": {
+    "Resources": [
+     "global-inference-gateway"
     ]
    },
    "deletehub": {
@@ -95671,6 +99718,11 @@
      "job"
     ]
    },
+   "deleteleaderboard": {
+    "Resources": [
+     "leaderboard"
+    ]
+   },
    "deletelineagegrouppolicy": {},
    "deletemlflowapp": {
     "Resources": [
@@ -95700,6 +99752,11 @@
    "deletemodelexplainabilityjobdefinition": {
     "Resources": [
      "model-explainability-job-definition"
+    ]
+   },
+   "deletemodelmonitorconfig": {
+    "Resources": [
+     "model-monitor-config"
     ]
    },
    "deletemodelpackage": {
@@ -95806,8 +99863,10 @@
      "experiment",
      "experiment-trial",
      "experiment-trial-component",
+     "extension",
      "feature-group",
      "flow-definition",
+     "global-inference-gateway",
      "hub",
      "hub-content",
      "human-task-ui",
@@ -95818,12 +99877,14 @@
      "inference-router",
      "job",
      "labeling-job",
+     "leaderboard",
      "mlflow-app",
      "mlflow-tracking-server",
      "model",
      "model-bias-job-definition",
      "model-card",
      "model-explainability-job-definition",
+     "model-monitor-config",
      "model-package",
      "model-package-group",
      "model-quality-job-definition",
@@ -95836,6 +99897,7 @@
      "processing-job",
      "project",
      "reserved-capacity",
+     "sm-capacity-reservation",
      "space",
      "studio-lifecycle-config",
      "training-job",
@@ -95941,6 +100003,11 @@
      "automl-job"
     ]
    },
+   "describecapacityreservation": {
+    "Resources": [
+     "sm-capacity-reservation"
+    ]
+   },
    "describecluster": {
     "Resources": [
      "cluster"
@@ -95949,6 +100016,12 @@
    "describeclusterevent": {
     "Resources": [
      "cluster"
+    ]
+   },
+   "describeclusterextension": {
+    "Resources": [
+     "cluster",
+     "extension"
     ]
    },
    "describeclusterinference": {
@@ -96044,6 +100117,11 @@
    "describeflowdefinition": {
     "Resources": [
      "flow-definition"
+    ]
+   },
+   "describeglobalinferencegateway": {
+    "Resources": [
+     "global-inference-gateway"
     ]
    },
    "describehub": {
@@ -96219,6 +100297,11 @@
      "reserved-capacity"
     ]
    },
+   "describeresourceassociations": {
+    "Resources": [
+     "sm-capacity-reservation"
+    ]
+   },
    "describesharedmodel": {
     "Resources": [
      "shared-model"
@@ -96314,6 +100397,26 @@
     ]
    },
    "extendtrainingplan": {},
+   "getagentsession": {
+    "Resources": [
+     "user-profile"
+    ]
+   },
+   "getcandidate": {
+    "Resources": [
+     "leaderboard"
+    ]
+   },
+   "getcapacityreservationusage": {
+    "Resources": [
+     "sm-capacity-reservation"
+    ]
+   },
+   "getconversation": {
+    "Resources": [
+     "user-profile"
+    ]
+   },
    "getdeployments": {
     "Resources": [
      "device"
@@ -96334,7 +100437,22 @@
      "endpoint"
     ]
    },
+   "getleaderboard": {
+    "Resources": [
+     "leaderboard"
+    ]
+   },
    "getlineagegrouppolicy": {},
+   "getmodelmonitorconfig": {
+    "Resources": [
+     "model-monitor-config"
+    ]
+   },
+   "getmodelmonitorexecution": {
+    "Resources": [
+     "model-monitor-config"
+    ]
+   },
    "getmodelpackagegrouppolicy": {
     "Resources": [
      "model-package-group"
@@ -96369,6 +100487,11 @@
      "hub-content"
     ]
    },
+   "invokeagent": {
+    "Resources": [
+     "user-profile"
+    ]
+   },
    "invokeendpoint": {
     "Resources": [
      "endpoint",
@@ -96384,6 +100507,16 @@
     "Resources": [
      "endpoint",
      "inference-component"
+    ]
+   },
+   "invokeglobalinferencegateway": {
+    "Resources": [
+     "global-inference-gateway"
+    ]
+   },
+   "invokeglobalinferencegatewaywithresponsestream": {
+    "Resources": [
+     "global-inference-gateway"
     ]
    },
    "invokeinferencerouter": {
@@ -96412,12 +100545,24 @@
    "listartifacts": {},
    "listassociations": {},
    "listautomljobs": {},
+   "listcandidates": {
+    "Resources": [
+     "leaderboard"
+    ]
+   },
    "listcandidatesforautomljob": {},
+   "listcapacityreservations": {},
    "listclusterevents": {
     "Resources": [
      "cluster"
     ]
    },
+   "listclusterextensions": {
+    "Resources": [
+     "cluster"
+    ]
+   },
+   "listclusterextensionversions": {},
    "listclusternodes": {
     "Resources": [
      "cluster"
@@ -96429,6 +100574,7 @@
    "listcompilationjobs": {},
    "listcomputequotas": {},
    "listcontexts": {},
+   "listconversations": {},
    "listdataqualityjobdefinitions": {},
    "listdevicefleets": {},
    "listdevices": {},
@@ -96440,6 +100586,7 @@
    "listexperiments": {},
    "listfeaturegroups": {},
    "listflowdefinitions": {},
+   "listglobalinferencegateways": {},
    "listhubcontents": {
     "Resources": [
      "hub"
@@ -96463,6 +100610,11 @@
    },
    "listinferencecomponents": {},
    "listinferenceexperiments": {},
+   "listinferencegateways": {
+    "Resources": [
+     "global-inference-gateway"
+    ]
+   },
    "listinferencerecommendationsjobs": {},
    "listinferencerecommendationsjobsteps": {},
    "listinferencerouters": {},
@@ -96474,6 +100626,7 @@
      "workteam"
     ]
    },
+   "listleaderboards": {},
    "listlineagegroups": {},
    "listmlflowapps": {},
    "listmlflowtrackingservers": {},
@@ -96491,6 +100644,12 @@
    },
    "listmodelexplainabilityjobdefinitions": {},
    "listmodelmetadata": {},
+   "listmodelmonitorconfigs": {},
+   "listmodelmonitorexecutions": {
+    "Resources": [
+     "model-monitor-config"
+    ]
+   },
    "listmodelpackagegroups": {},
    "listmodelpackages": {
     "Resources": [
@@ -96575,8 +100734,10 @@
      "experiment",
      "experiment-trial",
      "experiment-trial-component",
+     "extension",
      "feature-group",
      "flow-definition",
+     "global-inference-gateway",
      "hub",
      "hub-content",
      "human-task-ui",
@@ -96587,12 +100748,14 @@
      "inference-router",
      "job",
      "labeling-job",
+     "leaderboard",
      "mlflow-app",
      "mlflow-tracking-server",
      "model",
      "model-bias-job-definition",
      "model-card",
      "model-explainability-job-definition",
+     "model-monitor-config",
      "model-package",
      "model-package-group",
      "model-quality-job-definition",
@@ -96606,6 +100769,7 @@
      "processing-job",
      "project",
      "reserved-capacity",
+     "sm-capacity-reservation",
      "space",
      "studio-lifecycle-config",
      "training-job",
@@ -96634,6 +100798,16 @@
    "listuserprofiles": {},
    "listworkforces": {},
    "listworkteams": {},
+   "moveclusternodesfrom": {
+    "Resources": [
+     "cluster"
+    ]
+   },
+   "moveclusternodesto": {
+    "Resources": [
+     "cluster"
+    ]
+   },
    "putendpointpolicy": {
     "Resources": [
      "endpoint"
@@ -96655,6 +100829,11 @@
    "registerdevices": {
     "Resources": [
      "device"
+    ]
+   },
+   "removeinferencegateway": {
+    "Resources": [
+     "global-inference-gateway"
     ]
    },
    "renderuitemplate": {},
@@ -96703,6 +100882,16 @@
    "sendsharedmodelevent": {
     "Resources": [
      "shared-model-event"
+    ]
+   },
+   "sendturnaction": {
+    "Resources": [
+     "user-profile"
+    ]
+   },
+   "startagentsession": {
+    "Resources": [
+     "user-profile"
     ]
    },
    "startclusterhealthcheck": {
@@ -96866,6 +101055,11 @@
      "action"
     ]
    },
+   "updateagentsession": {
+    "Resources": [
+     "user-profile"
+    ]
+   },
    "updateappimageconfig": {
     "Resources": [
      "app-image-config"
@@ -96881,6 +101075,12 @@
      "cluster",
      "reserved-capacity",
      "training-plan"
+    ]
+   },
+   "updateclusterextension": {
+    "Resources": [
+     "cluster",
+     "extension"
     ]
    },
    "updateclusterinference": {
@@ -96911,6 +101111,11 @@
    "updatecontext": {
     "Resources": [
      "context"
+    ]
+   },
+   "updateconversation": {
+    "Resources": [
+     "user-profile"
     ]
    },
    "updatedevicefleet": {
@@ -96952,6 +101157,11 @@
    "updatefeaturemetadata": {
     "Resources": [
      "feature-group"
+    ]
+   },
+   "updateglobalinferencegateway": {
+    "Resources": [
+     "global-inference-gateway"
     ]
    },
    "updatehub": {
@@ -97014,6 +101224,11 @@
    "updatemodelcard": {
     "Resources": [
      "model-card"
+    ]
+   },
+   "updatemodelmonitorconfig": {
+    "Resources": [
+     "model-monitor-config"
     ]
    },
    "updatemodelpackage": {
@@ -97348,6 +101563,15 @@
      "sagemaker:ResourceTag/${TagKey}"
     ]
    },
+   "extension": {
+    "ARNFormats": [
+     "arn:${Partition}:sagemaker:${Region}:${Account}:extension/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}",
+     "sagemaker:ResourceTag/${TagKey}"
+    ]
+   },
    "feature-group": {
     "ARNFormats": [
      "arn:${Partition}:sagemaker:${Region}:${Account}:feature-group/.*"
@@ -97360,6 +101584,15 @@
    "flow-definition": {
     "ARNFormats": [
      "arn:${Partition}:sagemaker:${Region}:${Account}:flow-definition/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}",
+     "sagemaker:ResourceTag/${TagKey}"
+    ]
+   },
+   "global-inference-gateway": {
+    "ARNFormats": [
+     "arn:${Partition}:sagemaker:${Region}:${Account}:global-inference-gateway/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}",
@@ -97479,6 +101712,15 @@
      "sagemaker:ResourceTag/${TagKey}"
     ]
    },
+   "leaderboard": {
+    "ARNFormats": [
+     "arn:${Partition}:sagemaker:${Region}:${Account}:leaderboard/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}",
+     "sagemaker:ResourceTag/${TagKey}"
+    ]
+   },
    "lineage-group": {
     "ARNFormats": [
      "arn:${Partition}:sagemaker:${Region}:${Account}:lineage-group/.*"
@@ -97541,6 +101783,15 @@
    "model-explainability-job-definition": {
     "ARNFormats": [
      "arn:${Partition}:sagemaker:${Region}:${Account}:model-explainability-job-definition/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}",
+     "sagemaker:ResourceTag/${TagKey}"
+    ]
+   },
+   "model-monitor-config": {
+    "ARNFormats": [
+     "arn:${Partition}:sagemaker:${Region}:${Account}:model-monitor-config/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}",
@@ -97685,6 +101936,15 @@
    "shared-model-event": {
     "ARNFormats": [
      "arn:${Partition}:sagemaker:${Region}:${Account}:shared-model-event/.*"
+    ]
+   },
+   "sm-capacity-reservation": {
+    "ARNFormats": [
+     "arn:${Partition}:sagemaker:${Region}:${Account}:sm-capacity-reservation/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}",
+     "sagemaker:ResourceTag/${TagKey}"
     ]
    },
    "space": {
@@ -99365,6 +103625,11 @@
      "Integration"
     ]
    },
+   "getpentestestimate": {
+    "Resources": [
+     "AgentSpace"
+    ]
+   },
    "getproviderregistrationmanifest": {},
    "getsecurityrequirement": {
     "Resources": [
@@ -99525,6 +103790,11 @@
      "AgentSpace"
     ]
    },
+   "startpentestestimationrun": {
+    "Resources": [
+     "AgentSpace"
+    ]
+   },
    "startpentestjob": {
     "Resources": [
      "AgentSpace"
@@ -99541,6 +103811,11 @@
     ]
    },
    "stopcodereviewjob": {
+    "Resources": [
+     "AgentSpace"
+    ]
+   },
+   "stoppentestestimationrun": {
     "Resources": [
      "AgentSpace"
     ]
@@ -101748,6 +106023,7 @@
      "mailmanager-rule-set",
      "mailmanager-smtp-relay",
      "mailmanager-traffic-policy",
+     "multi-region-endpoint",
      "template",
      "tenant"
     ]
@@ -101963,6 +106239,7 @@
      "mailmanager-rule-set",
      "mailmanager-smtp-relay",
      "mailmanager-traffic-policy",
+     "multi-region-endpoint",
      "template",
      "tenant"
     ]
@@ -101989,6 +106266,7 @@
      "mailmanager-rule-set",
      "mailmanager-smtp-relay",
      "mailmanager-traffic-policy",
+     "multi-region-endpoint",
      "template",
      "tenant"
     ]
@@ -102202,6 +106480,9 @@
    "multi-region-endpoint": {
     "ARNFormats": [
      "arn:${Partition}:ses:${Region}:${Account}:multi-region-endpoint/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "reputation-policy": {
@@ -102468,6 +106749,7 @@
      "oauth2-resource-service-principal"
     ]
    },
+   "batchrevokesessions": {},
    "createaccount": {
     "Resources": [
      "console"
@@ -102496,6 +106778,7 @@
    "deleteresourcepermissionstatement": {},
    "getconsoleauthorizationconfiguration": {},
    "getresourcepolicy": {},
+   "getsession": {},
    "introspectoauth2token": {
     "Resources": [
      "oauth2-public-client-localhost",
@@ -102504,6 +106787,7 @@
     ]
    },
    "listresourcepermissionstatements": {},
+   "listsessions": {},
    "listtrustedidentitypropagationapplicationsforconsole": {},
    "putconsoleauthorizationconfiguration": {},
    "putresourcepermissionstatement": {},
@@ -106184,9 +110468,26 @@
  },
  "startups": {
   "Actions": {
-   "getspendsummary": {}
+   "getbenefitredemption": {
+    "Resources": [
+     "benefit-redemption"
+    ]
+   },
+   "getspendsummary": {},
+   "listbenefitredemptions": {},
+   "startbenefitredemption": {
+    "Resources": [
+     "benefit-redemption"
+    ]
+   }
   },
-  "Resources": {}
+  "Resources": {
+   "benefit-redemption": {
+    "ARNFormats": [
+     "arn:${Partition}:startups:${Region}:${Account}:benefit-redemption/.*"
+    ]
+   }
+  }
  },
  "states": {
   "Actions": {
@@ -106984,15 +111285,19 @@
    "decodeauthorizationmessage": {},
    "getaccesskeyinfo": {},
    "getcalleridentity": {},
+   "getcertificate": {},
    "getdelegatedaccesstoken": {},
    "getfederationtoken": {
     "Resources": [
      "federated-user"
     ]
    },
+   "getscopedcredentials": {},
    "getservicebearertoken": {},
    "getsessiontoken": {},
+   "gettrustbundles": {},
    "getwebidentitytoken": {},
+   "issueworkloadidentitycontext": {},
    "setcontext": {
     "Resources": [
      "role",
@@ -107004,6 +111309,7 @@
      "role"
     ]
    },
+   "setwebidentitytokenscope": {},
    "taggetwebidentitytoken": {},
    "tagsession": {
     "Resources": [
@@ -107632,6 +111938,22 @@
      "adapter"
     ]
    },
+   "createblueprint": {
+    "Resources": [
+     "blueprint"
+    ]
+   },
+   "createblueprintversion": {
+    "Resources": [
+     "blueprint"
+    ]
+   },
+   "createproject": {
+    "Resources": [
+     "blueprint",
+     "project"
+    ]
+   },
    "deleteadapter": {
     "Resources": [
      "adapter"
@@ -107640,6 +111962,16 @@
    "deleteadapterversion": {
     "Resources": [
      "adapterversion"
+    ]
+   },
+   "deleteblueprint": {
+    "Resources": [
+     "blueprint"
+    ]
+   },
+   "deleteproject": {
+    "Resources": [
+     "project"
     ]
    },
    "detectdocumenttext": {},
@@ -107653,38 +111985,92 @@
      "adapterversion"
     ]
    },
+   "getblueprint": {
+    "Resources": [
+     "blueprint"
+    ]
+   },
    "getdocumentanalysis": {},
+   "getdocumentinsights": {
+    "Resources": [
+     "job"
+    ]
+   },
    "getdocumenttextdetection": {},
    "getexpenseanalysis": {},
    "getlendinganalysis": {},
    "getlendinganalysissummary": {},
+   "getproject": {
+    "Resources": [
+     "project"
+    ]
+   },
    "listadapters": {},
    "listadapterversions": {},
+   "listblueprints": {
+    "Resources": [
+     "blueprint",
+     "project"
+    ]
+   },
+   "listprojects": {
+    "Resources": [
+     "blueprint",
+     "project"
+    ]
+   },
    "listtagsforresource": {
     "Resources": [
      "adapter",
-     "adapterversion"
+     "adapterversion",
+     "blueprint",
+     "job",
+     "project"
     ]
    },
    "startdocumentanalysis": {},
+   "startdocumentinsights": {
+    "Resources": [
+     "blueprint",
+     "job",
+     "project"
+    ]
+   },
    "startdocumenttextdetection": {},
    "startexpenseanalysis": {},
    "startlendinganalysis": {},
    "tagresource": {
     "Resources": [
      "adapter",
-     "adapterversion"
+     "adapterversion",
+     "blueprint",
+     "job",
+     "project"
     ]
    },
    "untagresource": {
     "Resources": [
      "adapter",
-     "adapterversion"
+     "adapterversion",
+     "blueprint",
+     "job",
+     "project"
     ]
    },
    "updateadapter": {
     "Resources": [
      "adapter"
+    ]
+   },
+   "updateblueprint": {
+    "Resources": [
+     "blueprint"
+    ]
+   },
+   "updateproject": {
+    "Resources": [
+     "blueprint",
+     "project"
     ]
    }
   },
@@ -107700,6 +112086,30 @@
    "adapterversion": {
     "ARNFormats": [
      "arn:${Partition}:textract:${Region}:${Account}:/adapters/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "blueprint": {
+    "ARNFormats": [
+     "arn:${Partition}:textract:${Region}:${Account}:blueprint/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "job": {
+    "ARNFormats": [
+     "arn:${Partition}:textract:${Region}:${Account}:job/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "project": {
+    "ARNFormats": [
+     "arn:${Partition}:textract:${Region}:${Account}:project/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}"
@@ -108483,6 +112893,12 @@
    "startstreamtranscriptionwebsocket": {},
    "starttranscriptionjob": {},
    "tagresource": {},
+   "transcribeaudio": {
+    "Resources": [
+     "vocabulary",
+     "vocabularyfilter"
+    ]
+   },
    "untagresource": {},
    "updatecallanalyticscategory": {
     "Resources": [
@@ -111611,9 +116027,11 @@
     "Resources": [
      "agentcore-gateway",
      "amplify-app",
+     "amplifygen3-app",
      "apigateway",
      "apprunner",
      "appsync",
+     "elb-proxy",
      "loadbalancer/app/",
      "userpool",
      "verified-access-instance",
@@ -111697,9 +116115,11 @@
     "Resources": [
      "agentcore-gateway",
      "amplify-app",
+     "amplifygen3-app",
      "apigateway",
      "apprunner",
      "appsync",
+     "elb-proxy",
      "loadbalancer/app/",
      "userpool",
      "verified-access-instance"
@@ -111771,9 +116191,11 @@
     "Resources": [
      "agentcore-gateway",
      "amplify-app",
+     "amplifygen3-app",
      "apigateway",
      "apprunner",
      "appsync",
+     "elb-proxy",
      "loadbalancer/app/",
      "userpool",
      "verified-access-instance",
@@ -111799,7 +116221,9 @@
     "Resources": [
      "agentcore-gateway",
      "amplify-app",
+     "amplifygen3-app",
      "apprunner",
+     "elb-proxy",
      "userpool",
      "verified-access-instance",
      "webacl"
@@ -111898,6 +116322,11 @@
      "arn:${Partition}:amplify:${Region}:${Account}:apps/.*"
     ]
    },
+   "amplifygen3-app": {
+    "ARNFormats": [
+     "arn:${Partition}:amplifygen3:${Region}:${Account}:app/.*"
+    ]
+   },
    "apigateway": {
     "ARNFormats": [
      "arn:${Partition}:apigateway:${Region}::/restapis/.*"
@@ -111911,6 +116340,11 @@
    "appsync": {
     "ARNFormats": [
      "arn:${Partition}:appsync:${Region}:${Account}:apis/.*"
+    ]
+   },
+   "elb-proxy": {
+    "ARNFormats": [
+     "arn:${Partition}:elasticloadbalancing:${Region}:${Account}:.*"
     ]
    },
    "ipset": {
@@ -112216,6 +116650,7 @@
      "agent-profile"
     ]
    },
+   "listagentcontextsuggestions": {},
    "listagentgoals": {
     "Resources": [
      "agent-profile"
@@ -113526,6 +117961,12 @@
    }
   }
  },
+ "workload-telemetry": {
+  "Actions": {
+   "putcertificatetelemetry": {}
+  },
+  "Resources": {}
+ },
  "workmail": {
   "Actions": {
    "allowvendedlogdeliveryforresource": {
@@ -114178,6 +118619,19 @@
  "workspaces": {
   "Actions": {
    "acceptaccountlinkinvitation": {},
+   "allowvendedlogdeliveryforresource": {
+    "Resources": [
+     "account",
+     "workspaceimage"
+    ]
+   },
+   "associateaccountmodels": {},
+   "associateagentenforcedpolicy": {
+    "Resources": [
+     "agentenforcedpolicy",
+     "workspaceid"
+    ]
+   },
    "associateconnectionalias": {
     "Resources": [
      "connectionalias",
@@ -114190,9 +118644,31 @@
      "workspaceipgroup"
     ]
    },
+   "associateworkspaceagenticconnectors": {
+    "Resources": [
+     "workspaceid"
+    ]
+   },
+   "associateworkspaceagenticcontexts": {
+    "Resources": [
+     "agenticcontext",
+     "workspaceid"
+    ]
+   },
    "associateworkspaceapplication": {
     "Resources": [
      "workspaceapplication",
+     "workspaceid"
+    ]
+   },
+   "associateworkspaceenforcedpolicy": {
+    "Resources": [
+     "workspaceenforcedpolicy",
+     "workspaceid"
+    ]
+   },
+   "associateworkspacemodels": {
+    "Resources": [
      "workspaceid"
     ]
    },
@@ -114201,12 +118677,53 @@
      "workspaceipgroup"
     ]
    },
+   "batchgetagentenforcedpolicy": {
+    "Resources": [
+     "agentenforcedpolicy"
+    ]
+   },
+   "batchgetagenticconnector": {},
+   "batchgetagenticcontextmetadata": {
+    "Resources": [
+     "agenticcontext"
+    ]
+   },
+   "batchgetagenticpersonaconfiguration": {
+    "Resources": [
+     "agenticpersonaconfiguration"
+    ]
+   },
+   "batchgetagentruntime": {},
+   "batchgetmodel": {},
+   "batchgetworkspaceenforcedpolicy": {
+    "Resources": [
+     "workspaceenforcedpolicy"
+    ]
+   },
    "copyworkspaceimage": {
     "Resources": [
      "workspaceimage"
     ]
    },
    "createaccountlinkinvitation": {},
+   "createagentenforcedpolicy": {
+    "Resources": [
+     "agentenforcedpolicy"
+    ]
+   },
+   "createagenticcontext": {
+    "Resources": [
+     "agenticcontext"
+    ]
+   },
+   "createagenticpersonaconfiguration": {
+    "Resources": [
+     "agentenforcedpolicy",
+     "agenticcontext",
+     "agenticpersonaconfiguration",
+     "workspaceenforcedpolicy"
+    ]
+   },
    "createconnectclientaddin": {
     "Resources": [
      "directoryid"
@@ -114225,7 +118742,21 @@
      "workspaceid"
     ]
    },
-   "createtags": {},
+   "createtags": {
+    "Resources": [
+     "agentenforcedpolicy",
+     "agenticcontext",
+     "agenticpersonaconfiguration",
+     "connectionalias",
+     "directoryid",
+     "workspacebundle",
+     "workspaceenforcedpolicy",
+     "workspaceid",
+     "workspaceimage",
+     "workspaceipgroup",
+     "workspacespool"
+    ]
+   },
    "createupdatedworkspaceimage": {
     "Resources": [
      "workspaceimage"
@@ -114237,6 +118768,11 @@
      "workspaceimage"
     ]
    },
+   "createworkspaceenforcedpolicy": {
+    "Resources": [
+     "workspaceenforcedpolicy"
+    ]
+   },
    "createworkspaceimage": {
     "Resources": [
      "workspaceid",
@@ -114245,6 +118781,7 @@
    },
    "createworkspaces": {
     "Resources": [
+     "agenticpersonaconfiguration",
      "directoryid",
      "workspacebundle",
      "workspaceid"
@@ -114258,6 +118795,21 @@
     ]
    },
    "deleteaccountlinkinvitation": {},
+   "deleteagentenforcedpolicy": {
+    "Resources": [
+     "agentenforcedpolicy"
+    ]
+   },
+   "deleteagenticcontext": {
+    "Resources": [
+     "agenticcontext"
+    ]
+   },
+   "deleteagenticpersonaconfiguration": {
+    "Resources": [
+     "agenticpersonaconfiguration"
+    ]
+   },
    "deleteclientbranding": {
     "Resources": [
      "directoryid"
@@ -114283,10 +118835,29 @@
      "certificateid"
     ]
    },
-   "deletetags": {},
+   "deletetags": {
+    "Resources": [
+     "agentenforcedpolicy",
+     "agenticcontext",
+     "agenticpersonaconfiguration",
+     "connectionalias",
+     "directoryid",
+     "workspacebundle",
+     "workspaceenforcedpolicy",
+     "workspaceid",
+     "workspaceimage",
+     "workspaceipgroup",
+     "workspacespool"
+    ]
+   },
    "deleteworkspacebundle": {
     "Resources": [
      "workspacebundle"
+    ]
+   },
+   "deleteworkspaceenforcedpolicy": {
+    "Resources": [
+     "workspaceenforcedpolicy"
     ]
    },
    "deleteworkspaceimage": {
@@ -114350,7 +118921,21 @@
      "workspaceipgroup"
     ]
    },
-   "describetags": {},
+   "describetags": {
+    "Resources": [
+     "agentenforcedpolicy",
+     "agenticcontext",
+     "agenticpersonaconfiguration",
+     "connectionalias",
+     "directoryid",
+     "workspacebundle",
+     "workspaceenforcedpolicy",
+     "workspaceid",
+     "workspaceimage",
+     "workspaceipgroup",
+     "workspacespool"
+    ]
+   },
    "describeworkspaceassociations": {
     "Resources": [
      "workspaceid"
@@ -114382,6 +118967,7 @@
      "directoryid"
     ]
    },
+   "disassociateaccountmodels": {},
    "disassociateconnectionalias": {
     "Resources": [
      "connectionalias"
@@ -114393,13 +118979,40 @@
      "workspaceipgroup"
     ]
    },
+   "disassociateworkspaceagenticconnectors": {
+    "Resources": [
+     "workspaceid"
+    ]
+   },
+   "disassociateworkspaceagenticcontexts": {
+    "Resources": [
+     "agenticcontext",
+     "workspaceid"
+    ]
+   },
    "disassociateworkspaceapplication": {
     "Resources": [
      "workspaceapplication",
      "workspaceid"
     ]
    },
+   "disassociateworkspacemodels": {
+    "Resources": [
+     "workspaceid"
+    ]
+   },
    "getaccountlink": {},
+   "getagenticaccountsetup": {},
+   "getagenticcontext": {
+    "Resources": [
+     "agenticcontext"
+    ]
+   },
+   "getagenticworkspaceconfiguration": {
+    "Resources": [
+     "workspaceid"
+    ]
+   },
    "gettroubleshootingrecommendation": {
     "Resources": [
      "workspaceid"
@@ -114420,12 +119033,19 @@
     ]
    },
    "listaccountlinks": {},
+   "listaccountmodels": {},
+   "listagentenforcedpolicies": {},
+   "listagenticconnectors": {},
+   "listagenticcontexts": {},
+   "listagenticpersonaconfigurations": {},
    "listavailablemanagementcidrranges": {},
+   "listsupportedmodels": {},
    "listtroubleshootingrecommendations": {
     "Resources": [
      "workspaceid"
     ]
    },
+   "listworkspaceenforcedpolicies": {},
    "listworkspaceproactiverecommendationresources": {},
    "listworkspaceproactiverecommendations": {},
    "migrateworkspace": {
@@ -114512,6 +119132,7 @@
      "workspaceipgroup"
     ]
    },
+   "startagenticaccountsetup": {},
    "startworkspaces": {
     "Resources": [
      "workspaceid"
@@ -114548,6 +119169,7 @@
     ]
    },
    "terminateworkspacespoolsession": {},
+   "updateagenticconnectoractivationstatus": {},
    "updateconnectclientaddin": {
     "Resources": [
      "directoryid"
@@ -114587,6 +119209,35 @@
    }
   },
   "Resources": {
+   "account": {
+    "ARNFormats": [
+     "arn:${Partition}:workspaces:${Region}:${Account}:account/.*"
+    ]
+   },
+   "agentenforcedpolicy": {
+    "ARNFormats": [
+     "arn:${Partition}:workspaces:${Region}:${Account}:agent-enforced-policy/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "agenticcontext": {
+    "ARNFormats": [
+     "arn:${Partition}:workspaces:${Region}:${Account}:agenticcontext/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "agenticpersonaconfiguration": {
+    "ARNFormats": [
+     "arn:${Partition}:workspaces:${Region}:${Account}:agenticpersonaconfiguration/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "certificateid": {
     "ARNFormats": [
      "arn:${Partition}:workspaces:${Region}:${Account}:workspacecertificate/.*"
@@ -114622,6 +119273,14 @@
    "workspacebundle": {
     "ARNFormats": [
      "arn:${Partition}:workspaces:${Region}:${Account}:workspacebundle/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "workspaceenforcedpolicy": {
+    "ARNFormats": [
+     "arn:${Partition}:workspaces:${Region}:${Account}:workspace-enforced-policy/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}"
