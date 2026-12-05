@@ -24,6 +24,7 @@ except ImportError:
 
 from yaml.constructor import ConstructorError, SafeConstructor
 from yaml.parser import ParserError
+from yaml.reader import ReaderError
 from yaml.scanner import ScannerError
 
 from cfnlint.decode.mark import Mark
@@ -438,6 +439,21 @@ def _find_aliases(yaml_string: str, template: Any) -> list[YamlAlias]:
     return aliases
 
 
+def _has_rejected_characters(text) -> bool:
+    """Return True if text contains U+FFFE or U+FFFF anywhere.
+
+    CloudFormation rejects both characters.  The YAML reader stops at the
+    first character it rejects, so a template with a JSON-allowed character
+    (U+007F or U+0080 to U+009F) before U+FFFE or U+FFFF would otherwise
+    slip through the JSON fallback in decode.py (#5101).
+    """
+    if isinstance(text, str):
+        return "\ufffe" in text or "\uffff" in text
+    if isinstance(text, (bytes, bytearray)):
+        return b"\xef\xbf\xbe" in text or b"\xef\xbf\xbf" in text
+    return False
+
+
 def loads(yaml_string, fname=None):
     """
     Load the given YAML string
@@ -466,9 +482,41 @@ def loads(yaml_string, fname=None):
         return template
     except CfnParseError:
         raise
-    except (ScannerError, ParserError):
-        # Let YAML parsing errors bubble up so decode.py can handle JSON fallback
+    except (ScannerError, ParserError) as exc:
+        # Let YAML parsing errors bubble up so decode.py can handle JSON fallback.
+        # Keep the text on the error so the fallback parses what was already
+        # read instead of reading again (stdin is exhausted by then, #5101).
+        if isinstance(yaml_string, str):
+            setattr(exc, "cfn_yaml_text", yaml_string)
         raise
+    except ReaderError as exc:
+        # JSON allows U+007F and U+0080 to U+009F raw in strings, but the
+        # YAML reader rejects them, so let those bubble up for the JSON
+        # fallback in decode.py.  Anything else (for example U+FFFE, which
+        # CloudFormation also rejects) stays a parse error below.  The
+        # reader stops at the first rejected character, so also check the
+        # whole text: U+FFFE or U+FFFF anywhere keeps this a parse error
+        # even when a JSON-allowed character comes first (#5101).
+        if (
+            isinstance(exc.character, int)
+            and (exc.character == 0x7F or 0x80 <= exc.character <= 0x9F)
+            and not _has_rejected_characters(yaml_string)
+        ):
+            if isinstance(yaml_string, str):
+                setattr(exc, "cfn_yaml_text", yaml_string)
+            raise
+        raise CfnParseError(
+            fname,
+            [
+                build_match(
+                    filename=fname,
+                    message=f"Template could not be parsed: {str(exc)}",
+                    line_number=0,
+                    column_number=0,
+                    key="",
+                )
+            ],
+        ) from exc
     except Exception as exc:
         raise CfnParseError(
             fname,
