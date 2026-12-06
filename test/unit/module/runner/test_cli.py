@@ -5,6 +5,10 @@ SPDX-License-Identifier: MIT-0
 
 import json
 import logging
+import os
+import subprocess
+import sys
+import tempfile
 from io import StringIO
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import patch
@@ -295,6 +299,40 @@ class TestCli(BaseTestCase):
                 with self.assertRaises(SystemExit):
                     main()
                 mock_print.assert_called_once_with("Invalid key 'bad'")
+
+    def test_output_file_is_written_as_utf8(self):
+        # The locale encoding is ASCII on Linux and the ANSI code page on
+        # Windows here, so the output file must not depend on it.
+        with tempfile.TemporaryDirectory() as tmp:
+            template = os.path.join(tmp, "template.yaml")
+            output = os.path.join(tmp, "output.txt")
+            with open(template, "w", encoding="utf-8") as f:
+                f.write(
+                    "Resources:\n"
+                    "  Bucket:\n"
+                    "    Type: AWS::S3::Bucket\n"
+                    "    Properties:\n"
+                    "      BucketName: \u4e2d\u6587\U0001f680\n"
+                )
+            env = dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "from cfnlint.runner import main; main()",
+                    "--format",
+                    "parseable",
+                    "--output-file",
+                    output,
+                    template,
+                ],
+                capture_output=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            with open(output, encoding="utf-8") as f:
+                self.assertIn("'\u4e2d\u6587\U0001f680' does not match", f.read())
 
 
 class TestMainOverrideSpec(BaseTestCase):
