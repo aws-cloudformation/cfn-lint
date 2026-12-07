@@ -1,0 +1,18 @@
+[package]
+name = "cfn-lint-rs"
+version = "0.1.0"
+edition = "2021"
+license = "MIT-0"
+description = "Native acceleration for cfn-lint"
+
+[lib]
+name = "_cfn_lint_rs"
+crate-type = ["cdylib"]
+
+# abi3-py311 matches requires-python's floor: one wheel per platform keeps
+# working on later Python releases without a rebuild.
+[dependencies]
+pyo3 = { version = "0.30", features = ["extension-module", "abi3-py311"] }
+
+[lints]
+workspace = true
