@@ -139,6 +139,20 @@ AVAILABILITY_ZONES = {
 
 REGIONS = list(AVAILABILITY_ZONES.keys())
 REGION_PRIMARY = "us-east-1"
+
+# (region pattern, partition, DNS suffix). Patterns and values follow botocore's
+# endpoints.json ``regionRegex`` / ``dnsSuffix`` for each partition. The first
+# pattern that matches a region wins; anything unrecognised is commercial.
+PARTITIONS: list[tuple[re.Pattern[str], str, str]] = [
+    (re.compile(r"^us-gov-\w+-\d+$"), "aws-us-gov", "amazonaws.com"),
+    (re.compile(r"^cn-\w+-\d+$"), "aws-cn", "amazonaws.com.cn"),
+    (re.compile(r"^us-iso-\w+-\d+$"), "aws-iso", "c2s.ic.gov"),
+    (re.compile(r"^us-isob-\w+-\d+$"), "aws-iso-b", "sc2s.sgov.gov"),
+    (re.compile(r"^eu-isoe-\w+-\d+$"), "aws-iso-e", "cloud.adc-e.uk"),
+    (re.compile(r"^us-isof-\w+-\d+$"), "aws-iso-f", "csp.hci.ic.gov"),
+    (re.compile(r"^eusc-de-\w+-\d+$"), "aws-eusc", "amazonaws.eu"),
+]
+
 TAG_MAP = "tag:yaml.org,2002:map"
 UNCONVERTED_SUFFIXES = ["Ref", "Condition"]
 FN_PREFIX = "Fn::"
@@ -156,6 +170,9 @@ REGEX_IPV6 = re.compile(
     re.I | re.S,
 )
 REGEX_DYN_REF = re.compile(r"^.*{{(resolve:.+)}}.*$")
+# Unanchored so that findall returns every reference in a string.
+# A ${...} Fn::Sub variable is consumed whole so its brace does not end the match.
+REGEX_DYN_REF_ALL = re.compile(r"{{(resolve:(?:\$\{[^}]*\}|.)+?)}}")
 REGEX_DYN_REF_SPACES = re.compile(
     r"\{\{\s+resolve\s*:\s*(?:ssm|ssm-secure|secretsmanager)\s*:"
 )
@@ -387,10 +404,25 @@ TRANSFORM_LANGUAGE_EXTENSION = "AWS::LanguageExtensions"
 
 # pylint: disable=missing-class-docstring
 class RegexDict(dict):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Compiled pattern per key, built lazily on first lookup. Holding our
+        # own compiled patterns keeps lookups independent of the regex
+        # module cache, which evicts patterns once more than 500 are live
+        # and then misses on every lookup (see #5076).
+        self._patterns: dict[str, re.Pattern] = {}
+
+    def _fullmatch(self, key, item):
+        pattern = self._patterns.get(key)
+        if pattern is None:
+            pattern = re.compile(key)
+            self._patterns[key] = pattern
+        return pattern.fullmatch(item)
+
     def __getitem__(self, item):
         possible_items = {}
         for k, v in self.items():
-            if re.fullmatch(k, item):
+            if self._fullmatch(k, item):
                 possible_items[k] = v
         if not possible_items:
             raise KeyError
@@ -401,15 +433,40 @@ class RegexDict(dict):
         if isinstance(item, (dict, list)):
             return False
         for k, _ in self.items():
-            if re.fullmatch(k, item):
+            if self._fullmatch(k, item):
                 return True
         return False
+
+    def __delitem__(self, key):
+        super().__delitem__(key)
+        self._patterns.pop(key, None)
+
+    def clear(self):
+        super().clear()
+        self._patterns.clear()
 
     def get(self, key, default=None):
         try:
             return self[key]
         except KeyError:
             return default
+
+
+def _partition_entry(region: str) -> tuple[str, str]:
+    for pattern, partition, suffix in PARTITIONS:
+        if pattern.match(region):
+            return partition, suffix
+    return "aws", "amazonaws.com"
+
+
+def get_partition(region: str) -> str:
+    """Return the ``AWS::Partition`` value for a region (``aws`` when unknown)."""
+    return _partition_entry(region)[0]
+
+
+def get_url_suffix(region: str) -> str:
+    """Return the ``AWS::URLSuffix`` for a region (``amazonaws.com`` when unknown)."""
+    return _partition_entry(region)[1]
 
 
 def get_cache_dir() -> str:
@@ -834,3 +891,21 @@ def ensure_list(instance: Any) -> list[Any]:
     if isinstance(instance, (list, tuple)):
         return list(instance)
     return [instance]
+
+
+def resolve_local_template_path(filename: str, template_url: str) -> str | None:
+    """Resolve a local nested template path, None if outside the working directory"""
+    if os.path.isabs(template_url):
+        return None
+
+    # realpath so symlinks can't escape the containment check below
+    base_dir = os.path.dirname(os.path.realpath(filename))
+    template_path = os.path.realpath(os.path.join(base_dir, template_url))
+
+    cwd = os.path.realpath(os.getcwd())
+    try:
+        if os.path.commonpath([cwd, template_path]) != cwd:
+            return None
+    except ValueError:
+        return None
+    return template_path
