@@ -891,3 +891,21 @@ def ensure_list(instance: Any) -> list[Any]:
     if isinstance(instance, (list, tuple)):
         return list(instance)
     return [instance]
+
+
+def resolve_local_template_path(filename: str, template_url: str) -> str | None:
+    """Resolve a local nested template path, None if outside the working directory"""
+    if os.path.isabs(template_url):
+        return None
+
+    # realpath so symlinks can't escape the containment check below
+    base_dir = os.path.dirname(os.path.realpath(filename))
+    template_path = os.path.realpath(os.path.join(base_dir, template_url))
+
+    cwd = os.path.realpath(os.getcwd())
+    try:
+        if os.path.commonpath([cwd, template_path]) != cwd:
+            return None
+    except ValueError:
+        return None
+    return template_path
