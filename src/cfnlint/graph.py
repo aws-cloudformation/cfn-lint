@@ -122,11 +122,36 @@ class Graph:
 
     def get_cycles(self, cfn):
         """Return all resource pairs that have a cycle in them"""
+        # Only a node that can reach a cycle can have find_cycle succeed.
+        # Find those nodes once (strongly connected components) instead of
+        # walking the graph from every resource.
+        cyclic = set()
+        for component in networkx.strongly_connected_components(self.graph):
+            if len(component) > 1:
+                cyclic.update(component)
+            else:
+                (node,) = component
+                if self.graph.has_edge(node, node):
+                    cyclic.add(node)
+        if not cyclic:
+            return []
+        candidates = set(cyclic)
+        stack = list(cyclic)
+        while stack:
+            for pred in self.graph.predecessors(stack.pop()):
+                if pred not in candidates:
+                    candidates.add(pred)
+                    stack.append(pred)
+
         result = []
+        seen = set()
         for starting_resource in cfn.template.get("Resources", {}):
+            if starting_resource not in candidates:
+                continue
             try:
                 for edge in list(networkx.find_cycle(self.graph, starting_resource)):
-                    if edge not in result:
+                    if edge not in seen:
+                        seen.add(edge)
                         result.append(edge)
             except networkx.NetworkXNoCycle:
                 continue
