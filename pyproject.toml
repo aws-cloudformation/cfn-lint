@@ -1,8 +1,31 @@
 [build-system]
 requires = [
   "setuptools >= 80.10.2",
+  "setuptools-rust >= 1.11",
 ]
 build-backend = "setuptools.build_meta"
+
+# The native extension is REQUIRED. There is no pure-Python fallback: a source
+# install needs a Rust toolchain, and a build without one fails during the
+# install instead of producing a package that cannot run. Wheels need no
+# toolchain on the user's machine.
+# Tag the wheel abi3 for the same floor, so one wheel per platform serves
+# every supported Python instead of one wheel per version.
+[tool.distutils.bdist_wheel]
+py-limited-api = "cp311"
+
+[[tool.setuptools-rust.ext-modules]]
+target = "cfnlint._cfn_lint_rs"
+path = "crates/cfn-lint-rs/Cargo.toml"
+binding = "PyO3"
+py-limited-api = true
+# Not marked optional: `regex` is already a hard dependency with no pure-Python
+# fallback, so an install with neither a wheel nor a toolchain is already
+# impossible. A required extension also lets PyYAML and sympy go away.
+# setuptools-rust follows the build command, so `pip install -e .` would build
+# debug: measured 4x slower than release on the same workload, which makes any
+# local benchmark meaningless. Always build release.
+debug = false
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -206,3 +229,43 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 module = "json.*"
 ignore_missing_imports = true
+
+# A plain `python -m build` on Linux produces a linux_x86_64 wheel, which PyPI
+# rejects; cibuildwheel runs the build in a manylinux container and repairs it
+# with auditwheel. abi3 means ONE build per platform serves every supported
+# Python, so only cp311 is built.
+[tool.cibuildwheel]
+build = "cp311-*"
+# i686 is not worth an abi3 wheel, and PyPy cannot use abi3 at all
+skip = "*_i686 pp*"
+build-frontend = "build"
+# every wheel must actually contain the extension, and must report it active
+test-command = [
+  "python -c \"from cfnlint import accel; assert accel.is_available(), accel.build_info(); print(accel.build_info())\"",
+  "cfn-lint --version",
+]
+
+[tool.cibuildwheel.linux]
+# neither the manylinux nor the musllinux image ships Rust
+before-all = "curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable"
+environment = { PATH = "$HOME/.cargo/bin:$PATH" }
+# native only: each runner builds its own architecture (ubuntu-latest is
+# x86_64, ubuntu-24.04-arm is aarch64); there is no QEMU step
+archs = ["native"]
+
+[[tool.cibuildwheel.overrides]]
+# musllinux matters because our own Dockerfile is Alpine. That image ships
+# neither curl nor a C toolchain, which rustup needs.
+select = "*-musllinux*"
+before-all = "apk add --no-cache curl gcc musl-dev && curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable"
+
+[tool.cibuildwheel.macos]
+# macos-latest is arm64; the x86_64 wheel is cross-built, so the workflows
+# install the x86_64-apple-darwin Rust target
+archs = ["x86_64", "arm64"]
+# the extension needs macOS 10.12, so tag the wheel to match; delocate refuses a
+# wheel whose binary targets a newer macOS than its tag (arm64 gets 11.0 itself)
+environment = { MACOSX_DEPLOYMENT_TARGET = "10.12" }
+
+[tool.cibuildwheel.windows]
+archs = ["AMD64"]

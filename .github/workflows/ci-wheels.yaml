@@ -1,0 +1,147 @@
+name: "[CI] Wheels"
+
+on:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "pyproject.toml"
+      - "src/cfnlint/accel.py"
+      - ".github/workflows/ci-wheels.yaml"
+  push:
+    branches: [main]
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The extension is required, so a broken toolchain fails the build. Verify the
+  # ARTIFACT anyway: a wheel can be abi3-tagged and still be wrong inside.
+  rust:
+    name: rust checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --all --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test --all
+
+  no-toolchain:
+    name: fails loudly without rust
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: A source install with no Rust must fail at build, not at import
+        run: |
+          # the extension is required, so this must fail DURING the install with
+          # a message naming the toolchain -- never silently, and never later as
+          # an ImportError from inside a lint
+          export PATH="$(echo "$PATH" | tr ':' '\n' | grep -vE 'cargo|rustup' | paste -sd:)"
+          ! command -v cargo
+          pip install --upgrade pip
+          if pip install . >install.log 2>&1; then
+            echo "::error::install succeeded with no Rust; the extension is not required" >&2
+            exit 1
+          fi
+          if ! grep -qiE 'cargo|rust' install.log; then
+            echo "::error::install failed without naming the toolchain" >&2
+            tail -n 30 install.log >&2
+            exit 1
+          fi
+          grep -iE 'cargo|rust' install.log | head -n 5
+
+  wheels:
+    name: wheel (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # the macOS x86_64 wheel is cross-built on the arm64 runner
+          targets: ${{ runner.os == 'macOS' && 'x86_64-apple-darwin' || '' }}
+      - name: Build wheels
+        uses: pypa/cibuildwheel@v3.2.0
+      - name: Every wheel must carry the extension and be abi3
+        shell: bash
+        run: |
+          shopt -s nullglob
+          wheels=(wheelhouse/*.whl)
+          if [[ ${#wheels[@]} -eq 0 ]]; then
+            echo "no wheels were produced" >&2
+            exit 1
+          fi
+          for w in "${wheels[@]}"; do
+            echo "checking $w"
+            # a wheel missing the extension, or tagged per-Python instead of
+            # abi3, must never reach PyPI
+            python - "$w" <<'PY'
+          import sys, zipfile
+          w = sys.argv[1]
+          names = zipfile.ZipFile(w).namelist()
+          so = [n for n in names if "_cfn_lint_rs" in n]
+          if not so:
+              sys.exit(f"{w} contains no extension module")
+          if "abi3" not in w:
+              sys.exit(f"{w} is not abi3-tagged; it would need rebuilding per Python")
+          print(f"  ok: {so}")
+          PY
+          done
+      - uses: actions/upload-artifact@v5
+        with:
+          name: wheels-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  sdist:
+    name: sdist builds the extension
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build an sdist and install it with Rust available
+        run: |
+          pip install --upgrade pip build
+          python -m build --sdist
+          # guards MANIFEST.in: an sdist without crates/ cannot build the
+          # extension, and would install a package that cannot run
+          tar -tzf dist/*.tar.gz | grep -q 'crates/cfn-lint-rs/src/lib.rs'
+          pip install dist/*.tar.gz
+          python -c "
+          from cfnlint import accel
+          assert accel.is_available(), accel.build_info()
+          print(accel.build_info())
+          "
+      - uses: actions/upload-artifact@v5
+        with:
+          name: sdist
+          path: dist/*.tar.gz
