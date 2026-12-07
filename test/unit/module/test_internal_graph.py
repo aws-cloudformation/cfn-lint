@@ -52,6 +52,11 @@ def test_matches_networkx_on_random_graphs():
             )
             assert list(graph.successors(node)) == list(nx_graph.successors(node))
             assert sorted(graph.in_edges(node)) == sorted(nx_graph.in_edges(node))
+            assert sorted(
+                graph.in_edges(node, data=True), key=lambda e: (e[0], repr(e[2]))
+            ) == sorted(
+                nx_graph.in_edges(node, data=True), key=lambda e: (e[0], repr(e[2]))
+            )
             try:
                 expected = networkx.find_cycle(nx_graph, node)
             except networkx.NetworkXNoCycle:

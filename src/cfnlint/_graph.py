@@ -104,10 +104,13 @@ class MultiDiGraph:
     def predecessors(self, node: Node) -> Iterator[Node]:
         return iter(self._pred[node])
 
-    def in_edges(self, node: Node) -> Iterator[tuple[Node, Node]]:
+    def in_edges(self, node: Node, data: bool = False) -> Iterator[tuple[Any, ...]]:
         for u, keydict in self._pred[node].items():
-            for _ in keydict:
-                yield (u, node)
+            for attrs in keydict.values():
+                if data:
+                    yield (u, node, attrs)
+                else:
+                    yield (u, node)
 
     def copy(self) -> MultiDiGraph:
         new = MultiDiGraph()
