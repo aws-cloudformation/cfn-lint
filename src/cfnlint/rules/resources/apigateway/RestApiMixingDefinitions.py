@@ -51,7 +51,7 @@ class RestApiMixingDefinitions(CfnLintKeyword):
         key = validator.context.path.path[3]
 
         unique_sources: set[str] = set()
-        for source, _ in validator.cfn.graph.graph.in_edges(resource_name):
+        for source, _ in validator.cfn.graph.internal_graph.in_edges(resource_name):
             if source not in validator.context.resources:
                 continue
             if validator.context.resources[source].type in self._mix_types:

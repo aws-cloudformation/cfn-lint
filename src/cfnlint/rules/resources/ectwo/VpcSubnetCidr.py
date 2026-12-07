@@ -113,11 +113,11 @@ class VpcSubnetCidr(CfnLintKeyword):
         # dynamic networks
         has_dynamic_network = False
 
-        for source, _ in validator.cfn.graph.graph.in_edges(
+        for source, _ in validator.cfn.graph.internal_graph.in_edges(
             validator.context.path.path[1]
         ):
             if (
-                validator.cfn.graph.graph.nodes[source].get("resource_type")
+                validator.cfn.graph.internal_graph.nodes[source].get("resource_type")
                 == "AWS::EC2::VPCCidrBlock"
             ):
                 for cidr_props, cidr_validator in get_value_from_path(
@@ -137,11 +137,11 @@ class VpcSubnetCidr(CfnLintKeyword):
                             vpc_ipv6_networks.append(cidr_network)
 
         subnets: list[tuple[IPv4Network | IPv6Network, deque]] = []
-        for source, _ in validator.cfn.graph.graph.in_edges(
+        for source, _ in validator.cfn.graph.internal_graph.in_edges(
             validator.context.path.path[1]
         ):
             if (
-                validator.cfn.graph.graph.nodes[source].get("resource_type")
+                validator.cfn.graph.internal_graph.nodes[source].get("resource_type")
                 == "AWS::EC2::Subnet"
             ):
                 for subnet_props, source_validator in get_value_from_path(

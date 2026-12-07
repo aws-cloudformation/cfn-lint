@@ -77,10 +77,12 @@ class CircularDependency(CloudFormationLintRule):
         ):
             return original_graph
         graph = copy(original_graph)
-        graph.graph = original_graph.graph.copy()
+        graph.internal_graph = original_graph.internal_graph.copy()
         property_cache: dict[str, set[str]] = {}
-        for source, target, key, data in list(graph.graph.edges(keys=True, data=True)):
-            resource_type = graph.graph.nodes[source].get("resource_type", "")
+        for source, target, key, data in list(
+            graph.internal_graph.edges(keys=True, data=True)
+        ):
+            resource_type = graph.internal_graph.nodes[source].get("resource_type", "")
             if not resource_type.startswith("AWS::Serverless::"):
                 continue
             path = data.get("source_paths", [])
@@ -118,7 +120,7 @@ class CircularDependency(CloudFormationLintRule):
                 or path[0] != "Properties"
                 or path[1] not in property_cache[resource_type]
             ):
-                graph.graph.remove_edge(source, target, key)
+                graph.internal_graph.remove_edge(source, target, key)
         return graph
 
     def match(self, cfn: Template) -> RuleMatches:
@@ -130,8 +132,8 @@ class CircularDependency(CloudFormationLintRule):
         for cycle in graph.get_cycles(cfn):
             source, target = cycle[:2]
             if (
-                cfn.graph.graph.nodes[source].get("type") == "Resource"
-                and cfn.graph.graph.nodes[target].get("type") == "Resource"
+                cfn.graph.internal_graph.nodes[source].get("type") == "Resource"
+                and cfn.graph.internal_graph.nodes[target].get("type") == "Resource"
             ):
                 message = (
                     f"Circular Dependencies for resource {source}. Circular dependency"

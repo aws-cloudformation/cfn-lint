@@ -64,7 +64,7 @@ def test_sam_dependencies_and_independent_native_cycle(property_name):
     }
     cfn = Template("test.json", template)
     original_template = deepcopy(template)
-    graph_edges = list(cfn.graph.graph.edges(data=True, keys=True))
+    graph_edges = list(cfn.graph.internal_graph.edges(data=True, keys=True))
 
     matches = CircularDependency().match(cfn)
 
@@ -72,7 +72,7 @@ def test_sam_dependencies_and_independent_native_cycle(property_name):
     if property_name != "Events":
         expected_resources.update({"Function", "Target"})
     assert {match.path[1] for match in matches} == expected_resources
-    assert list(cfn.graph.graph.edges(data=True, keys=True)) == graph_edges
+    assert list(cfn.graph.internal_graph.edges(data=True, keys=True)) == graph_edges
     assert template == original_template
 
 
