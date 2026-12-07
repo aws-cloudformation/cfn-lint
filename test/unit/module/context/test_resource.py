@@ -198,6 +198,20 @@ def test_sam_webfunction_getatts_missing_generated_schema():
         assert resource.get_atts("us-east-1") == AttributeDict({})
 
 
+def test_get_atts_type():
+    """The attributes of a SAM WebFunction come from the generated
+    Lambda WebFunction, while other types use their own schema."""
+    region = "us-east-1"
+
+    assert (
+        Resource({"Type": "AWS::Serverless::WebFunction"}).get_atts_type(region)
+        == "AWS::Lambda::WebFunction"
+    )
+    assert (
+        Resource({"Type": "AWS::S3::Bucket"}).get_atts_type(region) == "AWS::S3::Bucket"
+    )
+
+
 @pytest.mark.parametrize(
     "name,template_url",
     [

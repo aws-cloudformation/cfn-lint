@@ -30,6 +30,7 @@ def template():
             },
             "MyServerlessApplication": {"Type": "AWS::Serverless::Application"},
             "MySSMParameter": {"Type": "AWS::SSM::Parameter"},
+            "MyWebFunction": {"Type": "AWS::Serverless::WebFunction"},
         },
     }
 
@@ -158,6 +159,31 @@ def template():
             [{"Ref": "Resource"}, "Arn"],
             {"type": "string"},
             [],
+        ),
+        (
+            "Valid GetAtt to a SAM WebFunction with no format in the destination",
+            ["MyWebFunction", "FunctionArn"],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt to a SAM WebFunction with a matching format",
+            ["MyWebFunction", "FunctionArn"],
+            {"format": "AWS::Lambda::Function.Arn"},
+            [],
+        ),
+        (
+            "Invalid GetAtt to a SAM WebFunction with a bad format",
+            ["MyWebFunction", "FunctionArn"],
+            {"format": "AWS::EC2::VPC.Id"},
+            [
+                ValidationError(
+                    "{'Fn::GetAtt': ['MyWebFunction', 'FunctionArn']} "
+                    "with formats ['AWS::Lambda::Function.Arn'] does not match "
+                    "destination format of 'AWS::EC2::VPC.Id'",
+                    rule=GetAttFormat(),
+                )
+            ],
         ),
     ],
 )

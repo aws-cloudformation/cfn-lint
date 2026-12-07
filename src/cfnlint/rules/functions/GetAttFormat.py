@@ -70,7 +70,17 @@ class GetAttFormat(CfnLintKeyword):
 
             getatt_ptr = validator.context.resources[resource].get_atts(region)[attr]
 
-            getatt_schema = resource_schema.resolver.resolve_cfn_pointer(getatt_ptr)
+            # The attributes may come from a generated resource (for
+            # example, a SAM WebFunction), so resolve the pointer
+            # against that type's schema instead of this type's schema.
+            atts_type = validator.context.resources[resource].get_atts_type(region)
+            if atts_type is not None and atts_type != t:
+                atts_schema = PROVIDER_SCHEMA_MANAGER.get_resource_schema(
+                    region=region, resource_type=atts_type
+                )
+                getatt_schema = atts_schema.resolver.resolve_cfn_pointer(getatt_ptr)
+            else:
+                getatt_schema = resource_schema.resolver.resolve_cfn_pointer(getatt_ptr)
 
             err = compare_schemas(schema, getatt_schema)
             if err:
