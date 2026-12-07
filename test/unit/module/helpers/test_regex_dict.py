@@ -102,3 +102,17 @@ class TestRegexDict(BaseTestCase):
             self.assertTrue("Resource0300" in obj)
             self.assertFalse("NotARef" in obj)
             self.assertEqual(obj.get("NotARef", "Default"), "Default")
+
+    def test_clear_empties_cache(self):
+        """clear() drops the keys and the cached patterns"""
+
+        obj = RegexDict()
+        obj["^Test"] = False
+        self.assertTrue("Test" in obj)
+        self.assertEqual(len(obj._patterns), 1)
+
+        obj.clear()
+
+        self.assertEqual(len(obj), 0)
+        self.assertEqual(len(obj._patterns), 0)
+        self.assertFalse("Test" in obj)
