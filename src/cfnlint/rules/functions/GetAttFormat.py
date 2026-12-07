@@ -47,7 +47,7 @@ class GetAttFormat(CfnLintKeyword):
 
         resource, attr = instance[0:2]
 
-        t = validator.context.resources[resource].type
+        t = validator.context.resources[resource].attributes_type
         for (
             regions,
             resource_schema,
