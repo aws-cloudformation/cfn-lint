@@ -1333,6 +1333,44 @@ ElasticLoadBalancer -> MyEC2Instance [key=0, source_paths="[\\"Properties\\", \\
         )
         self.assertEqual(results, [{"Object": {}, "Scenario": None}])
 
+    def test_get_value_from_scenario_deeply_nested_list(self):
+        """Deeply nested lists resolve in linear time.
+
+        Regression test: the list branch of get_value called itself twice
+        per item (once for the None check, once for the append), so the
+        work doubled at every nesting level and a list nested 25 deep
+        took tens of seconds.
+        """
+        template = Template("test.yaml", {"Resources": {}})
+
+        nested = "leaf"
+        for _ in range(25):
+            nested = f"[{nested}]"
+        obj = cfn_yaml.loads(f"Tags: {nested}\n")
+
+        result = template.get_value_from_scenario(obj, {})
+        self.assertEqual(result, obj)
+
+        # AWS::NoValue items are still dropped from lists
+        obj = cfn_yaml.loads("Tags: [a, {Ref: AWS::NoValue}, b]\n")
+        result = template.get_value_from_scenario(obj, {})
+        self.assertEqual(result, {"Tags": ["a", "b"]})
+
+    def test_get_object_without_nested_conditions_deeply_nested(self):
+        """Deeply nested dicts and lists resolve in linear time.
+
+        Regression test: the dict and list branches of get_value called
+        itself twice per item, doubling the work at every nesting level.
+        """
+        template = Template("test.yaml", {"Resources": {}})
+
+        nested = "leaf"
+        for _ in range(25):
+            nested = {"Key": [nested]}
+
+        results = template.get_object_without_nested_conditions(nested, ["Resources"])
+        self.assertEqual(results, [{"Object": nested, "Scenario": None}])
+
     def test_get_condition_scenarios_below_path(self):
         """Test Getting condition names in an object/list"""
         template = {
