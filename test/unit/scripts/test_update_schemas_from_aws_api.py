@@ -146,3 +146,89 @@ def test_all_placeholder_is_not_queried(script, ec2):
     script.ec2_api()
 
     assert ec2.result()["all"] == {"enum": []}
+
+
+@pytest.fixture
+def gamelift(script, tmp_path, monkeypatch):
+    """Per region stubbed GameLift clients and a data file with existing values"""
+    monkeypatch.chdir(tmp_path)
+    output = tmp_path / "src/cfnlint/data/schemas/extensions/aws_gamelift_fleet"
+    output.mkdir(parents=True)
+
+    class GameLift:
+        clients = {}
+
+        def existing(self, data):
+            (output / "ec2instancetype_enum.json").write_text(json.dumps(data))
+
+        def region(self, region, *instance_types, error=None):
+            client = boto3.client(
+                "gamelift",
+                region_name=region,
+                aws_access_key_id="x",
+                aws_secret_access_key="x",
+            )
+            stubber = Stubber(client)
+            if error:
+                stubber.add_client_error(
+                    "describe_ec2_instance_limits", service_error_code=error
+                )
+            else:
+                stubber.add_response(
+                    "describe_ec2_instance_limits",
+                    {
+                        "EC2InstanceLimits": [
+                            {"EC2InstanceType": t} for t in instance_types
+                        ]
+                    },
+                )
+            stubber.activate()
+            self.clients[region] = client
+
+        def result(self):
+            return json.loads((output / "ec2instancetype_enum.json").read_text())
+
+    fake = GameLift()
+
+    class Session:
+        def client(self, service, region_name, config=None):
+            assert service == "gamelift"
+            return fake.clients[region_name]
+
+    monkeypatch.setattr(script, "session", Session())
+    return fake
+
+
+def test_gamelift_types_replace_pricing_types(script, gamelift):
+    gamelift.existing(
+        {
+            "description": "old",
+            "all": {"enum": []},
+            "us-east-1": {"enum": ["old.large"]},
+            "cn-north-1": {"enum": ["old.large"]},
+            "af-south-1": {"enum": ["old.large"]},
+        }
+    )
+    gamelift.region("us-east-1", "m9g.large", "c8i.large", "c5.large")
+    gamelift.region("cn-north-1", error="AuthFailure")
+    gamelift.region("af-south-1")
+
+    script.gamelift_api()
+
+    superset = {"enum": ["c5.large", "c8i.large", "m9g.large"]}
+    assert gamelift.result() == {
+        "description": "Automatically updated using aws api",
+        "all": {"enum": []},
+        "us-east-1": superset,
+        "cn-north-1": superset,
+        "af-south-1": superset,
+    }
+
+
+def test_gamelift_nothing_queryable_keeps_existing(script, gamelift):
+    gamelift.existing({"us-east-1": {"enum": ["keep.large"]}})
+    gamelift.region("us-east-1", error="AuthFailure")
+
+    script.gamelift_api()
+
+    assert gamelift.result()["us-east-1"] == {"enum": ["keep.large"]}
