@@ -60,35 +60,14 @@ class TestUpdateSpecsFromPricing(BaseTestCase):
             {"us-east-1": set(["db.serverless", "db.r6g.large"])},
         )
 
-    def test_main_adds_neptune_extra_instance_types(self):
-        """Neptune x2iezn is added only to the regions that offer it."""
+    def test_main_does_not_write_neptune(self):
+        """Neptune instance classes are collected from RDS API, not pricing."""
         module = _load_update_specs_from_pricing()
-        neptune_pages = [
-            {
-                "PriceList": [
-                    json.dumps(
-                        {
-                            "product": {
-                                "productFamily": "Database Instance",
-                                "attributes": {
-                                    "location": location,
-                                    "locationType": "AWS Region",
-                                    "instanceType": "db.r6g.large",
-                                },
-                            }
-                        }
-                    )
-                    for location in [
-                        "US East (N. Virginia)",
-                        "US West (Oregon)",
-                        "EU (Ireland)",
-                    ]
-                ]
-            }
-        ]
+        requested_services = []
 
         def get_paginator(service):
-            return neptune_pages if service == "AmazonNeptune" else []
+            requested_services.append(service)
+            return []
 
         with (
             patch.object(module, "configure_logging"),
@@ -98,13 +77,9 @@ class TestUpdateSpecsFromPricing(BaseTestCase):
         ):
             module.main()
 
-        outputs = {call.args[0]: call.args[2] for call in write_output.call_args_list}
-        neptune = outputs["aws_neptune_dbinstance"]
-        regions_with_x2iezn = {
-            region for region, types in neptune.items() if "db.x2iezn.2xlarge" in types
-        }
-        self.assertEqual(regions_with_x2iezn, {"us-east-1", "us-west-2"})
-        self.assertNotIn("db.x2iezn.2xlarge", neptune["eu-west-1"])
+        written_resources = {call.args[0] for call in write_output.call_args_list}
+        self.assertNotIn("aws_neptune_dbinstance", written_resources)
+        self.assertNotIn("AmazonNeptune", requested_services)
 
     def test_get_results_copies_default_values_per_region(self):
         """Default values stay isolated between generated region enums."""
