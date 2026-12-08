@@ -44,3 +44,55 @@ class TestRulesRefCircular(BaseRuleTestCase):
             "test/fixtures/templates/bad/resources_circular_dependency_dependson.yaml",
             err_count,
         )
+
+
+def _cycles(resources):
+    import networkx
+
+    from cfnlint.graph import Graph
+    from cfnlint.template import Template
+
+    cfn = Template("", {"Resources": resources})
+    graph = Graph(cfn)
+    # reference behavior: find_cycle from every resource
+    expected = []
+    for name in cfn.template["Resources"]:
+        try:
+            for edge in networkx.find_cycle(graph.graph, name):
+                if edge not in expected:
+                    expected.append(edge)
+        except networkx.NetworkXNoCycle:
+            pass
+    return graph.get_cycles(cfn), expected
+
+
+def _res(name, depends=None):
+    r = {"Type": "AWS::SNS::Topic"}
+    if depends:
+        r["DependsOn"] = depends
+    return name, r
+
+
+def test_get_cycles_matches_per_resource_search():
+    resources = dict(
+        [
+            _res("Chain1", "Chain2"),
+            _res("Chain2", "Chain3"),
+            _res("Chain3"),
+            _res("Self", "Self"),
+            _res("A", "B"),
+            _res("B", "C"),
+            _res("C", "A"),
+            _res("FeedsCycle", "A"),
+            _res("Other", ["Chain1", "FeedsCycle"]),
+        ]
+    )
+    actual, expected = _cycles(resources)
+    assert actual == expected
+    assert len(actual) == 4
+
+
+def test_get_cycles_none():
+    resources = dict([_res("A", "B"), _res("B", "C"), _res("C")])
+    actual, expected = _cycles(resources)
+    assert actual == expected == []
