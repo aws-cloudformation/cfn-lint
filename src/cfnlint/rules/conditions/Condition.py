@@ -46,7 +46,13 @@ class Condition(BaseFn):
         # suppress it. The stamp survives both rewrites: fix_errors only
         # touches the validator, and the error cleaners only assign a rule
         # when none is set.
+        #
+        # The stamp is unconditional: super().validate never yields an
+        # error that already carries a rule here. Resolution keeps the
+        # condition name as the value, so the only error source is the
+        # dynamicValidation check for unknown names, and neither
+        # fix_errors nor _clean_resolve_errors can stamp a rule on this
+        # path (there is no resolved child rule for Condition).
         for err in super().validate(validator, s, instance, schema):
-            if err.rule is None:
-                err.rule = self
+            err.rule = self
             yield err

@@ -3,8 +3,8 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
-import cfnlint.decode.cfn_yaml  # pylint: disable=unused-import
 import cfnlint.decode
+import cfnlint.decode.cfn_yaml  # pylint: disable=unused-import
 from cfnlint import ConfigMixIn
 from cfnlint.config import _DEFAULT_RULESDIR
 from cfnlint.rules import Rules
