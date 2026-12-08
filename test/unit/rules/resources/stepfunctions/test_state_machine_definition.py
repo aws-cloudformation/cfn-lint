@@ -1831,6 +1831,16 @@ def rule():
                 ),
             ],
         ),
+        (
+            "States is a Ref so StartAt is not validated",
+            {
+                "Definition": {
+                    "StartAt": "Echo",
+                    "States": {"Ref": "MyStates"},
+                }
+            },
+            [],
+        ),
     ],
 )
 def test_validate(

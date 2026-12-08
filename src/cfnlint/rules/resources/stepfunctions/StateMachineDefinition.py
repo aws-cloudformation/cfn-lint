@@ -179,14 +179,17 @@ class StateMachineDefinition(CfnLintJsonSchema):
         A plain States object yields itself. When States is an Fn::If,
         CloudFormation selects one branch before Step Functions sees the
         definition, so each branch is yielded separately (fixes #4882).
-        Branches that are not dicts (e.g. a Ref) cannot be resolved
-        statically and are skipped so they never produce a false positive.
+        A States value (or branch) that is any other function, such as
+        a Ref, cannot be resolved statically and is skipped so it never
+        produces a false positive.
         """
         fn_name, fn_value = is_function(states)
         if fn_name == "Fn::If":
             if isinstance(fn_value, list) and len(fn_value) == 3:
                 for branch in fn_value[1:]:
                     yield from self._expand_states(branch)
+            return
+        if fn_name is not None:
             return
         if isinstance(states, dict):
             yield states
@@ -232,8 +235,8 @@ class StateMachineDefinition(CfnLintJsonSchema):
 
         # Validate nested StartAt in Parallel and Map states
         base_path = deque() if path is None else deque(path)
-        for states in state_dicts:
-            for state_name, state in states.items():
+        for state_dict in state_dicts:
+            for state_name, state in state_dict.items():
                 if not isinstance(state, dict):
                     continue
                 state_type = state.get("Type")
