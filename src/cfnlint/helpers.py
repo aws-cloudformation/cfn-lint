@@ -404,10 +404,25 @@ TRANSFORM_LANGUAGE_EXTENSION = "AWS::LanguageExtensions"
 
 # pylint: disable=missing-class-docstring
 class RegexDict(dict):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Compiled pattern per key, built lazily on first lookup. Holding our
+        # own compiled patterns keeps lookups independent of the regex
+        # module cache, which evicts patterns once more than 500 are live
+        # and then misses on every lookup (see #5076).
+        self._patterns: dict[str, re.Pattern] = {}
+
+    def _fullmatch(self, key, item):
+        pattern = self._patterns.get(key)
+        if pattern is None:
+            pattern = re.compile(key)
+            self._patterns[key] = pattern
+        return pattern.fullmatch(item)
+
     def __getitem__(self, item):
         possible_items = {}
         for k, v in self.items():
-            if re.fullmatch(k, item):
+            if self._fullmatch(k, item):
                 possible_items[k] = v
         if not possible_items:
             raise KeyError
@@ -418,9 +433,17 @@ class RegexDict(dict):
         if isinstance(item, (dict, list)):
             return False
         for k, _ in self.items():
-            if re.fullmatch(k, item):
+            if self._fullmatch(k, item):
                 return True
         return False
+
+    def __delitem__(self, key):
+        super().__delitem__(key)
+        self._patterns.pop(key, None)
+
+    def clear(self):
+        super().clear()
+        self._patterns.clear()
 
     def get(self, key, default=None):
         try:

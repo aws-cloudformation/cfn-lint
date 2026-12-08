@@ -482,11 +482,6 @@ def main():
         get_results("AmazonManagedBlockchain", ["Blockchain Instance"]),
     )
     write_output(
-        "aws_gamelift_fleet",
-        "ec2instancetype_enum",
-        get_results("AmazonGameLift", ["GameLift EC2 Instance"]),
-    )
-    write_output(
         "aws_appstream_fleet",
         "instancetype_enum",
         get_results("AmazonAppStream", ["Streaming Instance"]),
