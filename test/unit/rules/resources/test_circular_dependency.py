@@ -144,3 +144,130 @@ def test_get_cycles_none():
     resources = dict([_res("A", "B"), _res("B", "C"), _res("C")])
     actual, expected = _cycles(resources)
     assert actual == expected == []
+
+
+def _queue(name, queue_name):
+    return {name: {"Type": "AWS::SQS::Queue", "Properties": {"QueueName": queue_name}}}
+
+
+def _rule_matches(template, regions=None):
+    from cfnlint.template import Template
+
+    return CircularDependency().match(Template("", template, regions))
+
+
+def test_cycle_kept_when_condition_undefined():
+    # The conditions engine cannot reason about unknown condition
+    # names, so a cycle through an Fn::If on one must be kept.
+    template = {
+        "Resources": {
+            **_queue(
+                "A",
+                {
+                    "Fn::If": [
+                        "NoSuchCondition",
+                        {"Fn::Sub": "${B.QueueName}-a"},
+                        "plain-a",
+                    ]
+                },
+            ),
+            **_queue("B", {"Fn::Sub": "${C.QueueName}-b"}),
+            **_queue("C", {"Fn::Sub": "${A.QueueName}-c"}),
+        }
+    }
+    matches = _rule_matches(template)
+    assert [match.path for match in matches] == [
+        ["Resources", "A"],
+        ["Resources", "B"],
+        ["Resources", "C"],
+    ]
+
+
+def test_cycle_silent_when_branches_contradict():
+    # The opening and closing edges sit on opposite branches of the
+    # same condition, so the search prunes the path and stays silent.
+    template = {
+        "Conditions": {
+            "IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]}
+        },
+        "Resources": {
+            **_queue(
+                "A",
+                {
+                    "Fn::If": [
+                        "IsUsEast1",
+                        {"Fn::Sub": "${B.QueueName}-a"},
+                        "plain-a",
+                    ]
+                },
+            ),
+            **_queue("B", {"Fn::Sub": "${C.QueueName}-b"}),
+            **_queue(
+                "C",
+                {
+                    "Fn::If": [
+                        "IsUsEast1",
+                        "plain-c",
+                        {"Fn::Sub": "${A.QueueName}-c"},
+                    ]
+                },
+            ),
+        },
+    }
+    assert _rule_matches(template) == []
+
+
+def test_search_cap_keeps_uncertain_cycle():
+    # Every path back to S requires IsUsEast1 to be false, which is
+    # impossible in us-east-1, so no path is realizable. The layered
+    # graph offers 2**9 paths back, more than the 200 check cap, so
+    # the search gives up and keeps the cycle instead of dropping it.
+    layers = 9
+    resources = {
+        "S": {
+            "Type": "AWS::SQS::Queue",
+            "Properties": {"QueueName": "s"},
+            "DependsOn": "T",
+        }
+    }
+
+    def layer_ref(targets):
+        sub = "-".join("${%s.QueueName}" % target for target in targets)
+        return {"Fn::If": ["IsUsEast1", "plain", {"Fn::Sub": sub}]}
+
+    resources["T"] = {
+        "Type": "AWS::SQS::Queue",
+        "Properties": {"QueueName": layer_ref(["L1a", "L1b"])},
+    }
+    for i in range(1, layers + 1):
+        if i < layers:
+            nxt = ["L%d%s" % (i + 1, s) for s in ("a", "b")]
+        else:
+            nxt = ["S"]
+        for s in ("a", "b"):
+            resources["L%d%s" % (i, s)] = {
+                "Type": "AWS::SQS::Queue",
+                "Properties": {"QueueName": layer_ref(nxt)},
+            }
+    template = {
+        "Conditions": {
+            "IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]}
+        },
+        "Resources": resources,
+    }
+    matches = _rule_matches(template)
+    assert ["Resources", "S"] in [match.path for match in matches]
+
+
+def test_match_returns_no_matches_when_graph_is_none():
+    from cfnlint.template import Template
+
+    template = {
+        "Resources": {
+            **_queue("A", {"Fn::Sub": "${B.QueueName}-a"}),
+            **_queue("B", {"Fn::Sub": "${A.QueueName}-b"}),
+        }
+    }
+    cfn = Template("", template)
+    cfn.graph = None
+    assert CircularDependency().match(cfn) == []
