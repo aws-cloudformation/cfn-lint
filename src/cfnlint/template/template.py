@@ -349,12 +349,18 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                     metadata = resource_values.get("Metadata")
                     if not isinstance(metadata, dict):
                         continue
-                    ignore_rule_ids = (
-                        metadata.get("cfn-lint", {})
-                        .get("config", {})
-                        .get("ignore_checks", [])
-                    )
+                    cfn_lint_metadata = metadata.get("cfn-lint", {})
+                    if not isinstance(cfn_lint_metadata, dict):
+                        continue
+                    config = cfn_lint_metadata.get("config", {})
+                    if not isinstance(config, dict):
+                        continue
+                    ignore_rule_ids = config.get("ignore_checks", [])
+                    if not isinstance(ignore_rule_ids, list):
+                        continue
                     for ignore_rule_id in ignore_rule_ids:
+                        if not isinstance(ignore_rule_id, str):
+                            continue
                         if ignore_rule_id not in results:
                             results[ignore_rule_id] = []
                         results[ignore_rule_id].append(resource_name)
@@ -965,14 +971,14 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                 for k, v in value.items():
                     new_v = get_value(v, scenario)
                     if new_v is not None:
-                        new_object[k] = get_value(v, scenario)
+                        new_object[k] = new_v
                 return new_object
             if isinstance(value, list):
                 new_list = []
                 for item in value:
                     new_value = get_value(item, scenario)
                     if new_value is not None:
-                        new_list.append(get_value(item, scenario))
+                        new_list.append(new_value)
 
                 return new_list
 
@@ -1030,7 +1036,7 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                 for item in value:
                     new_value = get_value(item, scenario)
                     if new_value is not None:
-                        new_list.append(get_value(item, scenario))
+                        new_list.append(new_value)
 
                 return new_list
 
@@ -1180,7 +1186,9 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                     )
                     for condition_name, condition_values in result.items():
                         if condition_name in results:
-                            results[condition_name].union(condition_values)
+                            results[condition_name] = results[condition_name].union(
+                                condition_values
+                            )
                         else:
                             results[condition_name] = condition_values
 

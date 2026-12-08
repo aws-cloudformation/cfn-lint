@@ -5,7 +5,6 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
-import os
 from abc import ABC, abstractmethod
 from collections import deque
 from copy import deepcopy
@@ -26,8 +25,11 @@ from cfnlint.helpers import (
     REGION_PRIMARY,
     TRANSFORM_LANGUAGE_EXTENSION,
     TRANSFORM_SAM,
+    get_partition,
+    get_url_suffix,
+    resolve_local_template_path,
 )
-from cfnlint.schema import PROVIDER_SCHEMA_MANAGER, AttributeDict
+from cfnlint.schema import PROVIDER_SCHEMA_MANAGER, AttributeDict, ResourceNotFoundError
 
 if TYPE_CHECKING:
     from cfnlint.template import Template
@@ -322,29 +324,17 @@ def _get_pseudo_value(parameter: str) -> str | list[str] | None:
 
 def _get_pseudo_value_by_region(parameter: str, region: str) -> str | list[str]:
     if parameter == "AWS::NotificationARNs":
-        return [f"arn:{_get_partition(region)}:sns:{region}:123456789012:notification"]
+        return [f"arn:{get_partition(region)}:sns:{region}:123456789012:notification"]
     if parameter == "AWS::Partition":
-        return _get_partition(region)
+        return get_partition(region)
     if parameter == "AWS::Region":
         return region
     if parameter == "AWS::StackId":
         return (
-            f"arn:{_get_partition(region)}:cloudformation:{region}"
+            f"arn:{get_partition(region)}:cloudformation:{region}"
             ":123456789012:stack/teststack/51af3dc0-da77-11e4-872e-1234567db123"
         )
-    if region in ("cn-north-1", "cn-northwest-1"):
-        return "amazonaws.com.cn"
-    else:
-        return "amazonaws.com"
-
-
-def _get_partition(region) -> str:
-    if region in ("us-gov-east-1", "us-gov-west-1"):
-        return "aws-us-gov"
-    if region in ("cn-north-1", "cn-northwest-1"):
-        return "aws-cn"
-    else:
-        return "aws"
+    return get_url_suffix(region)
 
 
 class _Ref(ABC):
@@ -470,17 +460,8 @@ def _nested_stack_get_atts(filename: str, template_url: str) -> None | Attribute
     ):
         return None
 
-    # Block absolute paths specified directly in the template
-    if os.path.isabs(template_url):
-        return None
-
-    base_dir = os.path.dirname(os.path.abspath(filename))
-    template_path = os.path.normpath(os.path.join(base_dir, template_url))
-
-    # Ensure resolved path stays within current working directory
-    # to prevent path traversal attacks (e.g., ../../../../etc/passwd)
-    cwd = os.path.abspath(os.getcwd())
-    if not (template_path.startswith(cwd + os.sep) or template_path == cwd):
+    template_path = resolve_local_template_path(filename, template_url)
+    if template_path is None:
         return None
 
     if re.match(REGEX_DYN_REF, template_path):
@@ -492,6 +473,11 @@ def _nested_stack_get_atts(filename: str, template_url: str) -> None | Attribute
     except Exception:  # noqa: E722
         return None
     if matches or tmp is None:
+        return None
+
+    # only trust Outputs from a file shaped like a template
+    resources = tmp.get("Resources")
+    if not isinstance(resources, dict) or not resources:
         return None
 
     outputs = AttributeDict()
@@ -544,10 +530,31 @@ class Resource(_Ref):
                         filename, template_url
                     )
 
+    @property
+    def attributes_type(self) -> str:
+        """The resource type whose schema backs this resource's attributes."""
+        if self.type in _SAM_GENERATED_RESOURCE_TYPES:
+            # The SAM transform generates a CloudFormation resource under
+            # the same logical ID, so GetAtt on the SAM resource resolves
+            # against the generated resource. The SAM schema carries no
+            # readOnlyProperties for these types, so without this fallback
+            # every attribute is rejected (for example, FunctionArn on
+            # AWS::Serverless::WebFunction). If the SAM schema ever gains
+            # its own readOnlyProperties the fallback no longer applies.
+            if not PROVIDER_SCHEMA_MANAGER.get_type_getatts(self.type, REGION_PRIMARY):
+                return _SAM_GENERATED_RESOURCE_TYPES[self.type]
+        return self.type
+
     def get_atts(self, region: str = REGION_PRIMARY) -> AttributeDict:
         if self._nested_stack_get_atts is not None:
             return self._nested_stack_get_atts
-        return PROVIDER_SCHEMA_MANAGER.get_type_getatts(self.type, region)
+        t = self.attributes_type
+        try:
+            return PROVIDER_SCHEMA_MANAGER.get_type_getatts(t, region)
+        except ResourceNotFoundError:
+            if t == self.type:
+                raise
+            return AttributeDict({})
 
     def ref(self, region: str = REGION_PRIMARY) -> dict[str, Any]:
         return PROVIDER_SCHEMA_MANAGER.get_type_ref(self.type, region)
@@ -599,14 +606,26 @@ def _inject(
             pass
 
 
-def _inject_sam_implicit_resources(
-    template_resources: Any, resources: dict[str, Resource]
-) -> None:
-    """Add synthetic resources for SAM implicit APIs and generated roles.
+# SAM resource types whose transform generates a CloudFormation resource
+# under the SAME logical ID. A GetAtt on the SAM resource resolves against
+# the generated resource, because the SAM transform keeps the logical ID
+# on the generated resource (for example, AWS::Serverless::WebFunction
+# generates AWS::Lambda::WebFunction).
+_SAM_GENERATED_RESOURCE_TYPES = {
+    "AWS::Serverless::WebFunction": "AWS::Lambda::WebFunction",
+}
 
-    SAM auto-generates these when Functions have Api/HttpApi events
-    without explicit RestApiId/ApiId references, and IAM Roles when
-    no explicit Role property is set.
+
+def sam_generated_resources(
+    template_resources: Any,
+) -> Iterator[tuple[str, str]]:
+    """Yield ``(logical_id, resource_type)`` for resources the SAM transform generates.
+
+    This models the resource generation of the ``AWS::Serverless-2016-10-31``
+    transform (which cfn-lint no longer runs since #4491): implicit IAM roles,
+    Lambda versions/aliases/URLs, CodeDeploy resources, per-event permissions,
+    and implicit APIs. Rules can use this to reason about the post-transform
+    template without re-enabling the transform for the whole ruleset.
     """
     if not isinstance(template_resources, dict):
         return
@@ -628,41 +647,32 @@ def _inject_sam_implicit_resources(
             "AWS::Serverless::StateMachine",
         ):
             if "Role" not in props:
-                _inject(resources, f"{resource_id}Role", "AWS::IAM::Role")
+                yield f"{resource_id}Role", "AWS::IAM::Role"
 
         if resource_type == "AWS::Serverless::Function":
             # Version/Alias when AutoPublishAlias or DeploymentPreference
             has_alias = "AutoPublishAlias" in props or "DeploymentPreference" in props
             if has_alias:
-                for suffix, rtype in (
-                    (f"{resource_id}.Version", "AWS::Lambda::Version"),
-                    (f"{resource_id}.Alias", "AWS::Lambda::Alias"),
-                ):
-                    if suffix not in resources:
-                        try:
-                            resources[suffix] = Resource({"Type": rtype})
-                        except ValueError:
-                            pass
+                yield f"{resource_id}.Version", "AWS::Lambda::Version"
+                yield f"{resource_id}.Alias", "AWS::Lambda::Alias"
 
             # Url when FunctionUrlConfig is set
             if "FunctionUrlConfig" in props:
-                _inject(resources, f"{resource_id}Url", "AWS::Lambda::Url")
+                yield f"{resource_id}Url", "AWS::Lambda::Url"
 
-            # DeploymentPreference generates CodeDeploy resources
-            dp = props.get("DeploymentPreference", {})
-            if isinstance(dp, dict) and dp.get("Enabled", True):
-                _inject(
-                    resources,
-                    "ServerlessDeploymentApplication",
-                    "AWS::CodeDeploy::Application",
-                )
-                _inject(
-                    resources,
+            # DeploymentPreference generates CodeDeploy resources only when
+            # Enabled is provably true. An unresolvable value (a Ref, an
+            # Fn::If, or a non-boolean such as the string "false") takes the
+            # cheaper branch, so the lower bound never over-estimates.
+            dp = props.get("DeploymentPreference")
+            if isinstance(dp, dict) and dp.get("Enabled", True) is True:
+                yield "ServerlessDeploymentApplication", "AWS::CodeDeploy::Application"
+                yield (
                     f"{resource_id}DeploymentGroup",
                     "AWS::CodeDeploy::DeploymentGroup",
                 )
                 if "Role" not in dp:
-                    _inject(resources, "CodeDeployServiceRole", "AWS::IAM::Role")
+                    yield "CodeDeployServiceRole", "AWS::IAM::Role"
 
             # Per-event permissions
             events = props.get("Events", {})
@@ -670,8 +680,7 @@ def _inject_sam_implicit_resources(
                 for event_name, event in events.items():
                     if not isinstance(event, dict):
                         continue
-                    _inject(
-                        resources,
+                    yield (
                         f"{resource_id}{event_name}Permission",
                         "AWS::Lambda::Permission",
                     )
@@ -703,30 +712,35 @@ def _inject_sam_implicit_resources(
                             needs_http_api = True
 
         if resource_type == "AWS::Serverless::Api":
-            _inject(resources, f"{resource_id}Stage", "AWS::ApiGateway::Stage")
+            yield f"{resource_id}Stage", "AWS::ApiGateway::Stage"
             if "Domain" in props:
-                _inject(
-                    resources,
-                    f"{resource_id}DomainName",
-                    "AWS::ApiGateway::DomainName",
-                )
+                yield f"{resource_id}DomainName", "AWS::ApiGateway::DomainName"
             if "Auth" in props:
-                _inject(
-                    resources,
-                    f"{resource_id}UsagePlan",
-                    "AWS::ApiGateway::UsagePlan",
-                )
+                yield f"{resource_id}UsagePlan", "AWS::ApiGateway::UsagePlan"
 
         if resource_type == "AWS::Serverless::HttpApi":
-            _inject(resources, f"{resource_id}Stage", "AWS::ApiGatewayV2::Stage")
+            yield f"{resource_id}Stage", "AWS::ApiGatewayV2::Stage"
 
     if needs_rest_api:
-        _inject(resources, "ServerlessRestApi", "AWS::Serverless::Api")
-        _inject(resources, "ServerlessRestApiStage", "AWS::ApiGateway::Stage")
+        yield "ServerlessRestApi", "AWS::Serverless::Api"
+        yield "ServerlessRestApiStage", "AWS::ApiGateway::Stage"
 
     if needs_http_api:
-        _inject(resources, "ServerlessHttpApi", "AWS::Serverless::HttpApi")
-        _inject(resources, "ServerlessHttpApiStage", "AWS::ApiGatewayV2::Stage")
+        yield "ServerlessHttpApi", "AWS::Serverless::HttpApi"
+        yield "ServerlessHttpApiStage", "AWS::ApiGatewayV2::Stage"
+
+
+def _inject_sam_implicit_resources(
+    template_resources: Any, resources: dict[str, Resource]
+) -> None:
+    """Add synthetic resources for SAM implicit APIs and generated roles.
+
+    SAM auto-generates these when Functions have Api/HttpApi events
+    without explicit RestApiId/ApiId references, and IAM Roles when
+    no explicit Role property is set.
+    """
+    for logical_id, resource_type in sam_generated_resources(template_resources):
+        _inject(resources, logical_id, resource_type)
 
 
 def create_context_for_template(
@@ -758,6 +772,7 @@ def create_context_for_template(
             cfn.template.get("Conditions", {}),
             cfn.template.get("Rules", {}),
             parameters,
+            cfn.template.get("Mappings", {}),
         )
     except (ValueError, AttributeError):
         conditions = Conditions.create_from_instance({}, {}, {})
