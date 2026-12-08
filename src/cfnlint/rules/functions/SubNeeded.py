@@ -89,7 +89,10 @@ class SubNeeded(CloudFormationLintRule):
         resource = cfn.template.get("Resources", {}).get(path[1])
         if not isinstance(resource, dict):
             return False
-        body_key = self._api_gateway_body_keys.get(resource.get("Type"))
+        resource_type = resource.get("Type")
+        if not isinstance(resource_type, str):
+            return False
+        body_key = self._api_gateway_body_keys.get(resource_type)
         if not body_key:
             return False
         # Walk past Fn::If branches under Properties. The first real
@@ -100,7 +103,7 @@ class SubNeeded(CloudFormationLintRule):
             if path[index] == "Fn::If" and isinstance(path[index + 1], int):
                 index += 2
                 continue
-            return path[index] == body_key
+            return bool(path[index] == body_key)
         return False
 
     def _api_exceptions(self, value: str, path: list[Any], cfn: Template) -> bool:
