@@ -196,3 +196,114 @@ class TestSageMakerInstanceTypes(BaseTestCase):
             module.main()
 
         sagemaker_api.assert_called_once_with()
+
+
+def _deprecated_enums(write_output, engine):
+    """Return the deprecated EngineVersion enums written for one engine."""
+    enums = []
+    for call in write_output.call_args_list:
+        schema = call.args[2]
+        for entry in schema["allOf"]:
+            properties = entry["if"]["properties"]
+            if properties.get("Engine", {}).get("const") != engine:
+                continue
+            enums.append(properties["EngineVersion"]["enum"])
+    return enums
+
+
+class TestDeprecatedEngineVersionPrefixes(BaseTestCase):
+    """A shortened prefix is deprecated only when nothing available remains.
+
+    RDS resolves a major-only or major.minor EngineVersion to a recent
+    release, so the deprecated writers must not add the shortened prefix
+    while an available release still falls under it (issue 4840).
+    """
+
+    def test_has_available_version(self):
+        module = _load_update_schemas_from_aws_api()
+
+        cases = [
+            # An available release under the prefix keeps it usable.
+            ({"16.11": {}}, "16", True),
+            # Exact match counts as available.
+            ({"16": {}}, "16", True),
+            # The dot boundary matters: 160 is not under prefix 16.
+            ({"160.1": {}}, "16", False),
+            # No available version at all.
+            ({}, "16", False),
+            # A different major is unrelated.
+            ({"15.4": {}}, "16", False),
+        ]
+        for available_versions, prefix, expected in cases:
+            with self.subTest(available=available_versions, prefix=prefix):
+                self.assertEqual(
+                    module._has_available_version(available_versions, prefix),
+                    expected,
+                )
+
+    def test_write_db_instance_deprecated_prefixes(self):
+        module = _load_update_schemas_from_aws_api()
+
+        # postgres 16.1 is deprecated but 16.11 is still available, so the
+        # shortened prefix 16 must not be marked deprecated. postgres 15
+        # has no available release left, so prefix 15 stays deprecated.
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_instance_deprecated(
+                {"postgres": {"16.1": {}, "15.4": {}}},
+                {"postgres": {"16.11": {}}},
+            )
+
+        (enum,) = _deprecated_enums(write_output, "postgres")
+        self.assertNotIn("16", enum)
+        self.assertIn("15", enum)
+        self.assertIn("16.1", enum)
+        self.assertIn("15.4", enum)
+
+    def test_write_db_instance_deprecated_aurora_mysql_prefix(self):
+        module = _load_update_schemas_from_aws_api()
+
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_instance_deprecated(
+                {"aurora-mysql": {"8.0.36": {}}},
+                {"aurora-mysql": {"8.0.39": {}}},
+            )
+
+        (enum,) = _deprecated_enums(write_output, "aurora-mysql")
+        self.assertNotIn("8.0", enum)
+        self.assertIn("8.0.36", enum)
+
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_instance_deprecated(
+                {"aurora-mysql": {"8.0.36": {}}},
+                {"aurora-mysql": {}},
+            )
+
+        (enum,) = _deprecated_enums(write_output, "aurora-mysql")
+        self.assertIn("8.0", enum)
+        self.assertIn("8.0.36", enum)
+
+    def test_write_db_cluster_deprecated_prefixes(self):
+        module = _load_update_schemas_from_aws_api()
+
+        # aurora-postgresql 16.1 is deprecated but 16.2 is still
+        # available, so the major-only prefix 16 must not be marked
+        # deprecated.
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_cluster_deprecated(
+                {"aurora-postgresql": {"16.1": {}}},
+                {"aurora-postgresql": {"16.2": {}}},
+            )
+
+        (enum,) = _deprecated_enums(write_output, "aurora-postgresql")
+        self.assertNotIn("16", enum)
+        self.assertIn("16.1", enum)
+
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_cluster_deprecated(
+                {"aurora-postgresql": {"16.1": {}}},
+                {"aurora-postgresql": {}},
+            )
+
+        (enum,) = _deprecated_enums(write_output, "aurora-postgresql")
+        self.assertIn("16", enum)
+        self.assertIn("16.1", enum)
