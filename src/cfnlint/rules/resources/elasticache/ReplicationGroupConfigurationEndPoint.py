@@ -9,7 +9,7 @@ from cfnlint.rules import CloudFormationLintRule, RuleMatch
 class ReplicationGroupConfigurationEndPoint(CloudFormationLintRule):
     """Check Fn::GetAtt uses of ConfigurationEndPoint on replication groups"""
 
-    id = "E3726"
+    id = "E3733"
     shortdesc = (
         "ConfigurationEndPoint is only available on clustered replication groups"
     )
