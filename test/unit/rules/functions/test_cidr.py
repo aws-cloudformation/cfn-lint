@@ -144,9 +144,9 @@ def test_cidr_ip_block_pattern(ip_block, is_valid):
     import re
 
     schema = load_resource("cfnlint.data.schemas.other.functions", "cidr.json")
-    pattern = schema["cfnContext"]["schema"]["prefixItems"][0]["cfnContext"][
-        "schema"
-    ]["pattern"]
+    pattern = schema["cfnContext"]["schema"]["prefixItems"][0]["cfnContext"]["schema"][
+        "pattern"
+    ]
     assert bool(re.match(pattern, ip_block)) is is_valid, ip_block
 
 
@@ -160,9 +160,7 @@ def test_cidr_ip_block_pattern(ip_block, is_valid):
 def test_invalid_ipv6_cidr_reports_error(ip_block, rule, validator):
     """Malformed IPv6 blocks surface as E1024 through the rule path."""
     errs = list(
-        rule.fn_cidr(
-            validator, {"type": "array"}, {"Fn::Cidr": [ip_block, 2, 64]}, {}
-        )
+        rule.fn_cidr(validator, {"type": "array"}, {"Fn::Cidr": [ip_block, 2, 64]}, {})
     )
     assert len(errs) == 1
     assert errs[0].validator == "fn_cidr"
