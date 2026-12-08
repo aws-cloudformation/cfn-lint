@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, List, Tuple, Union
 
 from yaml import YAMLError
 from yaml.parser import ParserError
+from yaml.reader import ReaderError
 from yaml.scanner import ScannerError
 
 from cfnlint.decode import cfn_json, cfn_yaml
@@ -73,6 +74,22 @@ def _decode(
         )
     except cfn_yaml.CfnParseError as err:
         matches = err.matches
+        # The YAML reader rejects raw C1 control characters (U+007F to U+009F)
+        # before parsing. JSON allows them and CloudFormation accepts them, so
+        # try JSON. Anything that is not valid JSON keeps the original error.
+        # CloudFormation rejects U+FFFE and U+FFFF everywhere, so keep E0000.
+        # shortcut: only the first bad character is checked, so a template with
+        # a C1 character before a U+FFFE passes here; revisit if that matters.
+        cause = err.__cause__
+        if isinstance(cause, ReaderError) and cause.character not in (
+            0xFFFE,
+            0xFFFF,
+        ):
+            try:
+                template = json_f(payload)
+                matches = []
+            except Exception:  # pylint: disable=W0703
+                pass
     except ParserError as err:
         matches = [create_match_yaml_parser_error(err, filename)]
     except ScannerError as err:

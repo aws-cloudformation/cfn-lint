@@ -25,6 +25,7 @@ elasticache_client = session.client(
 sagemaker_client = session.client("sagemaker", region_name="us-east-1", config=config)
 
 _EC2_INSTANCE_TYPE = ("aws_ec2_instance", "instancetype_enum")
+_GAMELIFT_INSTANCE_TYPE = ("aws_gamelift_fleet", "ec2instancetype_enum")
 
 _ENGINE_SUPPORTED = [
     "aurora-mysql",
@@ -515,8 +516,8 @@ def get_ec2_instance_types(region):
     return instance_types
 
 
-def ec2_api():
-    """Replace the pricing derived EC2 instance types with the offerings.
+def _replace_regional_enum(resource_file, get_types, label):
+    """Replace a pricing derived regional enum with types read from an API.
 
     Regions come from the existing file. A region that cannot be queried
     (not opted in, cn-*, us-gov-*, us-iso*) or returns nothing gets the union
@@ -525,7 +526,7 @@ def ec2_api():
     positive. If no region could be queried, the existing values stay.
     shortcut: a new region has to be added to the file by hand.
     """
-    existing = read_output(*_EC2_INSTANCE_TYPE)
+    existing = read_output(*resource_file)
     existing.pop("description", None)
 
     results = {}
@@ -536,9 +537,9 @@ def ec2_api():
             results[region] = value
             continue
         try:
-            instance_types = get_ec2_instance_types(region)
+            instance_types = get_types(region)
         except (BotoCoreError, ClientError) as e:
-            LOGGER.warning(f"Could not query EC2 region {region!r}: {e}")
+            LOGGER.warning(f"Could not query {label} region {region!r}: {e}")
             instance_types = set()
         if instance_types:
             results[region] = {"enum": sorted(instance_types)}
@@ -556,11 +557,34 @@ def ec2_api():
             results[region] = existing[region]
     if fallback:
         LOGGER.warning(
-            f"Using the superset of {len(superset)} instance types for "
+            f"Using the superset of {len(superset)} {label} instance types for "
             f"{len(fallback)} regions: {', '.join(fallback)}"
         )
 
-    write_output(*_EC2_INSTANCE_TYPE, results)
+    write_output(*resource_file, results)
+
+
+def ec2_api():
+    """Replace the pricing derived EC2 instance types with the offerings"""
+    _replace_regional_enum(_EC2_INSTANCE_TYPE, get_ec2_instance_types, "EC2")
+
+
+def get_gamelift_instance_types(region):
+    """Instance types GameLift supports in a region (#4885)"""
+    client = session.client("gamelift", region_name=region, config=config)
+    response = client.describe_ec2_instance_limits()
+    return {limit["EC2InstanceType"] for limit in response["EC2InstanceLimits"]}
+
+
+def gamelift_api():
+    """Replace the pricing derived GameLift instance types.
+
+    The Price List marks some GameLift offers (c8i, m9g) as Local Zone rows
+    and update_specs_from_pricing drops them.
+    """
+    _replace_regional_enum(
+        _GAMELIFT_INSTANCE_TYPE, get_gamelift_instance_types, "GameLift"
+    )
 
 
 def elasticache_api():
@@ -616,6 +640,8 @@ def main():
     elasticache_api()
     LOGGER.info("Starting EC2 data collection")
     ec2_api()
+    LOGGER.info("Starting GameLift data collection")
+    gamelift_api()
     LOGGER.info("Starting SageMaker data collection")
     sagemaker_api()
 
