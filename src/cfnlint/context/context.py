@@ -530,11 +530,10 @@ class Resource(_Ref):
                         filename, template_url
                     )
 
-    def get_atts(self, region: str = REGION_PRIMARY) -> AttributeDict:
-        if self._nested_stack_get_atts is not None:
-            return self._nested_stack_get_atts
-        atts = PROVIDER_SCHEMA_MANAGER.get_type_getatts(self.type, region)
-        if not atts and self.type in _SAM_GENERATED_RESOURCE_TYPES:
+    @property
+    def attributes_type(self) -> str:
+        """The resource type whose schema backs this resource's attributes."""
+        if self.type in _SAM_GENERATED_RESOURCE_TYPES:
             # The SAM transform generates a CloudFormation resource under
             # the same logical ID, so GetAtt on the SAM resource resolves
             # against the generated resource. The SAM schema carries no
@@ -542,13 +541,20 @@ class Resource(_Ref):
             # every attribute is rejected (for example, FunctionArn on
             # AWS::Serverless::WebFunction). If the SAM schema ever gains
             # its own readOnlyProperties the fallback no longer applies.
-            try:
-                return PROVIDER_SCHEMA_MANAGER.get_type_getatts(
-                    _SAM_GENERATED_RESOURCE_TYPES[self.type], region
-                )
-            except ResourceNotFoundError:
-                pass
-        return atts
+            if not PROVIDER_SCHEMA_MANAGER.get_type_getatts(self.type, REGION_PRIMARY):
+                return _SAM_GENERATED_RESOURCE_TYPES[self.type]
+        return self.type
+
+    def get_atts(self, region: str = REGION_PRIMARY) -> AttributeDict:
+        if self._nested_stack_get_atts is not None:
+            return self._nested_stack_get_atts
+        t = self.attributes_type
+        try:
+            return PROVIDER_SCHEMA_MANAGER.get_type_getatts(t, region)
+        except ResourceNotFoundError:
+            if t == self.type:
+                raise
+            return AttributeDict({})
 
     def ref(self, region: str = REGION_PRIMARY) -> dict[str, Any]:
         return PROVIDER_SCHEMA_MANAGER.get_type_ref(self.type, region)
