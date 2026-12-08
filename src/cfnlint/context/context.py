@@ -530,46 +530,30 @@ class Resource(_Ref):
                         filename, template_url
                     )
 
-    def get_atts_type(self, region: str = REGION_PRIMARY) -> str | None:
-        """
-        Return the resource type whose schema owns the attributes
-        returned by ``get_atts``.
-
-        This is the resource's own type, except when the SAM fallback
-        applies, where it is the generated resource type (for example,
-        ``AWS::Lambda::WebFunction`` for ``AWS::Serverless::WebFunction``).
-        Returns None for nested stacks, whose attributes come from the
-        nested template instead of a provider schema.
-        """
-        if self._nested_stack_get_atts is not None:
-            return None
-        # The SAM transform generates a CloudFormation resource under
-        # the same logical ID, so GetAtt on the SAM resource resolves
-        # against the generated resource. The SAM schema carries no
-        # readOnlyProperties for these types, so without this fallback
-        # every attribute is rejected (for example, FunctionArn on
-        # AWS::Serverless::WebFunction). If the SAM schema ever gains
-        # its own readOnlyProperties the fallback no longer applies.
-        if (
-            not PROVIDER_SCHEMA_MANAGER.get_type_getatts(self.type, region)
-            and self.type in _SAM_GENERATED_RESOURCE_TYPES
-        ):
-            return _SAM_GENERATED_RESOURCE_TYPES[self.type]
+    @property
+    def attributes_type(self) -> str:
+        """The resource type whose schema backs this resource's attributes."""
+        if self.type in _SAM_GENERATED_RESOURCE_TYPES:
+            # The SAM transform generates a CloudFormation resource under
+            # the same logical ID, so GetAtt on the SAM resource resolves
+            # against the generated resource. The SAM schema carries no
+            # readOnlyProperties for these types, so without this fallback
+            # every attribute is rejected (for example, FunctionArn on
+            # AWS::Serverless::WebFunction). If the SAM schema ever gains
+            # its own readOnlyProperties the fallback no longer applies.
+            if not PROVIDER_SCHEMA_MANAGER.get_type_getatts(self.type, REGION_PRIMARY):
+                return _SAM_GENERATED_RESOURCE_TYPES[self.type]
         return self.type
 
     def get_atts(self, region: str = REGION_PRIMARY) -> AttributeDict:
         if self._nested_stack_get_atts is not None:
             return self._nested_stack_get_atts
-        atts_type = self.get_atts_type(region)
-        if atts_type is None:
-            return AttributeDict({})
+        t = self.attributes_type
         try:
-            return PROVIDER_SCHEMA_MANAGER.get_type_getatts(atts_type, region)
+            return PROVIDER_SCHEMA_MANAGER.get_type_getatts(t, region)
         except ResourceNotFoundError:
-            if atts_type == self.type:
+            if t == self.type:
                 raise
-            # The SAM schema carries no readOnlyProperties for these types,
-            # so without the generated resource there are no attributes.
             return AttributeDict({})
 
     def ref(self, region: str = REGION_PRIMARY) -> dict[str, Any]:

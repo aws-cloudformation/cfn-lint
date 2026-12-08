@@ -39,6 +39,25 @@ def template():
     "name,instance,schema,expected",
     [
         (
+            "Valid GetAtt on a SAM WebFunction resolves against the generated type",
+            ["MyWebFunction", "FunctionArn"],
+            {"format": "AWS::Lambda::Function.Arn"},
+            [],
+        ),
+        (
+            "Invalid GetAtt on a SAM WebFunction with a different format",
+            ["MyWebFunction", "FunctionArn"],
+            {"format": "AWS::EC2::Subnet.Id"},
+            [
+                ValidationError(
+                    "{'Fn::GetAtt': ['MyWebFunction', 'FunctionArn']} with formats "
+                    "['AWS::Lambda::Function.Arn'] does not match destination "
+                    "format of 'AWS::EC2::Subnet.Id'",
+                    rule=GetAttFormat(),
+                ),
+            ],
+        ),
+        (
             "Valid GetAtt with a good format",
             ["MyVpc", "VpcId"],
             {"format": "AWS::EC2::VPC.Id"},
