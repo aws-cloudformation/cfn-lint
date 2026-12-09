@@ -708,6 +708,23 @@ class CliArgs:
             help="Writes the output to the specified file, ideal for producing reports",
         )
         standard.add_argument(
+            "--baseline-file",
+            type=str,
+            default=None,
+            dest="baseline_file",
+            help="Path to a baseline JSON file used to suppress known findings",
+        )
+        standard.add_argument(
+            "--generate-baseline",
+            action="store_true",
+            default=False,
+            dest="generate_baseline",
+            help=(
+                "Write current findings to a baseline JSON file "
+                "(defaults to cfn-lint-baseline.json or --baseline-file)"
+            ),
+        )
+        standard.add_argument(
             "--merge-configs",
             default=False,
             action="store_true",
@@ -767,6 +784,7 @@ class TemplateArgs:
 
 
 class ManualArgs(TypedDict, total=False):
+    baseline_file: str
     configure_rules: dict[str, dict[str, Any]]
     deployment_files: list[str]
     ignore_bad_template: bool
@@ -829,6 +847,7 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
         return format_json_string(
             {
                 "append_rules": self.append_rules,
+                "baseline_file": self.baseline_file,
                 "config_file": self.config_file,
                 "configure_rules": self.configure_rules,
                 "custom_rules": self.custom_rules,
@@ -856,6 +875,7 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
         if not isinstance(value, ConfigMixIn):
             return False
         for key in [
+            "baseline_file",
             "configure_rules",
             "deployment_files",
             "ignore_bad_template",
@@ -1182,6 +1202,15 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
     @property
     def force(self):
         return self._get_argument_value("force", False, False)
+
+    @property
+    def baseline_file(self) -> str | None:
+        value = self._get_argument_value("baseline_file", False, True)
+        return str(value) if value is not None else None
+
+    @property
+    def generate_baseline(self) -> bool:
+        return bool(self._get_argument_value("generate_baseline", False, False))
 
     def evolve(self, **kwargs: Unpack[ManualArgs]) -> "ConfigMixIn":
         config = deepcopy(self)
