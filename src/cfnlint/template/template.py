@@ -242,6 +242,18 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                 else:
                     yield node_name
 
+    def get_parameters(self) -> dict[str, Any]:
+        """Get the parameters section of the template.
+
+        Returns:
+            dict[str, Any]: A dictionary containing the template parameters, or an
+                empty dictionary if the Parameters section is missing or not a mapping.
+        """
+        parameters = self.template.get("Parameters", {})
+        if isinstance(parameters, dict):
+            return parameters
+        return {}
+
     def get_parameters_valid(self) -> dict[str, dict[str, Any]]:
         """Get the valid parameters in the template.
 
