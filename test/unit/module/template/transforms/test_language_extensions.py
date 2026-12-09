@@ -1671,3 +1671,14 @@ class TestForEachExpansionLimit(TestCase):
         matches, template = language_extension(cfn)
         self.assertEqual(matches, [])
         self.assertEqual(len(template["Resources"]), 100)
+
+    def test_shared_value_counted_per_use(self):
+        shared = ["x"] * 100
+        body = {"Type": "AWS::S3::Bucket", "Properties": {"A": shared, "B": shared}}
+        template = {
+            "Transform": "AWS::LanguageExtensions",
+            "Resources": {"Fn::ForEach::Outer": ["N", ["a", "b"], {"B${N}": body}]},
+        }
+        matches, result = language_extension(Template("", template, ["us-east-1"]))
+        self.assertEqual(matches, [])
+        self.assertEqual(sorted(result["Resources"]), ["Ba", "Bb"])
