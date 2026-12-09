@@ -289,7 +289,7 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
         """
         results = cfnlint.helpers.RegexDict()
         parameters = self.template.get("Parameters", {})
-        if parameters:
+        if isinstance(parameters, dict):
             for name, value in parameters.items():
                 if isinstance(value, dict):
                     if "Type" in value:

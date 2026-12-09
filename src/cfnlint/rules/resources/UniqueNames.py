@@ -16,8 +16,12 @@ class UniqueNames(CloudFormationLintRule):
 
     def match(self, cfn: Template):
         matches = []
+        parameters = cfn.template.get("Parameters", {})
+        if not isinstance(parameters, dict):
+            return matches
+
         for resource in cfn.get_resources():
-            if resource in cfn.template.get("Parameters", {}):
+            if resource in parameters:
                 matches.append(
                     RuleMatch(
                         ["Resources", resource],
