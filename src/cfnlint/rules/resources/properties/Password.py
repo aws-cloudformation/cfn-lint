@@ -38,12 +38,7 @@ class Password(CloudFormationLintRule):
             "PasswordParam",
         ]
 
-        parameters_section = cfn.template.get("Parameters", {})
-        parameters = (
-            list(parameters_section.keys())
-            if isinstance(parameters_section, dict)
-            else []
-        )
+        parameters = list(cfn.get_parameters().keys())
         fix_params = []
         for password_property in password_properties:
             # Build the list of refs

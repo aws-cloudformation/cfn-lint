@@ -45,11 +45,7 @@ class Used(CloudFormationLintRule):
             elif isinstance(subtree[-1], str):
                 subs.extend(cfn.get_sub_parameters(subtree[-1]))
 
-        parameters = cfn.template.get("Parameters", {})
-        if not isinstance(parameters, dict):
-            return matches
-
-        for paramname in parameters.keys():
+        for paramname in cfn.get_parameters().keys():
             if paramname not in refs:
                 if paramname not in subs:
                     message = "Parameter {0} not used."
