@@ -48,6 +48,9 @@ class Conditions:
     def _init_conditions(self, cfn):
         conditions = cfn.template.get("Conditions")
         if isinstance(conditions, dict):
+            conditions = self._resolve_find_in_maps(
+                conditions, cfn.template.get("Mappings")
+            )
             for k, _ in conditions.items():
                 try:
                     self._conditions[k] = ConditionNamed(k, conditions)
@@ -65,6 +68,29 @@ class Conditions:
                         k,
                         error_message,
                     )
+
+    def _resolve_find_in_maps(self, value: Any, mappings: Any) -> Any:
+        """Replace Fn::FindInMap with literal keys by the value from Mappings"""
+        if isinstance(value, list):
+            return [self._resolve_find_in_maps(v, mappings) for v in value]
+        if not isinstance(value, dict):
+            return value
+
+        if len(value) == 1 and "Fn::FindInMap" in value:
+            keys = value["Fn::FindInMap"]
+            if (
+                isinstance(keys, list)
+                and len(keys) == 3
+                and all(isinstance(key, str) for key in keys)
+            ):
+                found = mappings
+                for key in keys:
+                    found = found.get(key) if isinstance(found, dict) else None
+                if isinstance(found, (str, int, float, bool)):
+                    return found
+            return value
+
+        return {k: self._resolve_find_in_maps(v, mappings) for k, v in value.items()}
 
     def _init_parameters(self, cfn: Any) -> None:
         parameters = cfn.template.get("Parameters")
