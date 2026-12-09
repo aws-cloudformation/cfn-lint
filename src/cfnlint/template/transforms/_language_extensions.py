@@ -34,6 +34,30 @@ _SCALAR_TYPES = (str, int, float, bool)
 
 _ACCOUNT_ID = None
 
+# Maximum total number of nodes Fn::ForEach expansion may produce across the
+# whole template. Matches the decoder's YAML alias limit; real templates are
+# orders of magnitude below it.
+_MAX_EXPANDED_NODES = 250_000
+
+
+def _node_count(node: Any, memo: dict[int, int]) -> int:
+    """Count nodes in node, counting a shared (aliased) subtree once per use.
+
+    Memoized on object identity so the cost is the number of distinct nodes.
+    """
+    nid = id(node)
+    if nid in memo:
+        return memo[nid]
+    if isinstance(node, dict):
+        children: Any = node.values()
+    elif isinstance(node, list):
+        children = node
+    else:
+        return 1
+    total = 1 + sum(_node_count(c, memo) for c in children)
+    memo[nid] = total
+    return total
+
 
 class _ResolveError(Exception):
     def __init__(self, message: str, key: Any) -> None:
@@ -107,6 +131,7 @@ def language_extension(cfn: Any) -> TransformResult:
 class _Transform:
     def __init__(self) -> None:
         self._collections: MutableMapping[str, str] = {}
+        self._expanded_nodes = 0
 
     def transform(self, cfn: Any) -> TransformResult:
         """Transform the template"""
@@ -129,8 +154,16 @@ class _Transform:
                 if re.match(FUNCTION_FOR_EACH, k):
                     # only translate the foreach if its valid
                     foreach = _ForEach(k, v, self._collections)
+                    body_size = _node_count(v[2], {})
                     # get the values will flatten the foreach
                     for collection_value in foreach.items(cfn, params):
+                        self._expanded_nodes += body_size
+                        if self._expanded_nodes > _MAX_EXPANDED_NODES:
+                            raise _ValueError(
+                                "Fn::ForEach expansion exceeds the maximum size "
+                                f"of {_MAX_EXPANDED_NODES} nodes",
+                                v,
+                            )
                         flattened = self._walk(
                             v[2], {**params, **{v[0]: collection_value}}, cfn
                         )
