@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 from unittest import TestCase
 
+from cfnlint.api import lint
 from cfnlint.conditions._equals import Equal
 from cfnlint.conditions._utils import get_hash
 
@@ -88,3 +89,68 @@ class TestEquals(TestCase):
 
         equal = Equal([self.parameter_env, "prod"])
         self.assertEqual(equal.is_partition, (False, ""))
+
+    def test_equals_bool_string_static(self):
+        """Test Fn::Equals compares booleans as lowercase strings"""
+        self.assertIs(Equal([True, "true"]).is_static, True)
+        self.assertIs(Equal([True, "True"]).is_static, False)
+        self.assertIs(Equal([False, "false"]).is_static, True)
+        self.assertIs(Equal([False, "False"]).is_static, False)
+        self.assertIs(Equal([1, "1"]).is_static, True)
+
+    def test_equals_bool_string_rules_w1001_e3005(self):
+        """Test W1001 and E3005 with boolean/string Fn::Equals"""
+        template = """
+AWSTemplateFormatVersion: "2010-09-09"
+Conditions:
+  IsEnabled: !Equals [true, "{val}"]
+Resources:
+  Topic:
+    Type: AWS::SNS::Topic
+    Condition: IsEnabled
+  Parameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Type: String
+      Value: !GetAtt Topic.TopicName
+  Queue:
+    Type: AWS::SQS::Queue
+    DependsOn: Topic
+Outputs:
+  TopicArn:
+    Value: !Ref Topic
+"""
+        matches_true = lint(template.format(val="true"), regions=["us-east-1"])
+        rule_ids_true = {m.rule.id for m in matches_true}
+        self.assertNotIn("W1001", rule_ids_true)
+        self.assertNotIn("E3005", rule_ids_true)
+
+        matches_false = lint(template.format(val="True"), regions=["us-east-1"])
+        rule_ids_false = {m.rule.id for m in matches_false}
+        self.assertIn("W1001", rule_ids_false)
+        self.assertIn("E3005", rule_ids_false)
+
+    def test_equals_bool_string_rule_e3019(self):
+        """Test E3019 with boolean/string Fn::Equals"""
+        template = """
+AWSTemplateFormatVersion: "2010-09-09"
+Conditions:
+  IsEnabled: !Equals [true, "{val}"]
+Resources:
+  BucketA:
+    Type: AWS::S3::Bucket
+    Condition: IsEnabled
+    Properties:
+      BucketName: example-bucket-name
+  BucketB:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: example-bucket-name
+"""
+        matches_true = lint(template.format(val="true"), regions=["us-east-1"])
+        rule_ids_true = {m.rule.id for m in matches_true}
+        self.assertIn("E3019", rule_ids_true)
+
+        matches_false = lint(template.format(val="True"), regions=["us-east-1"])
+        rule_ids_false = {m.rule.id for m in matches_false}
+        self.assertNotIn("E3019", rule_ids_false)
