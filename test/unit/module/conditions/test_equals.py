@@ -3,11 +3,14 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
+from collections import deque
 from unittest import TestCase
 
 from cfnlint.api import lint
 from cfnlint.conditions._equals import Equal
 from cfnlint.conditions._utils import get_hash
+from cfnlint.context import Context
+from cfnlint.context.context import Parameter
 
 
 class TestEquals(TestCase):
@@ -154,3 +157,71 @@ Resources:
         matches_false = lint(template.format(val="True"), regions=["us-east-1"])
         rule_ids_false = {m.rule.id for m in matches_false}
         self.assertNotIn("E3019", rule_ids_false)
+
+    def test_equals_bool_allowed_values_e3019(self):
+        """Test E3019 with boolean AllowedValues compared to boolean literal"""
+        template = """
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Enabled:
+    Type: String
+    AllowedValues: [true, false]
+Conditions:
+  IsEnabled: !Equals [!Ref Enabled, true]
+Resources:
+  BucketA:
+    Type: AWS::S3::Bucket
+    Condition: IsEnabled
+    Properties:
+      BucketName: example-bucket-name
+  BucketB:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: example-bucket-name
+"""
+        matches = lint(template, regions=["us-east-1"])
+        rule_ids = {m.rule.id for m in matches}
+        self.assertIn("E3019", rule_ids)
+
+    def test_equals_bool_allowed_values_w1001(self):
+        """Test W1001 with boolean AllowedValues exhaustive conditions"""
+        template = """
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Enabled:
+    Type: String
+    AllowedValues: [true, false]
+Conditions:
+  IsEnabled: !Equals [!Ref Enabled, true]
+  IsDisabled: !Equals [!Ref Enabled, false]
+Resources:
+  TopicOn:
+    Type: AWS::SNS::Topic
+    Condition: IsEnabled
+  TopicOff:
+    Type: AWS::SNS::Topic
+    Condition: IsDisabled
+Outputs:
+  TopicArn:
+    Value: !If [IsEnabled, !Ref TopicOn, !Ref TopicOff]
+"""
+        matches = lint(template, regions=["us-east-1"])
+        rule_ids = {m.rule.id for m in matches}
+        self.assertNotIn("W1001", rule_ids)
+
+    def test_parameter_ref_value_bool(self):
+        """Test Parameter.ref_value and default_value stringify booleans as lowercase"""
+        context = Context(["us-east-1"])
+        param_allowed = Parameter({"Type": "String", "AllowedValues": [True, False]})
+        self.assertEqual(
+            list(param_allowed.ref_value(context)),
+            [
+                ("true", deque(["AllowedValues", 0])),
+                ("false", deque(["AllowedValues", 1])),
+            ],
+        )
+        param_default = Parameter({"Type": "String", "Default": True})
+        self.assertEqual(
+            list(param_default.ref_value(context)),
+            [("true", deque(["Default"]))],
+        )
