@@ -133,15 +133,23 @@ class Conditions:
                 else:
                     equal_vars[c_equal.hash] = Symbol(c_equal.hash)
                     # See if parameter in this equals is the same as another equals
-                    for param in c_equal.parameters:
-                        for e_hash, e_equals in equals.items():
-                            if param in e_equals.parameters:
-                                # equivalent to NAND logic. We want to make
-                                # sure that both equals are not both True
-                                # at the same time
-                                cnf.add_prop(
-                                    ~(equal_vars[c_equal.hash] & equal_vars[e_hash])
-                                )
+                    # Only add the "not both true" clause when each Equals
+                    # compares the shared parameter to a literal. When an
+                    # Equals compares two Refs both can be true at the same
+                    # time, so pinning them apart drops real scenarios.
+                    if len(c_equal.parameters) == 1:
+                        for param in c_equal.parameters:
+                            for e_hash, e_equals in equals.items():
+                                if (
+                                    len(e_equals.parameters) == 1
+                                    and param in e_equals.parameters
+                                ):
+                                    # equivalent to NAND logic. We want to make
+                                    # sure that both equals are not both True
+                                    # at the same time
+                                    cnf.add_prop(
+                                        ~(equal_vars[c_equal.hash] & equal_vars[e_hash])
+                                    )
                 equals[c_equal.hash] = c_equal
 
         for rule in self._rules:
