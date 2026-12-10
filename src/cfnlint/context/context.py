@@ -435,8 +435,9 @@ class Parameter(_Ref):
         if self.allowed_values:
             for i, allowed_value in enumerate(self.allowed_values):
                 if isinstance(allowed_value, list):
-                    yield [equals_string(x) for x in allowed_value], deque(
-                        ["AllowedValues", i]
+                    yield (
+                        [equals_string(x) for x in allowed_value],
+                        deque(["AllowedValues", i]),
                     )
                 else:
                     yield equals_string(allowed_value), deque(["AllowedValues", i])
