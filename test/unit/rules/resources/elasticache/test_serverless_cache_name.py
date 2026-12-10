@@ -24,11 +24,34 @@ def _name_warnings(properties):
     return [match for match in lint(json.dumps(template)) if match.rule.id == "W3706"]
 
 
+def test_serverless_cache_name_warning_message():
+    (warning,) = _name_warnings(
+        {"Engine": "valkey", "ServerlessCacheName": "dev-Cache"}
+    )
+
+    assert warning.message == (
+        "Use a lowercase ServerlessCacheName because ElastiCache "
+        "stores the name in lowercase."
+    )
+
+
+@pytest.mark.parametrize(
+    "properties",
+    [
+        pytest.param({"Engine": "valkey"}, id="name-omitted"),
+        pytest.param(
+            {"Engine": "valkey", "ServerlessCacheName": ["Dev"]}, id="list-name"
+        ),
+    ],
+)
+def test_serverless_cache_name_ignores_omitted_and_list_names(properties):
+    assert _name_warnings(properties) == []
+
+
 @pytest.mark.parametrize(
     "name, warns",
     [
         ("dev-cache", False),
-        ("dev-Cache", True),
         ({"Ref": "EnvironmentName"}, False),
         ({"Fn::Sub": "${EnvironmentName}-cache"}, False),
         ({"Fn::Sub": "${EnvironmentName}-Cache"}, True),
