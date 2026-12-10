@@ -565,3 +565,58 @@ def test_fnif_second_branch_low_fixture(rule):
     assert [e.message for e in errs] == [
         "Queue visibility timeout (30) is less than Function timeout (300) seconds"
     ]
+
+
+@pytest.mark.parametrize(
+    "branches",
+    [
+        ["LongQueue", "ShortQueue"],
+        ["ShortQueue", "LongQueue"],
+    ],
+)
+def test_fnif_event_source_arn_checks_every_queue(branches, rule):
+    """Every queue an Fn::If can select is compared, not just the first (#4850)"""
+    template = {
+        "Parameters": {"Mode": {"Type": "String"}},
+        "Conditions": {"UseFirst": {"Fn::Equals": [{"Ref": "Mode"}, "first"]}},
+        "Resources": {
+            "LongQueue": {
+                "Type": "AWS::SQS::Queue",
+                "Properties": {"VisibilityTimeout": 900},
+            },
+            "ShortQueue": {
+                "Type": "AWS::SQS::Queue",
+                "Properties": {"VisibilityTimeout": 30},
+            },
+            "Lambda": {
+                "Type": "AWS::Lambda::Function",
+                "Properties": {"Timeout": 60},
+            },
+            "Mapping": {
+                "Type": "AWS::Lambda::EventSourceMapping",
+                "Properties": {
+                    "EventSourceArn": {
+                        "Fn::If": ["UseFirst"]
+                        + [{"Fn::GetAtt": [name, "Arn"]} for name in branches]
+                    },
+                    "FunctionName": {"Ref": "Lambda"},
+                },
+            },
+        },
+    }
+    cfn = Template("", template, regions=["us-east-1"])
+    context = create_context_for_template(cfn)
+    validator = CfnTemplateValidator(context=context, cfn=cfn)
+
+    errs = []
+    for instance, instance_validator in get_value_from_path(
+        validator, template, deque(["Resources", "Mapping", "Properties"])
+    ):
+        errs.extend(rule.validate(instance_validator, "", instance, {}))
+
+    assert [(e.message, list(e.path_override)) for e in errs] == [
+        (
+            "Queue visibility timeout (30) is less than Function timeout (60) seconds",
+            ["Resources", "ShortQueue", "Properties", "VisibilityTimeout"],
+        )
+    ]
