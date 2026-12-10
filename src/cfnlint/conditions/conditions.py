@@ -288,6 +288,27 @@ class Conditions:
             condition_names.append(condition_name)
 
         try:
+            # Conditions that can only have one value would use up the
+            # scenario limit below, so fix them before building the matrix
+            if not region and 2 ** len(condition_names) > self._max_scenarios:
+                free_names = []
+                for condition_name in condition_names:
+                    condition = self._conditions[condition_name]
+                    possible = []
+                    for opt, build in (
+                        (True, condition.build_true_cnf),
+                        (False, condition.build_false_cnf),
+                    ):
+                        cnf = c_cnf.copy()
+                        cnf.add_prop(build(self._solver_params))
+                        if satisfiable(cnf):
+                            possible.append(opt)
+                    if len(possible) == 1:
+                        conditions_set[condition_name] = possible[0]
+                    else:
+                        free_names.append(condition_name)
+                condition_names = free_names
+
             # build a large matric of True/False options
             # based on the provided conditions
             scenarios_attempted = 0

@@ -42,3 +42,52 @@ class TestFindInMapConditions(TestCase):
     def test_unresolvable_stays_unknown(self):
         self.assertTrue(self._can_be_true("IsDynamic"))
         self.assertTrue(self._can_be_true("IsMissing"))
+
+    def test_boolean_values_compare_as_strings(self):
+        for mapped, literal in (("true", '"true"'), ('"true"', "true")):
+            template = f"""
+            Mappings:
+              Flags:
+                Feature:
+                  Enabled: {mapped}
+            Conditions:
+              IsOn: !Equals [!FindInMap [Flags, Feature, Enabled], {literal}]
+            """
+            conditions = Template("", loads(template), ["us-east-1"]).conditions
+            self.assertEqual(
+                list(conditions.build_scenarios({"IsOn": {True, False}})),
+                [{"IsOn": True}],
+            )
+
+    def test_fixed_conditions_do_not_use_up_scenarios(self):
+        names = [f"C{i}" for i in range(8)]
+        template = """
+        Parameters:
+          Env:
+            Type: String
+        Mappings:
+          Stages:
+            S1:
+              Name: stage1
+        Conditions:
+          UseShared: !Equals [!Ref Env, shared]
+        """ + "".join(
+            f"""
+          {name}: !Equals [integ{i}, !FindInMap [Stages, S1, Name]]"""
+            for i, name in enumerate(names)
+        )
+        conditions = Template("", loads(template), ["us-east-1"]).conditions
+
+        scenarios = list(
+            conditions.build_scenarios(
+                {name: {True, False} for name in [*names, "UseShared"]}
+            )
+        )
+
+        self.assertEqual(
+            scenarios,
+            [
+                {**dict.fromkeys(names, False), "UseShared": True},
+                {**dict.fromkeys(names, False), "UseShared": False},
+            ],
+        )
