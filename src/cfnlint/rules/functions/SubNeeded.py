@@ -80,6 +80,7 @@ class SubNeeded(CloudFormationLintRule):
         "AWS::ApiGateway::RestApi": "Body",
         "AWS::ApiGatewayV2::Api": "Body",
         "AWS::Serverless::Api": "DefinitionBody",
+        "AWS::Serverless::HttpApi": "DefinitionBody",
     }
 
     def _is_apigateway_body(self, path: list[Any], cfn: Template) -> bool:
@@ -109,7 +110,12 @@ class SubNeeded(CloudFormationLintRule):
     def _api_exceptions(self, value: str, path: list[Any], cfn: Template) -> bool:
         """Variables API Gateway resolves without Fn::Sub"""
         if re.match(r"^\$\{stageVariables\..*\}$", value):
-            return True
+            # stageVariables is only an API Gateway variable inside an
+            # API body. Elsewhere it can be a real GetAtt target (a
+            # resource literally named stageVariables) or a Step
+            # Functions DefinitionString variable, so it still needs
+            # Fn::Sub there.
+            return self._is_apigateway_body(path, cfn)
         if value[2:-1].strip() in self._api_gateway_variables:
             return self._is_apigateway_body(path, cfn)
         return False

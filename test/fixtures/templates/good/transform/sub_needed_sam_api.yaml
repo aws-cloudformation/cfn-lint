@@ -28,3 +28,22 @@ Resources:
                 type: aws
                 httpMethod: POST
                 uri: arn:${AWS::Partition}:apigateway:${AWS::Region}:sns:action/ListTopics
+  SamHttpApiWithAwsVariables:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      DefinitionBody:
+        openapi: "3.0.1"
+        info:
+          title: e1029-import-variables-sam-httpapi
+          version: "1"
+        paths:
+          /hello:
+            get:
+              responses:
+                "200":
+                  description: ok
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                payloadFormatVersion: "2.0"
+                uri: arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:e1029-import-variables-fn/invocations

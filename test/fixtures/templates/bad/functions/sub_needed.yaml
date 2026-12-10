@@ -128,3 +128,15 @@ Resources:
         info:
           title: e1029-other-variable
           description: Stack ${AWS::StackName} is not resolved by API Gateway
+  stageVariables:
+    Type: AWS::SNS::Topic
+  StageVariablesParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Type: String
+      Value: ${stageVariables.TopicArn}
+  TestBadStateMachine3:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      DefinitionString: '{"StartAt": "Test", "States": {"Test": {"End": true, "Resource": "${stageVariables.MyLambda}", "Type": "Task"}}}'
+      RoleArn: arn:aws:iam::123456789012:role/abc
