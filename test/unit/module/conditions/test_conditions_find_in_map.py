@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 from unittest import TestCase
 
+from cfnlint.api import lint
 from cfnlint.decode.cfn_yaml import loads
 from cfnlint.template import Template
 
@@ -91,3 +92,47 @@ class TestFindInMapConditions(TestCase):
                 {**dict.fromkeys(names, False), "UseShared": False},
             ],
         )
+
+
+_ALARM = """
+  {name}:
+    Type: AWS::CloudWatch::Alarm
+    Condition: {condition}
+    Properties:
+      AlarmName: !Sub "${{AWS::StackName}}-CPUUtilization-SEV0"
+      ComparisonOperator: GreaterThanThreshold
+      EvaluationPeriods: 1
+      MetricName: CPUUtilization
+      Namespace: AWS/ECS
+      Period: 60
+      Statistic: Average
+      Threshold: 80
+"""
+
+
+class TestFindInMapPrimaryIdentifiers(TestCase):
+    def test_e3019_uses_resolved_conditions(self):
+        template = (
+            """
+AWSTemplateFormatVersion: "2010-09-09"
+Mappings:
+  DomainMapping:
+    OneBoxDomain:
+      Name: onebox
+    ProdDomain:
+      Name: prod
+Conditions:
+  OneBoxStage: !Equals [gamma, !FindInMap [DomainMapping, OneBoxDomain, Name]]
+  ProdStage: !Equals [gamma, !FindInMap [DomainMapping, ProdDomain, Name]]
+Resources:"""
+            + _ALARM.format(name="OneBoxCpuAlarm", condition="OneBoxStage")
+            + _ALARM.format(name="ProdCpuAlarm", condition="ProdStage")
+        )
+        unconditional = "\n".join(
+            line
+            for line in template.splitlines()
+            if not line.startswith("    Condition:")
+        )
+
+        self.assertNotIn("E3019", [match.rule.id for match in lint(template)])
+        self.assertIn("E3019", [match.rule.id for match in lint(unconditional)])
