@@ -263,11 +263,12 @@ def test_cycle_silent_when_branches_contradict():
     assert _rule_matches(template) == []
 
 
-def test_search_cap_keeps_uncertain_cycle():
+def test_ruled_out_cycle_stays_quiet_despite_many_paths():
     # Every path back to S requires IsUsEast1 to be false, which is
     # impossible in us-east-1, so no path is realizable. The layered
-    # graph offers 2**9 paths back, more than the 200 check cap, so
-    # the search gives up and keeps the cycle instead of dropping it.
+    # graph offers 2**9 paths back. The old per-edge path search hit
+    # its step cap here and kept the cycle; deciding the SCC once
+    # from the scenarios stays quiet.
     layers = 9
     resources = {
         "S": {
@@ -301,8 +302,90 @@ def test_search_cap_keeps_uncertain_cycle():
         },
         "Resources": resources,
     }
+    assert _rule_matches(template) == []
+
+
+def _layered_template(n_resources, gate="region"):
+    """Layered diamond template: S -> T -> L1a/L1b -> ... -> S.
+
+    Every layer edge sits on the false branch of an Fn::If. With
+    gate="region" the condition is IsUsEast1, always true in
+    us-east-1, so the cycle can never occur. With gate="parameter"
+    the condition compares a parameter against a value it need not
+    take, so the cycle can occur.
+    """
+    layers = (n_resources - 2) // 2
+    if gate == "region":
+        template = {
+            "Conditions": {
+                "IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]}
+            }
+        }
+        condition = "IsUsEast1"
+    else:
+        template = {
+            "Parameters": {
+                "Mode": {
+                    "Type": "String",
+                    "Default": "layered",
+                    "AllowedValues": ["plain", "layered"],
+                }
+            },
+            "Conditions": {"UsePlain": {"Fn::Equals": [{"Ref": "Mode"}, "plain"]}},
+        }
+        condition = "UsePlain"
+
+    def layer_ref(targets):
+        sub = "-".join("${%s.QueueName}" % target for target in targets)
+        return {"Fn::If": [condition, "plain", {"Fn::Sub": sub}]}
+
+    resources = {
+        "S": {
+            "Type": "AWS::SQS::Queue",
+            "Properties": {"QueueName": "s"},
+            "DependsOn": "T",
+        },
+        "T": {
+            "Type": "AWS::SQS::Queue",
+            "Properties": {"QueueName": layer_ref(["L1a", "L1b"])},
+        },
+    }
+    for i in range(1, layers + 1):
+        if i < layers:
+            nxt = ["L%d%s" % (i + 1, s) for s in ("a", "b")]
+        else:
+            nxt = ["S"]
+        for s in ("a", "b"):
+            resources["L%d%s" % (i, s)] = {
+                "Type": "AWS::SQS::Queue",
+                "Properties": {"QueueName": layer_ref(nxt)},
+            }
+    template["Resources"] = resources
+    return template, 4 * layers + 1
+
+
+def test_dense_layered_template_reports_real_cycle():
+    # 30 resources, 57 cycle edges, realizable when the parameter
+    # condition is false. The SCC decision must still report every
+    # edge of the cycle.
+    template, edge_count = _layered_template(30, gate="parameter")
     matches = _rule_matches(template)
-    assert ["Resources", "S"] in [match.path for match in matches]
+    assert len(matches) == edge_count
+
+
+def test_dense_layered_template_is_fast_and_quiet():
+    # 300 resources, 2**149 paths back through the layers. The old
+    # per-edge path search did not finish in 150s and the step cap
+    # kept the ruled-out cycle; the SCC decision stays quiet in
+    # well under a second.
+    import time
+
+    template, _ = _layered_template(300, gate="region")
+    start = time.monotonic()
+    matches = _rule_matches(template)
+    elapsed = time.monotonic() - start
+    assert matches == []
+    assert elapsed < 20
 
 
 def test_match_returns_no_matches_when_graph_is_none():
