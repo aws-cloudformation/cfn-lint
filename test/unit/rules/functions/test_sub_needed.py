@@ -58,7 +58,7 @@ class TestSubNeeded(BaseRuleTestCase):
     def test_file_negative(self):
         """Test failure"""
         self.helper_file_negative(
-            "test/fixtures/templates/bad/functions/sub_needed.yaml", 17
+            "test/fixtures/templates/bad/functions/sub_needed.yaml", 20
         )
 
     def test_is_apigateway_body_non_dict_resource(self):
@@ -160,6 +160,20 @@ class TestSubNeeded(BaseRuleTestCase):
                     "paths",
                     "${AWS::Region}",
                 ],
+                cfn,
+            )
+        )
+
+    def test_is_apigateway_body_no_type_resource(self):
+        """A resource with no Type is not an API Gateway body"""
+        cfn = Template(
+            "",
+            {"Resources": {"MyApi": {"Properties": {"Body": {}}}}},
+            regions=["us-east-1"],
+        )
+        self.assertFalse(
+            SubNeeded()._is_apigateway_body(
+                ["Resources", "MyApi", "Properties", "Body", "${AWS::Region}"],
                 cfn,
             )
         )

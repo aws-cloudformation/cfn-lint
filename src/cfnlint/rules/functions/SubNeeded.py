@@ -83,6 +83,19 @@ class SubNeeded(CloudFormationLintRule):
         "AWS::Serverless::HttpApi": "DefinitionBody",
     }
 
+    # Functions that pass their result into the API body, so a variable
+    # inside them is still resolved by API Gateway on import. Any other
+    # Fn:: function between the body key and the string (Fn::Transform,
+    # Fn::ImportValue) is read by CloudFormation itself first, so the
+    # variable still needs Fn::Sub.
+    _api_gateway_body_functions = (
+        "Fn::If",
+        "Fn::Join",
+        "Fn::Select",
+        "Fn::Split",
+        "Fn::ToJsonString",
+    )
+
     def _is_apigateway_body(self, path: list[Any], cfn: Template) -> bool:
         """Check if a path sits inside an API Gateway OpenAPI body"""
         if len(path) < 4 or path[0] != "Resources" or path[2] != "Properties":
@@ -104,7 +117,14 @@ class SubNeeded(CloudFormationLintRule):
             if path[index] == "Fn::If" and isinstance(path[index + 1], int):
                 index += 2
                 continue
-            return bool(path[index] == body_key)
+            if path[index] != body_key:
+                return False
+            return not any(
+                isinstance(key, str)
+                and key.startswith("Fn::")
+                and key not in self._api_gateway_body_functions
+                for key in path[index + 1 : -1]
+            )
         return False
 
     def _api_exceptions(self, value: str, path: list[Any], cfn: Template) -> bool:

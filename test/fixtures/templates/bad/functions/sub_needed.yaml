@@ -128,6 +128,28 @@ Resources:
         info:
           title: e1029-other-variable
           description: Stack ${AWS::StackName} is not resolved by API Gateway
+  RestApiIncludeLocationWithAwsVariables:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        Fn::Transform:
+          Name: AWS::Include
+          Parameters:
+            Location: s3://openapi-${AWS::AccountId}-${AWS::Region}/api.yaml
+  RestApiImportValueWithAwsVariable:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        swagger: "2.0"
+        info: {title: example, version: "1"}
+        paths:
+          /hello:
+            get:
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                uri:
+                  Fn::ImportValue: function-invoke-arn-${AWS::Region}
   stageVariables:
     Type: AWS::SNS::Topic
   StageVariablesParameter:
