@@ -100,6 +100,9 @@ class TestEquals(TestCase):
         self.assertIs(Equal([False, "false"]).is_static, True)
         self.assertIs(Equal([False, "False"]).is_static, False)
         self.assertIs(Equal([1, "1"]).is_static, True)
+        self.assertIs(Equal(["false", False]).is_static, True)
+        self.assertIs(Equal([True, True]).is_static, True)
+        self.assertIs(Equal([True, False]).is_static, False)
 
     def test_equals_bool_string_rules_w1001_e3005(self):
         """Test W1001 and E3005 with boolean/string Fn::Equals"""
