@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 from copy import copy
 
+import networkx
 from cfnlint._typing import RuleMatches
 from cfnlint.graph import Graph
 from cfnlint.rules import CloudFormationLintRule, RuleMatch
@@ -265,25 +266,45 @@ class CircularDependency(CloudFormationLintRule):
                 stack.append((neighbor, new_requirements, visited | {neighbor}))
         return False
 
+    def _cycle_edges(self, graph: Graph) -> list[tuple[str, str, int]]:
+        """Every edge that takes part in a cycle.
+
+        An edge is on a cycle exactly when its endpoints sit in the
+        same strongly connected component (or the edge is a self-loop).
+        Checking only the first cycle `find_cycle` returns from each
+        resource misses edges on other cycles through the same
+        resources, so a resource in both a ruled-out cycle and a real
+        cycle lost the real one. Edges are sorted so match order is
+        stable across runs.
+        """
+        edges: list[tuple[str, str, int]] = []
+        for component in networkx.strongly_connected_components(graph.graph):
+            if len(component) == 1:
+                (node,) = component
+                for _, target, key in graph.graph.out_edges(node, keys=True):
+                    if target == node:
+                        edges.append((node, target, key))
+                continue
+            members = set(component)
+            for source in component:
+                for _, target, key in graph.graph.out_edges(source, keys=True):
+                    if target in members:
+                        edges.append((source, target, key))
+        return sorted(edges)
+
     def match(self, cfn: Template) -> RuleMatches:
         matches = []
 
         if cfn.graph is None:
             return []
         graph = self._dependency_graph(cfn, cfn.graph)
-        for cycle in graph.get_cycles(cfn):
-            source, target = cycle[:2]
+        for source, target, key in self._cycle_edges(graph):
             if (
                 graph.graph.nodes[source].get("type") == "Resource"
                 and graph.graph.nodes[target].get("type") == "Resource"
                 # A cycle through `Fn::If` branches that can never
                 # coexist is not a cycle.
-                and (
-                    len(cycle) <= 2
-                    or self._edge_in_realizable_cycle(
-                        cfn, graph, source, target, cycle[2]
-                    )
-                )
+                and self._edge_in_realizable_cycle(cfn, graph, source, target, key)
             ):
                 message = (
                     f"Circular Dependencies for resource {source}. Circular dependency"

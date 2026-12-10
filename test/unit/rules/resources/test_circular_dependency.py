@@ -78,6 +78,52 @@ class TestRulesRefCircular(BaseRuleTestCase):
             config,
         )
 
+    def test_file_negative_mixed_cycles(self):
+        """A resource in both a ruled-out cycle and a real cycle
+        still gets the real cycle reported; in us-east-1 both are"""
+        err_count = 4
+        self.helper_file_negative(
+            "test/fixtures/templates/bad/resources_circular_dependency_mixed_cycles.yaml",
+            err_count,
+        )
+
+    def test_file_negative_mixed_cycles_other_region(self):
+        """Outside us-east-1 only the unconditional cycle is reported"""
+        err_count = 2
+        config = ConfigMixIn(
+            include_experimental=True,
+            include_checks=["I"],
+            regions=["us-west-2"],
+        )
+        self.helper_file_negative(
+            "test/fixtures/templates/bad/resources_circular_dependency_mixed_cycles.yaml",
+            err_count,
+            config,
+        )
+
+    def test_file_negative_mixed_cycles_tags_first(self):
+        """Same template with Tags above RedrivePolicy: edge order
+        must not change which cycles are reported"""
+        err_count = 4
+        self.helper_file_negative(
+            "test/fixtures/templates/bad/resources_circular_dependency_mixed_cycles_tags_first.yaml",
+            err_count,
+        )
+
+    def test_file_negative_mixed_cycles_tags_first_other_region(self):
+        """Tags-first variant outside us-east-1: same two matches"""
+        err_count = 2
+        config = ConfigMixIn(
+            include_experimental=True,
+            include_checks=["I"],
+            regions=["us-west-2"],
+        )
+        self.helper_file_negative(
+            "test/fixtures/templates/bad/resources_circular_dependency_mixed_cycles_tags_first.yaml",
+            err_count,
+            config,
+        )
+
     def test_file_negative_conditions_other_region(self):
         """Fn::If region-gated cycles disappear outside their region,
         but DependsOn cycles to a gated target are still reported"""
