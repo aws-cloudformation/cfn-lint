@@ -5,6 +5,9 @@
     "properties": {
      "BatchSize": {
       "path": "/BatchSize"
+     },
+     "ProvisionedPollerConfig": {
+      "path": "/ProvisionedPollerConfig"
      }
     }
    },
@@ -40,11 +43,36 @@
     ]
    },
    "then": {
-    "properties": {
-     "local": {
-      "properties": {
-       "BatchSize": {
-        "maximum": 10
+    "else": {
+     "properties": {
+      "local": {
+       "properties": {
+        "BatchSize": {
+         "maximum": 10
+        }
+       }
+      }
+     }
+    },
+    "if": {
+     "properties": {
+      "local": {
+       "required": [
+        "ProvisionedPollerConfig"
+       ]
+      }
+     },
+     "required": [
+      "local"
+     ]
+    },
+    "then": {
+     "properties": {
+      "local": {
+       "properties": {
+        "BatchSize": {
+         "maximum": 10000
+        }
        }
       }
      }
