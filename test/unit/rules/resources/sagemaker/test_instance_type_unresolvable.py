@@ -87,7 +87,7 @@ Resources:
                 S3OutputPath: s3://amzn-s3-demo-bucket/out
               TransformResources:
                 InstanceCount: 1
-                InstanceType: !If [IsProd, ml.p3.2xlarge, ml.m5.large]
+                InstanceType: !If [IsProd, ml.g5.xlarge, ml.m5.large]
   Monitoring:
     Type: AWS::SageMaker::MonitoringSchedule
     Properties:
