@@ -133,6 +133,98 @@ def template():
             [],
         ),
         (
+            "Valid different service via Fn::GetAtt list form",
+            {
+                "VpcId": {"Ref": "Vpc"},
+                "VpcEndpointType": "Interface",
+                "ServiceName": {"Fn::GetAtt": ["ServiceNames", "SqsName"]},
+                "PrivateDnsEnabled": True,
+            },
+            {
+                ("Ref:Vpc", "GetAtt:ServiceNames.StsName"): [
+                    (["Resources", "Endpoint1"], {})
+                ],
+            },
+            [],
+        ),
+        (
+            "Valid different service via Fn::Sub variable map",
+            {
+                "VpcId": {"Ref": "Vpc"},
+                "VpcEndpointType": "Interface",
+                "ServiceName": {
+                    "Fn::Sub": [
+                        "com.amazonaws.${AWS::Region}.${Service}",
+                        {"Service": "sqs"},
+                    ]
+                },
+                "PrivateDnsEnabled": True,
+            },
+            {
+                (
+                    "Ref:Vpc",
+                    'Sub:com.amazonaws.${AWS::Region}.${Service}:{"Service": "sts"}',
+                ): [(["Resources", "Endpoint1"], {})],
+            },
+            [],
+        ),
+        (
+            "Invalid duplicate via Fn::GetAtt list form",
+            {
+                "VpcId": {"Ref": "Vpc"},
+                "VpcEndpointType": "Interface",
+                "ServiceName": {"Fn::GetAtt": ["ServiceNames", "StsName"]},
+                "PrivateDnsEnabled": True,
+            },
+            {
+                ("Ref:Vpc", "GetAtt:ServiceNames.StsName"): [
+                    (["Resources", "Endpoint1"], {})
+                ],
+            },
+            [
+                ValidationError(
+                    (
+                        "Only one Interface VPC Endpoint per service "
+                        "can have 'PrivateDnsEnabled' set to true in "
+                        "a VPC. A second endpoint will fail to create "
+                        "due to a conflicting private DNS domain."
+                    ),
+                    rule=VpcEndpointPrivateDnsDuplicate(),
+                )
+            ],
+        ),
+        (
+            "Invalid duplicate via Fn::Sub variable map",
+            {
+                "VpcId": {"Ref": "Vpc"},
+                "VpcEndpointType": "Interface",
+                "ServiceName": {
+                    "Fn::Sub": [
+                        "com.amazonaws.${AWS::Region}.${Service}",
+                        {"Service": "sts"},
+                    ]
+                },
+                "PrivateDnsEnabled": True,
+            },
+            {
+                (
+                    "Ref:Vpc",
+                    'Sub:com.amazonaws.${AWS::Region}.${Service}:{"Service": "sts"}',
+                ): [(["Resources", "Endpoint1"], {})],
+            },
+            [
+                ValidationError(
+                    (
+                        "Only one Interface VPC Endpoint per service "
+                        "can have 'PrivateDnsEnabled' set to true in "
+                        "a VPC. A second endpoint will fail to create "
+                        "due to a conflicting private DNS domain."
+                    ),
+                    rule=VpcEndpointPrivateDnsDuplicate(),
+                )
+            ],
+        ),
+        (
             "Valid PrivateDnsEnabled is false",
             {
                 "VpcId": {"Ref": "Vpc"},

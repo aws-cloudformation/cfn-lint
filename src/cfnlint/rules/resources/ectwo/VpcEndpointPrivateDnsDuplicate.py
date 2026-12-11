@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
+import json
 from collections import deque
 from typing import Any
 
@@ -54,11 +55,14 @@ class VpcEndpointPrivateDnsDuplicate(CfnLintKeyword):
             return f"Ref:{fn_v}"
         if fn_k == "Fn::GetAtt":
             parts = ensure_list(fn_v)
-            return f"GetAtt:{parts[0]}"
+            return f"GetAtt:{'.'.join(str(part) for part in parts)}"
         if fn_k == "Fn::Sub":
             if isinstance(fn_v, str):
                 return f"Sub:{fn_v}"
             if isinstance(fn_v, list) and fn_v:
+                if len(fn_v) > 1:
+                    variables = json.dumps(fn_v[1], sort_keys=True, default=str)
+                    return f"Sub:{fn_v[0]}:{variables}"
                 return f"Sub:{fn_v[0]}"
         return None
 
