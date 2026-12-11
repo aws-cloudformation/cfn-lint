@@ -58,7 +58,7 @@ class TestSubNeeded(BaseRuleTestCase):
     def test_file_negative(self):
         """Test failure"""
         self.helper_file_negative(
-            "test/fixtures/templates/bad/functions/sub_needed.yaml", 20
+            "test/fixtures/templates/bad/functions/sub_needed.yaml", 21
         )
 
     def test_is_apigateway_body_non_dict_resource(self):

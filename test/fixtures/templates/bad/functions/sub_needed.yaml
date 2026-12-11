@@ -150,6 +150,19 @@ Resources:
                 httpMethod: POST
                 uri:
                   Fn::ImportValue: function-invoke-arn-${AWS::Region}
+  RestApiDynamicReferenceWithAwsVariable:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        swagger: "2.0"
+        info: {title: example, version: "1"}
+        paths:
+          /hello:
+            get:
+              x-amazon-apigateway-integration:
+                type: http_proxy
+                httpMethod: GET
+                uri: https://{{resolve:secretsmanager:backend-${AWS::Region}:SecretString:host}}/hello
   stageVariables:
     Type: AWS::SNS::Topic
   StageVariablesParameter:

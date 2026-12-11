@@ -181,6 +181,46 @@ Resources:
                 type: aws
                 httpMethod: POST
                 uri: arn:${AWS::Partition}:apigateway:${AWS::Region}:sns:action/ListTopics
+  RestApiDynamicReferenceWithAwsVariableOutside:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        swagger: "2.0"
+        info: {title: example, version: "1"}
+        paths:
+          /hello:
+            get:
+              x-amazon-apigateway-integration:
+                type: http_proxy
+                httpMethod: GET
+                uri: https://{{resolve:secretsmanager:backend:SecretString:host}}/${AWS::Region}/hello
+  RestApiBodyFnJoin:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        Fn::Join:
+          - ""
+          - - '{"swagger": "2.0", "info": {"title": "e1029-fn-join", "version": "1"}, "paths": {"/hello": {"get": {"responses": {"200": {"description": "ok"}}'
+            - ', "x-amazon-apigateway-integration": {"type": "aws_proxy", "httpMethod": "POST", "uri": "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/test/invocations"}}}}}'
+  RestApiBodyFnIf:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        Fn::If:
+          - IsUsEast1
+          - swagger: "2.0"
+            info: {title: e1029-fn-if, version: "1"}
+            paths:
+              /hello:
+                get:
+                  responses:
+                    "200":
+                      description: ok
+                  x-amazon-apigateway-integration:
+                    type: aws_proxy
+                    httpMethod: POST
+                    uri: arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/test/invocations
+          - !Ref AWS::NoValue
   ConditionalRestApiWithAwsVariables:
     Type: AWS::ApiGateway::RestApi
     Properties: !If

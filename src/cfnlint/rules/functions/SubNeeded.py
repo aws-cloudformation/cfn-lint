@@ -127,17 +127,45 @@ class SubNeeded(CloudFormationLintRule):
             )
         return False
 
+    def _in_dynamic_reference(self, value: str, path: list[Any], cfn: Template) -> bool:
+        """Check if a variable sits inside a {{resolve:...}} dynamic reference
+
+        CloudFormation resolves dynamic references itself before API Gateway
+        imports the body, so a variable inside one is never resolved by
+        API Gateway and still needs Fn::Sub.
+        """
+        node: Any = cfn.template
+        try:
+            for key in path[:-1]:
+                node = node[key]
+        except (KeyError, IndexError, TypeError):
+            return False
+        if not isinstance(node, str):
+            return False
+        return bool(
+            re.search(
+                r"\{\{resolve:[^}]*" + re.escape(value) + r"[^}]*\}\}",
+                node,
+            )
+        )
+
     def _api_exceptions(self, value: str, path: list[Any], cfn: Template) -> bool:
         """Variables API Gateway resolves without Fn::Sub"""
+        exempt = False
         if re.match(r"^\$\{stageVariables\..*\}$", value):
             # stageVariables is only an API Gateway variable inside an
             # API body. Elsewhere it can be a real GetAtt target (a
             # resource literally named stageVariables) or a Step
             # Functions DefinitionString variable, so it still needs
             # Fn::Sub there.
-            return self._is_apigateway_body(path, cfn)
-        if value[2:-1].strip() in self._api_gateway_variables:
-            return self._is_apigateway_body(path, cfn)
+            exempt = self._is_apigateway_body(path, cfn)
+        elif value[2:-1].strip() in self._api_gateway_variables:
+            exempt = self._is_apigateway_body(path, cfn)
+        if exempt:
+            # A variable inside a {{resolve:...}} dynamic reference is
+            # resolved by CloudFormation itself, not by API Gateway,
+            # so the exemption does not apply to it.
+            return not self._in_dynamic_reference(value, path, cfn)
         return False
 
     def _variable_custom_excluded(self, value):
