@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 from copy import copy
 
+import networkx
 from cfnlint._typing import RuleMatches
 from cfnlint.graph import Graph
 from cfnlint.rules import CloudFormationLintRule, RuleMatch
@@ -121,23 +122,184 @@ class CircularDependency(CloudFormationLintRule):
                 graph.graph.remove_edge(source, target, key)
         return graph
 
+    def _edge_condition_requirements(
+        self, cfn: Template, graph: Graph, source: str, target: str, key: int
+    ) -> dict[str, set[bool]]:
+        """Conditions under which a graph edge can exist.
+
+        An edge exists only in scenarios where every `Fn::If` branch on
+        the path to the reference is taken. Resource `Condition`s are
+        deliberately excluded: CloudFormation resolves `Fn::If` before
+        cycle detection but does not evaluate resource Conditions when
+        building that graph, so a cycle through a gated resource is
+        still rejected even when the gate can never be true. The
+        returned dict maps each condition name to the set of values it
+        must take; an empty set means the edge can never exist.
+        """
+        data = graph.graph.get_edge_data(source, target, key) or {}
+        source_paths = data.get("source_paths", [])
+        if not isinstance(source_paths, list):
+            source_paths = []
+        path = ["Resources", source] + list(source_paths)
+        try:
+            requirements = cfn.get_conditions_from_path(
+                cfn.template, path, include_resource_conditions=False
+            )
+        except Exception:  # pylint: disable=broad-exception-caught
+            # A malformed path (for example a non-string condition name)
+            # must not break the rule: treat the edge as unconditional.
+            return {}
+        return {
+            name: set(values)
+            for name, values in requirements.items()
+            if isinstance(name, str)
+        }
+
+    def _realizable_cycle_edges(
+        self, cfn: Template, graph: Graph, component: set[str]
+    ) -> set[tuple[str, str, int]]:
+        """Edges in one strongly connected component that lie on a cycle
+        that can actually occur.
+
+        The component is decided once from the condition scenarios
+        instead of searching paths per edge. For each region, the
+        scenarios the component's `Fn::If` requirements admit are
+        enumerated, the edges present in each scenario are kept, and
+        an edge counts when both ends share a strongly connected
+        component of the present edges (or the edge is a self-loop).
+        Deciding per component avoids the path search that exploded
+        on dense layered graphs, and the step cap that kept ruled-out
+        cycles when many resources hung off them.
+        """
+        members = set(component)
+        requirements: dict[tuple[str, str, int], dict[str, set[bool]]] = {}
+        for source in component:
+            if graph.graph.nodes[source].get("type") != "Resource":
+                continue
+            for _, target, key in graph.graph.out_edges(source, keys=True):
+                if target not in members:
+                    continue
+                if graph.graph.nodes[target].get("type") != "Resource":
+                    continue
+                reqs = self._edge_condition_requirements(
+                    cfn, graph, source, target, key
+                )
+                if any(not values for values in reqs.values()):
+                    # An edge whose requirements can never hold is
+                    # never present.
+                    continue
+                requirements[(source, target, key)] = reqs
+        if not requirements:
+            return set()
+
+        # Condition names the engine can reason about. An unknown
+        # name is ignored, so the edge is kept rather than risk
+        # hiding a real cycle.
+        names = {
+            name
+            for reqs in requirements.values()
+            for name in reqs
+            if cfn.conditions.get(name) is not None
+        }
+
+        realizable: set[tuple[str, str, int]] = set()
+        for region in cfn.regions:
+            if len(realizable) == len(requirements):
+                break
+            narrowed: dict[str, set[bool]] = {}
+            blocked: set[str] = set()
+            for name in names:
+                possible = set(cfn.conditions.build_scenerios_on_region(name, region))
+                union: set[bool] = set()
+                for reqs in requirements.values():
+                    union |= reqs.get(name, set())
+                narrowed[name] = possible & union
+                if not narrowed[name]:
+                    blocked.add(name)
+            candidates = {
+                edge: reqs
+                for edge, reqs in requirements.items()
+                if not any(name in blocked for name in reqs)
+            }
+            if not candidates:
+                continue
+            scenario_input = {
+                name: values for name, values in narrowed.items() if values
+            }
+            if scenario_input:
+                if sum(len(v) > 1 for v in scenario_input.values()) > 7:
+                    # More than seven two-valued conditions need more
+                    # than the 128 scenarios build_scenarios enumerates,
+                    # so the result would be incomplete and a real cycle
+                    # could be missed. Keep every candidate edge instead,
+                    # as the rule did before scenario filtering.
+                    realizable.update(candidates)
+                    continue
+                scenarios = list(cfn.conditions.build_scenarios(scenario_input))
+                if not scenarios:
+                    # The pinned values are jointly unsatisfiable, so
+                    # no scenario pins them all. Relax to the values
+                    # the region admits so edges that do not depend
+                    # on the impossible combination are still judged.
+                    relaxed = {
+                        name: set(
+                            cfn.conditions.build_scenerios_on_region(name, region)
+                        )
+                        or {True, False}
+                        for name in scenario_input
+                    }
+                    if sum(len(v) > 1 for v in relaxed.values()) > 7:
+                        # Same cap as above: the relaxed scenarios
+                        # cannot all be enumerated either.
+                        realizable.update(candidates)
+                        continue
+                    scenarios = list(cfn.conditions.build_scenarios(relaxed))
+            else:
+                scenarios = [{}]
+            for scenario in scenarios:
+                present = [
+                    edge
+                    for edge, reqs in candidates.items()
+                    if all(
+                        scenario.get(name) in values
+                        for name, values in reqs.items()
+                        if name in names
+                    )
+                ]
+                present_graph = networkx.DiGraph()
+                present_graph.add_edges_from(
+                    (source, target) for source, target, _ in present
+                )
+                for scc in networkx.strongly_connected_components(present_graph):
+                    if len(scc) == 1:
+                        (node,) = scc
+                        for edge in present:
+                            if edge[0] == node and edge[1] == node:
+                                realizable.add(edge)
+                        continue
+                    scc_members = set(scc)
+                    for edge in present:
+                        if edge[0] in scc_members and edge[1] in scc_members:
+                            realizable.add(edge)
+                if len(realizable) == len(requirements):
+                    break
+        return realizable
+
     def match(self, cfn: Template) -> RuleMatches:
         matches = []
 
         if cfn.graph is None:
             return []
         graph = self._dependency_graph(cfn, cfn.graph)
-        for cycle in graph.get_cycles(cfn):
-            source, target = cycle[:2]
-            if (
-                cfn.graph.graph.nodes[source].get("type") == "Resource"
-                and cfn.graph.graph.nodes[target].get("type") == "Resource"
-            ):
-                message = (
-                    f"Circular Dependencies for resource {source}. Circular dependency"
-                    f" with [{target}]"
-                )
-                path = ["Resources", source]
-                matches.append(RuleMatch(path, message))
+        cycle_edges: list[tuple[str, str, int]] = []
+        for component in networkx.strongly_connected_components(graph.graph):
+            cycle_edges.extend(self._realizable_cycle_edges(cfn, graph, component))
+        for source, target, key in sorted(cycle_edges):
+            message = (
+                f"Circular Dependencies for resource {source}. Circular dependency"
+                f" with [{target}]"
+            )
+            path = ["Resources", source]
+            matches.append(RuleMatch(path, message))
 
         return matches
