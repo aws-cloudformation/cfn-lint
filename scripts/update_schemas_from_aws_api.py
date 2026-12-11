@@ -531,6 +531,7 @@ def _replace_regional_enum(resource_file, get_types, label):
 
     results = {}
     fallback = []
+    superset = set()
     for region, value in sorted(existing.items()):
         # "all" is a pricing placeholder, not a region
         if region == "all":
@@ -543,12 +544,9 @@ def _replace_regional_enum(resource_file, get_types, label):
             instance_types = set()
         if instance_types:
             results[region] = {"enum": sorted(instance_types)}
+            superset.update(instance_types)
         else:
             fallback.append(region)
-
-    superset = set()
-    for value in results.values():
-        superset.update(value["enum"])
 
     for region in fallback:
         if superset:
