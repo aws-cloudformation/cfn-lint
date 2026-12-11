@@ -59,3 +59,9 @@ class TestAttributeMismatch(BaseRuleTestCase):
             "test/fixtures/templates/bad/resources/dynamodb/undefined_search_schema_attribute.yaml",
             1,
         )
+
+    def test_vector_index_attributes_ignores_invalid_values(self):
+        """Test non-list and non-dict vector index values are ignored"""
+        rule = AttributeMismatch()
+        self.assertEqual(rule._get_vector_index_attributes({"a": "b"}), set())
+        self.assertEqual(rule._get_vector_index_attributes(["a", None]), set())
