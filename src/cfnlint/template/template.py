@@ -231,8 +231,8 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
         types = types or []
 
         if self.graph:
-            for node_name in self.graph.graph.predecessors(resource_name):
-                node = self.graph.graph.nodes[node_name]
+            for node_name in self.graph.internal_graph.predecessors(resource_name):
+                node = self.graph.internal_graph.nodes[node_name]
                 if node["type"] != "Resource":
                     continue
 

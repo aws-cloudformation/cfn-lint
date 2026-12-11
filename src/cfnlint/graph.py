@@ -11,10 +11,14 @@ import json
 import logging
 import warnings
 from copy import deepcopy
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import networkx
 import regex as re
+
+from cfnlint._graph import MultiDiGraph, NoCycleError
+
+if TYPE_CHECKING:
+    import networkx
 
 LOGGER = logging.getLogger("cfnlint.graph")
 
@@ -58,7 +62,9 @@ class GraphSettings:
     def _pydot_list_convert(self, value: list[str | int]) -> str:
         return json.dumps(json.dumps(value))
 
-    def subgraph_view(self, graph) -> networkx.MultiDiGraph:
+    def subgraph_view(self, graph: MultiDiGraph) -> networkx.MultiDiGraph:
+        import networkx
+
         view = networkx.MultiDiGraph(name="template")
         resources: list[str] = [
             n for n, v in graph.nodes.items() if v["type"] in ["Resource"]
@@ -111,7 +117,8 @@ class Graph:
         self.settings = DefaultGraphSettings()
 
         # Directed graph that allows self loops and parallel edges
-        self.graph = networkx.MultiDiGraph(name="template")
+        self.internal_graph = MultiDiGraph(name="template")
+        self._networkx_graph: tuple[MultiDiGraph, networkx.MultiDiGraph] | None = None
 
         self._add_resources(cfn)
         self._add_parameters(cfn)
@@ -120,25 +127,48 @@ class Graph:
         self._add_getatts(cfn)
         self._add_subs(cfn)
 
+    @property
+    def graph(self) -> networkx.MultiDiGraph:
+        """Compatibility view for code outside cfn-lint.
+
+        Returns a ``networkx.MultiDiGraph`` with the same nodes, edges, keys
+        and attributes as the internal graph. It is built on first access
+        (networkx is imported then) and cached. It is a copy: changes made to
+        it are not reflected in the internal graph, which is what cfn-lint's
+        rules read. cfn-lint itself uses ``internal_graph``.
+        """
+        if self._networkx_graph is None or self._networkx_graph[0] is not (
+            self.internal_graph
+        ):
+            import networkx
+
+            view = networkx.MultiDiGraph(**self.internal_graph.graph)
+            for node, attrs in self.internal_graph.nodes.items():
+                view.add_node(node, **attrs)
+            for u, v, key, attrs in self.internal_graph.edges(keys=True, data=True):
+                view.add_edge(u, v, key, **attrs)
+            self._networkx_graph = (self.internal_graph, view)
+        return self._networkx_graph[1]
+
     def get_cycles(self, cfn):
         """Return all resource pairs that have a cycle in them"""
         # Only a node that can reach a cycle can have find_cycle succeed.
         # Find those nodes once (strongly connected components) instead of
         # walking the graph from every resource.
         cyclic = set()
-        for component in networkx.strongly_connected_components(self.graph):
+        for component in self.internal_graph.strongly_connected_components():
             if len(component) > 1:
                 cyclic.update(component)
             else:
                 (node,) = component
-                if self.graph.has_edge(node, node):
+                if self.internal_graph.has_edge(node, node):
                     cyclic.add(node)
         if not cyclic:
             return []
         candidates = set(cyclic)
         stack = list(cyclic)
         while stack:
-            for pred in self.graph.predecessors(stack.pop()):
+            for pred in self.internal_graph.predecessors(stack.pop()):
                 if pred not in candidates:
                     candidates.add(pred)
                     stack.append(pred)
@@ -149,11 +179,11 @@ class Graph:
             if starting_resource not in candidates:
                 continue
             try:
-                for edge in list(networkx.find_cycle(self.graph, starting_resource)):
+                for edge in self.internal_graph.find_cycle(starting_resource):
                     if edge not in seen:
                         seen.add(edge)
                         result.append(edge)
-            except networkx.NetworkXNoCycle:
+            except NoCycleError:
                 continue
         return result
 
@@ -306,10 +336,10 @@ class Graph:
         attr.setdefault("color", settings.color)
         attr.setdefault("shape", settings.shape)
         attr.setdefault("type", settings.node_type)
-        self.graph.add_node(node_id, **attr)
+        self.internal_graph.add_node(node_id, **attr)
 
     def _add_edge(self, source_id, target_id, source_path, settings):
-        self.graph.add_edge(
+        self.internal_graph.add_edge(
             source_id,
             target_id,
             source_paths=source_path,
@@ -334,7 +364,9 @@ class Graph:
     # pylint: disable=import-outside-toplevel,unused-variable
     def to_dot(self, path):
         """Export the graph to a file with DOT format"""
-        graph = deepcopy(self.graph)
+        import networkx
+
+        graph = deepcopy(self.internal_graph)
         view = self.settings.subgraph_view(graph)
         try:
             networkx.drawing.nx_agraph.write_dot(view, path)
@@ -352,7 +384,9 @@ class Graph:
         """Export the graph to a DOT format string"""
         from io import StringIO
 
-        graph = deepcopy(self.graph)
+        import networkx
+
+        graph = deepcopy(self.internal_graph)
         view = self.settings.subgraph_view(graph)
         try:
             buf = StringIO()

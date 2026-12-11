@@ -47,8 +47,7 @@ class TestRulesRefCircular(BaseRuleTestCase):
 
 
 def _cycles(resources):
-    import networkx
-
+    from cfnlint._graph import NoCycleError
     from cfnlint.graph import Graph
     from cfnlint.template import Template
 
@@ -58,10 +57,10 @@ def _cycles(resources):
     expected = []
     for name in cfn.template["Resources"]:
         try:
-            for edge in networkx.find_cycle(graph.graph, name):
+            for edge in graph.internal_graph.find_cycle(name):
                 if edge not in expected:
                     expected.append(edge)
-        except networkx.NetworkXNoCycle:
+        except NoCycleError:
             pass
     return graph.get_cycles(cfn), expected
 

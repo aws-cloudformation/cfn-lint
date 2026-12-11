@@ -27,21 +27,21 @@ class RelationshipConditions(CloudFormationLintRule):
         matches: RuleMatches = []
         if cfn.graph is None:
             return matches
-        for edge in cfn.graph.graph.edges.data():
+        for edge in cfn.graph.internal_graph.edges.data():
             source, destination, data = edge
 
             # Depends on is already covered
             if data.get("label") == "DependsOn":
                 continue
             # Double check the destination is a in the graph
-            if destination not in cfn.graph.graph.nodes:
+            if destination not in cfn.graph.internal_graph.nodes:
                 continue
             # If the destination isn't a resource it won't matter
-            if "Resource" != cfn.graph.graph.nodes[destination]["type"]:
+            if "Resource" != cfn.graph.internal_graph.nodes[destination]["type"]:
                 continue
 
             path = [
-                f"{cfn.graph.graph.nodes[source].get('type')}s",
+                f"{cfn.graph.internal_graph.nodes[source].get('type')}s",
                 source.replace("Output-", ""),
             ] + data["source_paths"]
             scenarios = cfn.is_resource_available(path, destination)
