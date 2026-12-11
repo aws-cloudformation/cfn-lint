@@ -111,6 +111,8 @@ def test_unused_policies_do_not_create_dependencies():
     assert CircularDependency().match(Template("", template)) == []
 
 
+
+
 @pytest.mark.parametrize(
     "resource_type",
     [
@@ -163,3 +165,63 @@ def test_sam_dependencies_without_property_schema(resource_type, explicit_depend
     assert cfn.graph is original_graph
     assert list(original_graph.graph.edges(data=True, keys=True)) == graph_edges
     assert template == original_template
+
+
+# Regression test for issue #5108: E1020 was not reported for unknown
+# resource names inside SAM policy expansions (for example the BucketName
+# of an S3ReadPolicy), because the SAM Policies schema is a bare anyOf
+# and function validation inside composite keywords ran in unresolvable
+# mode, which dropped the finding entirely.
+_SAM_E1020_TEMPLATE = """AWSTemplateFormatVersion: 2010-09-09
+Transform: AWS::Serverless-2016-10-31
+
+Resources:
+
+  LambdaHandlerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handler.lambda_handler
+      Runtime: python3.14
+      CodeUri:
+        Bucket: mybucket
+        Key: mycode.zip
+      Environment:
+        Variables:
+          BUCKET: !Ref BucketNameOne
+      Policies:
+      - S3ReadPolicy:
+          BucketName: !Ref BucketNameTwo
+"""
+
+
+def test_sam_policy_expansion_reports_unknown_refs():
+    matches = [match for match in lint(_SAM_E1020_TEMPLATE) if match.rule.id == "E1020"]
+    assert [list(match.path) for match in matches] == [
+        [
+            "Resources",
+            "LambdaHandlerFunction",
+            "Properties",
+            "Environment",
+            "Variables",
+            "BUCKET",
+            "Ref",
+        ],
+        [
+            "Resources",
+            "LambdaHandlerFunction",
+            "Properties",
+            "Policies",
+            0,
+            "S3ReadPolicy",
+            "BucketName",
+            "Ref",
+        ],
+    ]
+
+
+def test_sam_policy_expansion_valid_refs_have_no_e1020():
+    template = _SAM_E1020_TEMPLATE.replace(
+        "BucketNameOne", "LambdaHandlerFunction"
+    ).replace("BucketNameTwo", "LambdaHandlerFunction")
+    matches = [match for match in lint(template) if match.rule.id == "E1020"]
+    assert matches == []

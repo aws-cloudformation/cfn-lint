@@ -51,6 +51,30 @@ class CfnLintJsonSchema(BaseJsonSchema):
 
     def _iter_errors(self, validator, instance):
         errs = [err for err in validator.iter_errors(instance) if not err.unknown]
+        if validator.context.unresolvable_function_mode:
+            # Inside composite validation the resolved value of a function
+            # cannot be checked, but errors about the function's argument
+            # itself (for example a Ref to a name that does not exist)
+            # are determinate and surface here. Those errors belong to
+            # the function rules and are reported on the main validation
+            # path; an extension schema rule must not claim them as its
+            # own finding (a Ref to an undefined name inside an Ebs Iops
+            # value is E1020, not E3671 "Iops is required"). Errors that
+            # already carry a rule (for example a GetAtt format mismatch
+            # owned by E1040) are deliberate findings of that rule and
+            # are kept.
+            errs = [
+                err
+                for err in errs
+                if err.rule is not None
+                or (
+                    err.validator != "ref"
+                    and not (
+                        isinstance(err.validator, str)
+                        and err.validator.startswith("fn_")
+                    )
+                )
+            ]
         if not self.all_matches:
             # As in anyOf, warnings and informational findings from other
             # rules (for example W1028 for an unreachable Fn::If branch) are
