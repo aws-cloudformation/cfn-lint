@@ -334,7 +334,7 @@ def write_db_instance_version_dbinstanceclass(results):
     def _create_schema(engine, engine_version, db_instance_classes):
         v_parts = engine_version.split(".")
         engine_pattern = (
-            f"^({v_parts[0]}\.{v_parts[1]}\..+|{v_parts[0]}\.{v_parts[1]})$"
+            rf"^({v_parts[0]}\.{v_parts[1]}\..+|{v_parts[0]}\.{v_parts[1]})$"
         )
         return {
             "if": {
