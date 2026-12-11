@@ -1,4 +1,4 @@
-//! Native acceleration for cfn-lint.
+//! Native extension for cfn-lint.
 //!
 //! This module is required: cfn-lint has no pure-Python fallback, so a source
 //! install needs a Rust toolchain and wheels bundle the compiled module.
