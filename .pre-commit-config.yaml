@@ -41,3 +41,20 @@ repos:
         - "types-PyYAML"
         - "types-regex"
         - "types-requests"
+  # Rust gates. The wheels workflow enforces both; running them here stops a
+  # commit that CI would reject. Scoped to Rust and Cargo files so a
+  # Python-only commit pays nothing.
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --all --check
+        language: system
+        files: '\.rs$'
+        pass_filenames: false
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --all-targets --all-features -- -D warnings
+        language: system
+        files: '(\.rs$|^Cargo\.(toml|lock)$|/Cargo\.toml$)'
+        pass_filenames: false
