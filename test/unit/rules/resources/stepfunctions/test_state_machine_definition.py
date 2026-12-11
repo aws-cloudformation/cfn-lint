@@ -1645,6 +1645,62 @@ def rule():
                 ),
             ],
         ),
+        (
+            "Placeholder inside a longer string is substituted",
+            {
+                "DefinitionSubstitutions": {"Partition": {"Ref": "AWS::Partition"}},
+                "Definition": {
+                    "StartAt": "Invoke",
+                    "States": {
+                        "Invoke": {
+                            "Type": "Task",
+                            "Resource": "arn:${Partition}:states:::lambda:invoke",
+                            "End": True,
+                        }
+                    },
+                },
+            },
+            [],
+        ),
+        (
+            "Placeholder inside a longer string is not declared",
+            {
+                "DefinitionSubstitutions": {"Partition": {"Ref": "AWS::Partition"}},
+                "Definition": {
+                    "StartAt": "Invoke",
+                    "States": {
+                        "Invoke": {
+                            "Type": "Task",
+                            "Resource": "arn:${Other}:states:::lambda:invoke",
+                            "End": True,
+                        }
+                    },
+                },
+            },
+            [
+                ValidationError(
+                    "'arn:${Other}:states:::lambda:invoke' does not match "
+                    "'^arn:aws[A-Za-z\\\\-]*?:([a-z]|-)+:([a-z]|[0-9]|-)*:[0-9]*:([a-z]|-)+:[a-zA-Z0-9-_.]+(:(\\\\$LATEST|[a-zA-Z0-9-_\\\\.]+))?$'",
+                    rule=StateMachineDefinition(),
+                    validator="pattern",
+                    schema_path=deque(
+                        [
+                            "properties",
+                            "States",
+                            "patternProperties",
+                            "^.{1,80}$",
+                            "allOf",
+                            5,
+                            "then",
+                            "properties",
+                            "Resource",
+                            "pattern",
+                        ]
+                    ),
+                    path=deque(["Definition", "States", "Invoke", "Resource"]),
+                ),
+            ],
+        ),
     ],
 )
 def test_validate(
