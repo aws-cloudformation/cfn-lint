@@ -12,6 +12,7 @@ from typing import Any, Iterator
 
 import cfnlint.formatters
 import cfnlint.maintenance
+from cfnlint.baseline import DEFAULT_BASELINE_FILE, apply_baseline, write_baseline
 from cfnlint.config import ConfigMixIn, configure_logging
 from cfnlint.exceptions import (
     CfnLintExitException,
@@ -155,7 +156,11 @@ class Runner:
         Raises:
             None: This function does not raise any exceptions.
         """
-        yield from run_template_by_data(template, self.config, self.rules)
+        yield from apply_baseline(
+            run_template_by_data(template, self.config, self.rules),
+            self.config.baseline_file,
+            self.config.generate_baseline,
+        )
 
     def _cli_output(self, matches: list[Match]) -> None:
         formatter = get_formatter(self.config)
@@ -230,6 +235,13 @@ class Runner:
         if self._templates_error:
             raise TemplatesNotFoundError(self._templates_error)
 
+        yield from apply_baseline(
+            self._run_scans(),
+            self.config.baseline_file,
+            self.config.generate_baseline,
+        )
+
+    def _run_scans(self) -> Iterator[Match]:
         if (
             not sys.stdin.isatty()
             and not self.config.templates
@@ -340,7 +352,13 @@ class Runner:
                 sys.exit(1)
 
         try:
-            self._cli_output(list(self.run()))
+            matches = list(self.run())
+            if self.config.generate_baseline:
+                target_path = self.config.baseline_file or DEFAULT_BASELINE_FILE
+                written = write_baseline(target_path, matches)
+                LOGGER.info("Baseline written to %s", written)
+                sys.exit(0)
+            self._cli_output(matches)
         except CfnLintExitException as e:
             LOGGER.error(str(e))
             sys.exit(e.exit_code)
