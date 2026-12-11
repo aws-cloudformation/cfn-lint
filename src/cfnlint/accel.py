@@ -36,15 +36,15 @@ def get(name: str) -> Any | None:
 
 
 def build_info() -> str:
-    """One line for `--info`, so a user can tell which path is in use.
+    """One line for `--info`, so a user can tell whether the extension loaded.
 
     Report whether the required native module loaded, and why not if it did
     not, instead of leaving a broken install to fail somewhere else.
     """
     if _module is None:
-        return f"cfn-lint native acceleration: unavailable ({unavailable_reason})"
+        return f"cfn-lint native extension: missing ({unavailable_reason})"
     version, abi = _module.build_info()
-    return f"cfn-lint native acceleration: active (cfn-lint-rs {version}, {abi})"
+    return f"cfn-lint native extension: loaded (cfn-lint-rs {version}, {abi})"
 
 
 def log_build_info() -> None:
