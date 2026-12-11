@@ -227,6 +227,14 @@ class CircularDependency(CloudFormationLintRule):
                 name: values for name, values in narrowed.items() if values
             }
             if scenario_input:
+                if sum(len(v) > 1 for v in scenario_input.values()) > 7:
+                    # More than seven two-valued conditions need more
+                    # than the 128 scenarios build_scenarios enumerates,
+                    # so the result would be incomplete and a real cycle
+                    # could be missed. Keep every candidate edge instead,
+                    # as the rule did before scenario filtering.
+                    realizable.update(candidates)
+                    continue
                 scenarios = list(cfn.conditions.build_scenarios(scenario_input))
                 if not scenarios:
                     # The pinned values are jointly unsatisfiable, so
@@ -240,6 +248,11 @@ class CircularDependency(CloudFormationLintRule):
                         or {True, False}
                         for name in scenario_input
                     }
+                    if sum(len(v) > 1 for v in relaxed.values()) > 7:
+                        # Same cap as above: the relaxed scenarios
+                        # cannot all be enumerated either.
+                        realizable.update(candidates)
+                        continue
                     scenarios = list(cfn.conditions.build_scenarios(relaxed))
             else:
                 scenarios = [{}]

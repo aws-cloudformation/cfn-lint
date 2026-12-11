@@ -305,6 +305,78 @@ def test_ruled_out_cycle_stays_quiet_despite_many_paths():
     assert _rule_matches(template) == []
 
 
+def test_cycle_reported_with_eight_flags_in_one_component():
+    # Eight flags in one component need 2**8 condition scenarios,
+    # more than the 128 build_scenarios enumerates. The truncated
+    # enumeration must not hide the real cycle: with the defaults
+    # NoneSet is true, so A and B reference each other. With seven
+    # flags the scenarios fit in the cap and the cycle is reported
+    # either way; this test pins the eight-flag case.
+    template = {
+        "Parameters": {
+            "P%d" % i: {
+                "Type": "String",
+                "Default": "no",
+                "AllowedValues": ["yes", "no"],
+            }
+            for i in range(8)
+        },
+        "Conditions": {
+            **{
+                "C%d" % i: {"Fn::Equals": [{"Ref": "P%d" % i}, "yes"]} for i in range(8)
+            },
+            "NoneSet": {
+                "Fn::Not": [{"Fn::Or": [{"Condition": "C%d" % i} for i in range(8)]}]
+            },
+        },
+        "Resources": {
+            "A": {
+                "Type": "AWS::SQS::Queue",
+                "Properties": {
+                    "Tags": [
+                        {
+                            "Key": "k%d" % i,
+                            "Value": {
+                                "Fn::If": [
+                                    "C%d" % i,
+                                    {"Ref": "B"},
+                                    {"Fn::GetAtt": ["B", "Arn"]},
+                                ]
+                            },
+                        }
+                        for i in range(8)
+                    ]
+                },
+            },
+            "B": {
+                "Type": "AWS::SQS::Queue",
+                "Properties": {
+                    "Tags": [
+                        {
+                            "Key": "k0",
+                            "Value": {
+                                "Fn::If": [
+                                    "NoneSet",
+                                    {"Fn::GetAtt": ["A", "Arn"]},
+                                    "plain",
+                                ]
+                            },
+                        }
+                    ]
+                },
+            },
+        },
+    }
+    matches = _rule_matches(template)
+    # One match per cycle edge: 16 A -> B edges (Ref and GetAtt in
+    # each of the eight tags) and 1 B -> A edge.
+    assert len(matches) == 17
+    assert {tuple(match.path) for match in matches} == {
+        ("Resources", "A"),
+        ("Resources", "B"),
+    }
+
+
 def _layered_template(n_resources, gate="region"):
     """Layered diamond template: S -> T -> L1a/L1b -> ... -> S.
 
