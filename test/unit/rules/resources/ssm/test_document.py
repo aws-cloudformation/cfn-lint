@@ -239,6 +239,38 @@ def test_validate(
                         "Content": '{"type": "object"}',
                     },
                 },
+                "ChangeCalendarDoc": {
+                    "Type": "AWS::SSM::Document",
+                    "Properties": {
+                        "DocumentType": "ChangeCalendar",
+                        "DocumentFormat": "TEXT",
+                        "Content": (
+                            "BEGIN:VCALENDAR\r\n"
+                            "PRODID:-//AWS//Change Calendar 1.0//EN\r\n"
+                            "VERSION:2.0\r\n"
+                            "X-CALENDAR-TYPE:DEFAULT_OPEN\r\n"
+                            "X-WR-CALDESC:test\r\n"
+                            "BEGIN:VTODO\r\n"
+                            "DTSTAMP:20200320T004207Z\r\n"
+                            "UID:3b5af39a-d0b3-4049-a839-d7bb8af01f92\r\n"
+                            "SUMMARY:Add events to this calendar.\r\n"
+                            "END:VTODO\r\n"
+                            "END:VCALENDAR\r\n"
+                        ),
+                    },
+                },
+                "ChangeCalendarColonDoc": {
+                    "Type": "AWS::SSM::Document",
+                    "Properties": {
+                        "DocumentType": "ChangeCalendar",
+                        "DocumentFormat": "TEXT",
+                        "Content": (
+                            "BEGIN:VCALENDAR\r\n"
+                            "X-WR-CALDESC:test: note\r\n"
+                            "END:VCALENDAR\r\n"
+                        ),
+                    },
+                },
             },
         }
     ],
@@ -257,6 +289,8 @@ def test_validate(
         ("ConditionalMixedDoc", 0),
         ("ConfigDataString", 0),
         ("ConfigSchemaString", 0),
+        ("ChangeCalendarDoc", 0),
+        ("ChangeCalendarColonDoc", 0),
     ],
 )
 def test_validate_document_type_scoping(
@@ -437,6 +471,24 @@ def test_validate_by_py_version(rule, validator):
                     "Properties": {
                         "DocumentType": "ApplicationConfiguration",
                         "Content": {"featureEnabled": True},
+                    },
+                }
+            },
+            [],
+        ),
+        (
+            "A ChangeCalendar document holds iCalendar text",
+            {
+                "Doc": {
+                    "Type": "AWS::SSM::Document",
+                    "Properties": {
+                        "DocumentType": "ChangeCalendar",
+                        "DocumentFormat": "TEXT",
+                        "Content": (
+                            "BEGIN:VCALENDAR\r\n"
+                            "X-WR-CALDESC:test: note\r\n"
+                            "END:VCALENDAR\r\n"
+                        ),
                     },
                 }
             },
