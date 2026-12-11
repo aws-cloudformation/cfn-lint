@@ -276,6 +276,10 @@ class _Transform:
                     .digest()
                     .hex()[0:4]
                 )
+            elif isinstance(v, bool):
+                v = "true" if v else "false"
+            elif isinstance(v, (int, float)):
+                v = str(v)
             new_s = re.sub(rf"\$\{{{k}\}}", v, new_s)
             new_s = re.sub(rf"\&\{{{k}\}}", re.sub("[^0-9a-zA-Z]+", "", v), new_s)
 
@@ -287,7 +291,7 @@ class _Transform:
 
 class _ForEachValue:
     def __init__(self, _hash: str, value: Any = None) -> None:
-        if value:
+        if value is not None:
             self._value = value
 
         self._hash = _hash

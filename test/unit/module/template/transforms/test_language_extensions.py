@@ -1620,6 +1620,52 @@ class TestTransformNestedRefResolvesParameter(TestCase):
         )
 
 
+class TestTransformFalsyAndNonStringValues(TestCase):
+    def _transform(self, collection):
+        template_obj = convert_dict(
+            {
+                "Transform": ["AWS::LanguageExtensions"],
+                "Resources": {
+                    "Fn::ForEach::Topics": [
+                        "Id",
+                        collection,
+                        {
+                            "Topic&{Id}": {
+                                "Type": "AWS::SNS::Topic",
+                                "Properties": {
+                                    "DisplayName": {"Ref": "Id"},
+                                    "TopicName": {"Fn::Sub": "topic-${Id}"},
+                                },
+                            }
+                        },
+                    ]
+                },
+            }
+        )
+        cfn = Template(filename="", template=template_obj, regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        return template["Resources"]
+
+    def test_values(self):
+        for collection, expected in [
+            (["", "b"], [("Topic", ""), ("Topicb", "b")]),
+            ([0, 1], [("Topic0", "0"), ("Topic1", "1")]),
+            ([1.5, 2], [("Topic15", "1.5"), ("Topic2", "2")]),
+            ([True, False], [("Topictrue", "true"), ("Topicfalse", "false")]),
+        ]:
+            with self.subTest(collection=collection):
+                resources = self._transform(collection)
+                self.assertListEqual(
+                    [(k, v["Properties"]["TopicName"]) for k, v in resources.items()],
+                    [(k, f"topic-{s}") for k, s in expected],
+                )
+                self.assertListEqual(
+                    [v["Properties"]["DisplayName"] for v in resources.values()],
+                    collection,
+                )
+
+
 class TestForEachExpansionLimit(TestCase):
     @staticmethod
     def _template(outer, inner=None, body_size=1):
