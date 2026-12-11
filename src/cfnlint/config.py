@@ -365,9 +365,8 @@ class RuleConfigurationAction(argparse.Action):
         configs = comma_separated_arg(string)
         results = {}
         for config in configs:
-            rule_id = config.split(":")[0]
-            config_name = config.split(":")[1].split("=")[0]
-            config_value = config.split(":")[1].split("=")[1]
+            rule_id, rest = config.split(":", 1)
+            config_name, config_value = rest.split("=", 1)
             if rule_id not in results:
                 results[rule_id] = {}
             results[rule_id][config_name] = config_value
