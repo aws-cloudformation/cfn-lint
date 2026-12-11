@@ -29,3 +29,11 @@ class TestPrimaryIdentifiers(BaseRuleTestCase):
         self.helper_file_negative(
             "test/fixtures/templates/bad/resources/primary_identifiers.yaml", 10
         )
+
+    def test_file_negative_shared_ref_equals(self):
+        """Two Ref comparisons can both be true, so the duplicate is real"""
+        self.helper_file_negative(
+            "test/fixtures/templates/bad/resources/"
+            "primary_identifiers_shared_ref_equals.yaml",
+            2,
+        )

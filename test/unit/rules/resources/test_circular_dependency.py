@@ -37,6 +37,15 @@ class TestRulesRefCircular(BaseRuleTestCase):
             err_count,
         )
 
+    def test_file_negative_shared_ref_equals(self):
+        """Test failure with conditions comparing two Refs"""
+        err_count = 2
+        self.helper_file_negative(
+            "test/fixtures/templates/bad/"
+            "resources_circular_dependency_shared_ref_equals.yaml",
+            err_count,
+        )
+
     def test_file_negative_dependson(self):
         """Test failure with DependsOn"""
         err_count = 2

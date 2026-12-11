@@ -207,6 +207,68 @@ class TestConditions(TestCase):
             ],
         )
 
+    def test_shared_ref_equals_can_both_be_true(self):
+        """Two Equals that share a Ref operand can both be true"""
+        template = decode_str(
+            """
+        Parameters:
+          P:
+            Type: String
+            Default: x
+          Q:
+            Type: String
+            Default: x
+          R:
+            Type: String
+            Default: x
+        Conditions:
+          PEqQ: !Equals [!Ref P, !Ref Q]
+          QEqR: !Equals [!Ref Q, !Ref R]
+        """
+        )[0]
+
+        cfn = Template("", template)
+        self.assertEqual(len(cfn.conditions._conditions), 2)
+        self.assertListEqual(
+            list(cfn.conditions.build_scenarios({"PEqQ": None, "QEqR": None})),
+            [
+                {"PEqQ": True, "QEqR": True},
+                {"PEqQ": True, "QEqR": False},
+                {"PEqQ": False, "QEqR": True},
+                {"PEqQ": False, "QEqR": False},
+            ],
+        )
+
+    def test_region_equals_with_ref_can_both_be_true(self):
+        """An Equals against a literal and one against a Ref can both be true"""
+        template = decode_str(
+            """
+        Parameters:
+          HomeRegion:
+            Type: String
+            Default: us-east-1
+        Conditions:
+          IsUsEast1: !Equals [!Ref AWS::Region, "us-east-1"]
+          IsHomeRegion: !Equals [!Ref AWS::Region, !Ref HomeRegion]
+        """
+        )[0]
+
+        cfn = Template("", template)
+        self.assertEqual(len(cfn.conditions._conditions), 2)
+        self.assertListEqual(
+            list(
+                cfn.conditions.build_scenarios(
+                    {"IsUsEast1": None, "IsHomeRegion": None}
+                )
+            ),
+            [
+                {"IsUsEast1": True, "IsHomeRegion": True},
+                {"IsUsEast1": True, "IsHomeRegion": False},
+                {"IsUsEast1": False, "IsHomeRegion": True},
+                {"IsUsEast1": False, "IsHomeRegion": False},
+            ],
+        )
+
     def test_check_condition_region(self):
         """Regional based condition testing"""
         template = decode_str(
