@@ -64,6 +64,9 @@ def rule():
                     # 255 "a" characters and 255 "b" characters and
                     # 255 "c" characters with a space between b and c
                     '"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa""bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"',  # noqa: E501
+                    # Escaped quotes inside a string (Route 53 documents \")
+                    '"v=spf1 \\"quoted\\" example.com"',
+                    '"hello \\"world\\""',
                 ],
             },
             [],
@@ -79,12 +82,14 @@ def rule():
                     '"MS=ms123123"',
                     # No quotation
                     "test2",
+                    # Unescaped quote inside a string
+                    '"a"b"',
                 ],
             },
             [
                 ValidationError(
                     "'\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"'"
-                    ' does not match \'^("[^"]{1,255}" *)*"[^"]{1,255}"$\'',  # noqa: E501
+                    ' does not match \'^("(?:[^"\\\\\\\\]|\\\\\\\\.){1,255}" *)*"(?:[^"\\\\\\\\]|\\\\\\\\.){1,255}"$\'',  # noqa: E501
                     rule=RecordSet(),
                     path=deque(["ResourceRecords", 0]),
                     validator="pattern",
@@ -102,7 +107,7 @@ def rule():
                 ),
                 ValidationError(
                     '\'"a""bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"\''
-                    ' does not match \'^("[^"]{1,255}" *)*"[^"]{1,255}"$\'',  # noqa: E501
+                    ' does not match \'^("(?:[^"\\\\\\\\]|\\\\\\\\.){1,255}" *)*"(?:[^"\\\\\\\\]|\\\\\\\\.){1,255}"$\'',  # noqa: E501
                     rule=RecordSet(),
                     path=deque(["ResourceRecords", 1]),
                     validator="pattern",
@@ -119,9 +124,26 @@ def rule():
                     ),
                 ),
                 ValidationError(
-                    '\'test2\' does not match \'^("[^"]{1,255}" *)*"[^"]{1,255}"$\'',
+                    '\'test2\' does not match \'^("(?:[^"\\\\\\\\]|\\\\\\\\.){1,255}" *)*"(?:[^"\\\\\\\\]|\\\\\\\\.){1,255}"$\'',  # noqa: E501
                     rule=RecordSet(),
                     path=deque(["ResourceRecords", 3]),
+                    validator="pattern",
+                    schema_path=deque(
+                        [
+                            "allOf",
+                            12,
+                            "then",
+                            "properties",
+                            "ResourceRecords",
+                            "items",
+                            "pattern",
+                        ]
+                    ),
+                ),
+                ValidationError(
+                    '\'"a"b"\' does not match \'^("(?:[^"\\\\\\\\]|\\\\\\\\.){1,255}" *)*"(?:[^"\\\\\\\\]|\\\\\\\\.){1,255}"$\'',  # noqa: E501
+                    rule=RecordSet(),
+                    path=deque(["ResourceRecords", 4]),
                     validator="pattern",
                     schema_path=deque(
                         [
@@ -259,6 +281,8 @@ def rule():
                     '0 issue "amazontrust.com;"',
                     '0 issue "awstrust.com;"',
                     '0 issue "amazonaws.com;"',
+                    # Empty issue value is allowed (RFC 8659 section 4.2)
+                    '0 issue ""',
                 ],
             },
             [],
@@ -276,7 +300,7 @@ def rule():
             [
                 ValidationError(
                     "'127.0.0.1' does not match "
-                    "'^(0|128)\\\\s([a-zA-Z0-9]+)\\\\s(\".+\")$'",
+                    "'^(0|128)\\\\s([a-zA-Z0-9]+)\\\\s(\".*\")$'",
                     rule=RecordSet(),
                     path=deque(["ResourceRecords", 0]),
                     validator="pattern",
@@ -294,7 +318,7 @@ def rule():
                 ),
                 ValidationError(
                     "'0 issue amazon.com; henk' does not match "
-                    "'^(0|128)\\\\s([a-zA-Z0-9]+)\\\\s(\".+\")$'",
+                    "'^(0|128)\\\\s([a-zA-Z0-9]+)\\\\s(\".*\")$'",
                     rule=RecordSet(),
                     path=deque(["ResourceRecords", 1]),
                     validator="pattern",
