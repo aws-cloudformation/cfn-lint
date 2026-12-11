@@ -100,3 +100,78 @@ Resources:
           - "    }"
           - "}"
       RoleArn: arn:aws:iam::123456789012:role/abc
+
+  ApiMethodWithAwsVariables:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      AuthorizationType: NONE
+      HttpMethod: GET
+      Integration:
+        Type: AWS
+        IntegrationHttpMethod: POST
+        Uri: arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/test/invocations
+      ResourceId: test
+      RestApiId: test
+  RestApiBodyLocationWithAwsVariables:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: e1029-body-location
+      BodyS3Location:
+        Bucket: my-bucket
+        Key: api-${AWS::Region}.yaml
+  RestApiWithOtherAwsVariable:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: e1029-other-variable
+      Body:
+        swagger: "2.0"
+        info:
+          title: e1029-other-variable
+          description: Stack ${AWS::StackName} is not resolved by API Gateway
+  RestApiIncludeLocationWithAwsVariables:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        Fn::Transform:
+          Name: AWS::Include
+          Parameters:
+            Location: s3://openapi-${AWS::AccountId}-${AWS::Region}/api.yaml
+  RestApiImportValueWithAwsVariable:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        swagger: "2.0"
+        info: {title: example, version: "1"}
+        paths:
+          /hello:
+            get:
+              x-amazon-apigateway-integration:
+                type: aws_proxy
+                httpMethod: POST
+                uri:
+                  Fn::ImportValue: function-invoke-arn-${AWS::Region}
+  RestApiDynamicReferenceWithAwsVariable:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        swagger: "2.0"
+        info: {title: example, version: "1"}
+        paths:
+          /hello:
+            get:
+              x-amazon-apigateway-integration:
+                type: http_proxy
+                httpMethod: GET
+                uri: https://{{resolve:secretsmanager:backend-${AWS::Region}:SecretString:host}}/hello
+  stageVariables:
+    Type: AWS::SNS::Topic
+  StageVariablesParameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Type: String
+      Value: ${stageVariables.TopicArn}
+  TestBadStateMachine3:
+    Type: AWS::StepFunctions::StateMachine
+    Properties:
+      DefinitionString: '{"StartAt": "Test", "States": {"Test": {"End": true, "Resource": "${stageVariables.MyLambda}", "Type": "Task"}}}'
+      RoleArn: arn:aws:iam::123456789012:role/abc
