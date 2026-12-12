@@ -505,3 +505,65 @@ def test_find_in_map_conditions(name, west_flags, expected):
     assert [match.rule.id for match in matches] == expected, (
         f"Test {name!r} failed with {matches!r}"
     )
+
+
+def _endpoint_with_service(service_name):
+    return {
+        "Type": "AWS::EC2::VPCEndpoint",
+        "Properties": {
+            "VpcEndpointType": "Interface",
+            "PrivateDnsEnabled": True,
+            "VpcId": {"Ref": "Vpc"},
+            "ServiceName": service_name,
+            "SubnetIds": [{"Ref": "Subnet"}],
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "name,service_name_b,expected",
+    [
+        (
+            "Empty variable map keys the same as the plain string form",
+            {"Fn::Sub": ["com.amazonaws.${AWS::Region}.sts", {}]},
+            {"E3064"},
+        ),
+        (
+            "Map holding only variables the string does not use keys the same",
+            {"Fn::Sub": ["com.amazonaws.${AWS::Region}.sts", {"Unused": "x"}]},
+            {"W1019", "E3064"},
+        ),
+        (
+            "Map with a used variable resolving to a different service stays distinct",
+            {
+                "Fn::Sub": [
+                    "com.amazonaws.${AWS::Region}.${Service}",
+                    {"Service": "sqs"},
+                ]
+            },
+            set(),
+        ),
+    ],
+)
+def test_sub_list_variable_map(name, service_name_b, expected):
+    template = {
+        "Resources": {
+            "Vpc": {
+                "Type": "AWS::EC2::VPC",
+                "Properties": {"CidrBlock": "10.0.0.0/16"},
+            },
+            "Subnet": {
+                "Type": "AWS::EC2::Subnet",
+                "Properties": {"VpcId": {"Ref": "Vpc"}, "CidrBlock": "10.0.0.0/24"},
+            },
+            "EndpointA": _endpoint_with_service(
+                {"Fn::Sub": "com.amazonaws.${AWS::Region}.sts"}
+            ),
+            "EndpointB": _endpoint_with_service(service_name_b),
+        },
+    }
+    matches = lint(json.dumps(template), regions=["us-east-1"])
+
+    assert {match.rule.id for match in matches} == expected, (
+        f"Test {name!r} failed with {matches!r}"
+    )
