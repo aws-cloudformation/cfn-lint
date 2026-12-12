@@ -37152,6 +37152,11 @@
      "Cluster"
     ]
    },
+   "createclusterfromsource": {
+    "Resources": [
+     "Cluster"
+    ]
+   },
    "createstream": {
     "Resources": [
      "Cluster"
@@ -37278,6 +37283,11 @@
     ]
    },
    "updatecluster": {
+    "Resources": [
+     "Cluster"
+    ]
+   },
+   "updateclusterrecoveryconfiguration": {
     "Resources": [
      "Cluster"
     ]
@@ -47944,7 +47954,9 @@
     "Resources": [
      "application",
      "datasource",
-     "domain"
+     "domain",
+     "ingestion-job",
+     "ingestion-stream"
     ]
    },
    "associatepackage": {
@@ -47973,6 +47985,11 @@
      "domain"
     ]
    },
+   "cancelingestionjob": {
+    "Resources": [
+     "ingestion-job"
+    ]
+   },
    "cancelservicesoftwareupdate": {
     "Resources": [
      "domain"
@@ -47996,6 +48013,16 @@
    },
    "createelasticsearchservicerole": {},
    "createindex": {
+    "Resources": [
+     "domain"
+    ]
+   },
+   "createingestionjob": {
+    "Resources": [
+     "domain"
+    ]
+   },
+   "createingestionstream": {
     "Resources": [
      "domain"
     ]
@@ -48044,6 +48071,11 @@
    "deleteindex": {
     "Resources": [
      "domain"
+    ]
+   },
+   "deleteingestionstream": {
+    "Resources": [
+     "ingestion-stream"
     ]
    },
    "deleteoutboundconnection": {},
@@ -48237,6 +48269,16 @@
      "domain"
     ]
    },
+   "getingestionjob": {
+    "Resources": [
+     "ingestion-job"
+    ]
+   },
+   "getingestionstream": {
+    "Resources": [
+     "ingestion-stream"
+    ]
+   },
    "getmigration": {
     "Resources": [
      "application"
@@ -48288,6 +48330,16 @@
    "listelasticsearchinstancetypedetails": {},
    "listelasticsearchinstancetypes": {},
    "listelasticsearchversions": {},
+   "listingestionjobs": {
+    "Resources": [
+     "domain"
+    ]
+   },
+   "listingestionstreams": {
+    "Resources": [
+     "domain"
+    ]
+   },
    "listinsights": {
     "Resources": [
      "domain"
@@ -48313,7 +48365,9 @@
     "Resources": [
      "application",
      "datasource",
-     "domain"
+     "domain",
+     "ingestion-job",
+     "ingestion-stream"
     ]
    },
    "listversions": {},
@@ -48343,7 +48397,9 @@
     "Resources": [
      "application",
      "datasource",
-     "domain"
+     "domain",
+     "ingestion-job",
+     "ingestion-stream"
     ]
    },
    "revokevpcendpointaccess": {},
@@ -48464,6 +48520,22 @@
    "es_role": {
     "ARNFormats": [
      "arn:${Partition}:iam::${Account}:role/aws-service-role/es.amazonaws.com/AWSServiceRoleForAmazonOpenSearchService"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "ingestion-job": {
+    "ARNFormats": [
+     "arn:${Partition}:es:${Region}:${Account}:domain/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "ingestion-stream": {
+    "ARNFormats": [
+     "arn:${Partition}:es:${Region}:${Account}:domain/.*"
     ],
     "ConditionKeys": [
      "aws:ResourceTag/${TagKey}"
@@ -54551,6 +54623,11 @@
     ]
    },
    "sendfeedback": {},
+   "sendmetadata": {
+    "Resources": [
+     "rootcatalog"
+    ]
+   },
    "sendrecipeaction": {},
    "startblueprintrun": {
     "Resources": [
@@ -67250,6 +67327,11 @@
      "function"
     ]
    },
+   "createlayer": {
+    "Resources": [
+     "layer"
+    ]
+   },
    "createmicrovmauthtoken": {
     "Resources": [
      "microvmImage"
@@ -67344,6 +67426,11 @@
    "deletefunctionurlconfig": {
     "Resources": [
      "function"
+    ]
+   },
+   "deletelayer": {
+    "Resources": [
+     "layer"
     ]
    },
    "deletelayerversion": {
@@ -67495,6 +67582,11 @@
      "function"
     ]
    },
+   "getlayer": {
+    "Resources": [
+     "layer"
+    ]
+   },
    "getlayerversion": {
     "Resources": [
      "layerVersion"
@@ -67639,7 +67731,11 @@
     ]
    },
    "listlayers": {},
-   "listlayerversions": {},
+   "listlayerversions": {
+    "Resources": [
+     "layer"
+    ]
+   },
    "listmanagedmicrovmimages": {},
    "listmanagedmicrovmimageversions": {
     "Resources": [
@@ -67686,6 +67782,7 @@
      "code signing config",
      "eventSourceMapping",
      "function",
+     "layer",
      "microvmImage",
      "networkConnector",
      "runtime",
@@ -67834,6 +67931,7 @@
      "code signing config",
      "eventSourceMapping",
      "function",
+     "layer",
      "microvmImage",
      "networkConnector",
      "runtime",
@@ -67851,6 +67949,7 @@
      "code signing config",
      "eventSourceMapping",
      "function",
+     "layer",
      "microvmImage",
      "networkConnector",
      "runtime",
@@ -67901,6 +68000,11 @@
    "updatefunctionurlconfig": {
     "Resources": [
      "function"
+    ]
+   },
+   "updatelayer": {
+    "Resources": [
+     "layer"
     ]
    },
    "updatemicrovmimage": {
@@ -67999,11 +68103,17 @@
    "layer": {
     "ARNFormats": [
      "arn:${Partition}:lambda:${Region}:${Account}:layer:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "layerversion": {
     "ARNFormats": [
      "arn:${Partition}:lambda:${Region}:${Account}:layer:.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "microvmimage": {
@@ -76987,6 +77097,16 @@
  },
  "neptune-db": {
   "Actions": {
+   "cancelexportjob": {
+    "Resources": [
+     "database"
+    ]
+   },
+   "cancelindexrebuild": {
+    "Resources": [
+     "database"
+    ]
+   },
    "cancelloaderjob": {
     "Resources": [
      "database"
@@ -77042,7 +77162,17 @@
      "database"
     ]
    },
+   "getexportjobstatus": {
+    "Resources": [
+     "database"
+    ]
+   },
    "getgraphsummary": {
+    "Resources": [
+     "database"
+    ]
+   },
+   "getindexrebuildstatus": {
     "Resources": [
      "database"
     ]
@@ -77082,7 +77212,22 @@
      "database"
     ]
    },
+   "getstorageinfo": {
+    "Resources": [
+     "database"
+    ]
+   },
    "getstreamrecords": {
+    "Resources": [
+     "database"
+    ]
+   },
+   "listexportjobs": {
+    "Resources": [
+     "database"
+    ]
+   },
+   "listindexrebuilds": {
     "Resources": [
      "database"
     ]
@@ -77123,6 +77268,16 @@
     ]
    },
    "resetdatabase": {
+    "Resources": [
+     "database"
+    ]
+   },
+   "startexportjob": {
+    "Resources": [
+     "database"
+    ]
+   },
+   "startindexrebuild": {
     "Resources": [
      "database"
     ]
@@ -99481,6 +99636,11 @@
      "VectorBucket"
     ]
    },
+   "getvectorbucketlogging": {
+    "Resources": [
+     "VectorBucket"
+    ]
+   },
    "getvectorbucketpolicy": {
     "Resources": [
      "VectorBucket"
@@ -99509,6 +99669,11 @@
     ]
    },
    "putvectorbucketdefaultindexmode": {
+    "Resources": [
+     "VectorBucket"
+    ]
+   },
+   "putvectorbucketlogging": {
     "Resources": [
      "VectorBucket"
     ]
