@@ -5,11 +5,12 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
+import json
 from collections import deque
 from typing import Any
 
 from cfnlint.context.conditions import Unsatisfiable
-from cfnlint.helpers import ensure_list, is_function
+from cfnlint.helpers import REGEX_SUB_PARAMETERS, ensure_list, is_function
 from cfnlint.jsonschema import ValidationError, ValidationResult, Validator
 from cfnlint.rules.helpers import get_value_from_path
 from cfnlint.rules.jsonschema.CfnLintKeyword import CfnLintKeyword
@@ -54,11 +55,33 @@ class VpcEndpointPrivateDnsDuplicate(CfnLintKeyword):
             return f"Ref:{fn_v}"
         if fn_k == "Fn::GetAtt":
             parts = ensure_list(fn_v)
-            return f"GetAtt:{parts[0]}"
+            return f"GetAtt:{'.'.join(str(part) for part in parts)}"
         if fn_k == "Fn::Sub":
             if isinstance(fn_v, str):
                 return f"Sub:{fn_v}"
             if isinstance(fn_v, list) and fn_v:
+                if (
+                    len(fn_v) > 1
+                    and isinstance(fn_v[0], str)
+                    and isinstance(fn_v[1], dict)
+                ):
+                    # Only variables the string actually references
+                    # affect the resolved value. An empty map, or one
+                    # holding only unreferenced variables, resolves to
+                    # the same string as the plain form, so it must key
+                    # the same or duplicate endpoints go unreported.
+                    referenced = set(REGEX_SUB_PARAMETERS.findall(fn_v[0]))
+                    used = {
+                        name: value
+                        for name, value in fn_v[1].items()
+                        if name in referenced
+                    }
+                    if used:
+                        variables = json.dumps(used, sort_keys=True, default=str)
+                        return f"Sub:{fn_v[0]}:{variables}"
+                elif len(fn_v) > 1:
+                    variables = json.dumps(fn_v[1], sort_keys=True, default=str)
+                    return f"Sub:{fn_v[0]}:{variables}"
                 return f"Sub:{fn_v[0]}"
         return None
 
