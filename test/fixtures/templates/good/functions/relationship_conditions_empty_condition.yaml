@@ -1,0 +1,25 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Stage:
+    Type: String
+    Default: beta
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+Resources:
+  Topic:
+    Type: AWS::SNS::Topic
+    Condition: ""
+  Consumer:
+    Type: AWS::SNS::Topic
+    Properties:
+      DisplayName: !Select [5, !Split [":", !Ref Topic]]
+  After:
+    Type: AWS::SNS::Topic
+    DependsOn: Topic
+  Other:
+    Type: AWS::SNS::Topic
+    Condition: IsProd
+Outputs:
+  TopicArn:
+    Condition: ""
+    Value: !Ref Topic

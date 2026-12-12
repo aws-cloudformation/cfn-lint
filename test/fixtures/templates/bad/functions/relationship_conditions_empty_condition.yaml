@@ -1,0 +1,16 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Stage:
+    Type: String
+    Default: beta
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+Resources:
+  Gated:
+    Type: AWS::SNS::Topic
+    Condition: IsProd
+  Source:
+    Type: AWS::SNS::Topic
+    Condition: ""
+    Properties:
+      DisplayName: !Ref Gated
