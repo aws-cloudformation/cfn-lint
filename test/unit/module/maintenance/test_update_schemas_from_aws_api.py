@@ -8,6 +8,8 @@ from pathlib import Path
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import patch
 
+from botocore.exceptions import ClientError
+
 _ENGINE_VERSIONS = [
     {"Engine": "mysql", "EngineVersion": "8.0.42", "Status": "available"},
     {"Engine": "mysql", "EngineVersion": "5.7.44", "Status": "deprecated"},
@@ -110,6 +112,84 @@ class TestRdsEngineVersionStatus(BaseTestCase):
         self.assertEqual(deprecated_results, {"mysql": {"5.7.44": {}}})
 
 
+class _NeptuneOrderablePaginator:
+    def __init__(self, options):
+        self._options = options
+
+    def paginate(self, Engine):
+        if Engine != "neptune":
+            raise AssertionError(f"unexpected engine {Engine!r}")
+        if isinstance(self._options, Exception):
+            raise self._options
+        return iter([{"OrderableDBInstanceOptions": self._options}])
+
+
+class _StubNeptuneRdsClient:
+    def __init__(self, options):
+        self._options = options
+
+    def get_paginator(self, operation_name):
+        if operation_name == "describe_orderable_db_instance_options":
+            return _NeptuneOrderablePaginator(self._options)
+        raise AssertionError(f"unexpected operation {operation_name!r}")
+
+
+class TestNeptuneDbInstanceClass(BaseTestCase):
+    """Neptune DBInstanceClass enums come from DescribeOrderableDBInstanceOptions."""
+
+    def test_neptune_api_writes_per_region_instance_classes(self):
+        """Each region gets only the DBInstanceClass values returned for that region."""
+        module = _load_update_schemas_from_aws_api()
+        region_options = {
+            "us-east-1": [
+                {"DBInstanceClass": "db.r6g.large"},
+                {"DBInstanceClass": "db.x2iezn.2xlarge"},
+                {"DBInstanceClass": "db.serverless"},
+            ],
+            "us-west-2": [
+                {"DBInstanceClass": "db.r6g.large"},
+                {"DBInstanceClass": "db.x2iezn.2xlarge"},
+            ],
+            "eu-west-1": [
+                {"DBInstanceClass": "db.r6g.large"},
+            ],
+            "ap-southeast-1": [
+                {"DBInstanceClass": "db.r6g.large"},
+                {"DBInstanceClass": "db.x2iedn.xlarge"},
+            ],
+            "af-south-1": ClientError(
+                {"Error": {"Code": "OptInRequired", "Message": "Opt-in required"}},
+                "DescribeOrderableDBInstanceOptions",
+            ),
+        }
+
+        with (
+            patch.object(module, "REGIONS", list(region_options.keys())),
+            patch.object(
+                module,
+                "get_rds_client",
+                side_effect=lambda region: _StubNeptuneRdsClient(
+                    region_options[region]
+                ),
+            ),
+            patch.object(module, "write_output") as write_output,
+        ):
+            module.neptune_api()
+
+        write_output.assert_called_once_with(
+            "aws_neptune_dbinstance",
+            "dbinstanceclass_enum",
+            {
+                "ap-southeast-1": {"enum": ["db.r6g.large", "db.x2iedn.xlarge"]},
+                "eu-west-1": {"enum": ["db.r6g.large"]},
+                "us-east-1": {
+                    "enum": ["db.r6g.large", "db.serverless", "db.x2iezn.2xlarge"]
+                },
+                "us-west-2": {"enum": ["db.r6g.large", "db.x2iezn.2xlarge"]},
+            },
+        )
+
+
 class _StubShape:
     def __init__(self, enum):
         self.enum = enum
@@ -190,6 +270,7 @@ class TestSageMakerInstanceTypes(BaseTestCase):
         with (
             patch.object(module, "configure_logging"),
             patch.object(module, "rds_api"),
+            patch.object(module, "neptune_api"),
             patch.object(module, "elasticache_api"),
             patch.object(module, "sagemaker_api") as sagemaker_api,
         ):
