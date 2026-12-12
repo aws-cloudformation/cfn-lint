@@ -163,7 +163,9 @@ class Runner:
         output = formatter.print_matches(matches, self.rules, config=self.config)
         if output:
             if self.config.output_file:
-                with open(self.config.output_file, "w") as output_file:
+                with open(
+                    self.config.output_file, "w", encoding="utf-8"
+                ) as output_file:
                     output_file.write(output)
             else:
                 print(output)

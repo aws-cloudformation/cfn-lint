@@ -20,7 +20,7 @@ from cfnlint.conditions._condition import ConditionNamed
 from cfnlint.conditions._equals import Equal, EqualParameter
 from cfnlint.conditions._errors import UnknownSatisfisfaction
 from cfnlint.conditions._rule import Rule
-from cfnlint.conditions._utils import add_equivalence, get_hash
+from cfnlint.conditions._utils import add_equivalence, equals_string, get_hash
 from cfnlint.helpers import get_partition
 
 LOGGER = logging.getLogger(__name__)
@@ -39,10 +39,18 @@ class Conditions:
         self._init_parameters(cfn=cfn)
         self._init_rules(cfn=cfn)
         self._cnf, self._solver_params = self._build_cnf(list(self._conditions.keys()))
+        # Answers from satisfiable, keyed by condition statuses and parameter
+        # values.  Nothing _satisfiable reads changes after __init__.
+        self._satisfiable_cache: dict[
+            tuple[frozenset[tuple[str, bool]], tuple[tuple[str, Any], ...]], bool
+        ] = {}
 
     def _init_conditions(self, cfn):
         conditions = cfn.template.get("Conditions")
         if isinstance(conditions, dict):
+            conditions = self._resolve_find_in_maps(
+                conditions, cfn.template.get("Mappings")
+            )
             for k, _ in conditions.items():
                 try:
                     self._conditions[k] = ConditionNamed(k, conditions)
@@ -61,6 +69,29 @@ class Conditions:
                         error_message,
                     )
 
+    def _resolve_find_in_maps(self, value: Any, mappings: Any) -> Any:
+        """Replace Fn::FindInMap with literal keys by the value from Mappings"""
+        if isinstance(value, list):
+            return [self._resolve_find_in_maps(v, mappings) for v in value]
+        if not isinstance(value, dict):
+            return value
+
+        if len(value) == 1 and "Fn::FindInMap" in value:
+            keys = value["Fn::FindInMap"]
+            if (
+                isinstance(keys, list)
+                and len(keys) == 3
+                and all(isinstance(key, str) for key in keys)
+            ):
+                found = mappings
+                for key in keys:
+                    found = found.get(key) if isinstance(found, dict) else None
+                if isinstance(found, (str, int, float, bool)):
+                    return found
+            return value
+
+        return {k: self._resolve_find_in_maps(v, mappings) for k, v in value.items()}
+
     def _init_parameters(self, cfn: Any) -> None:
         parameters = cfn.template.get("Parameters")
         if not isinstance(parameters, dict):
@@ -76,7 +107,9 @@ class Conditions:
             self._parameters[param_hash] = []
             for allowed_value in allowed_values:
                 if isinstance(allowed_value, (str, int, float, bool)):
-                    self._parameters[param_hash].append(get_hash(str(allowed_value)))
+                    self._parameters[param_hash].append(
+                        get_hash(equals_string(allowed_value))
+                    )
 
     def _init_rules(self, cfn: Any) -> None:
         rules = cfn.template.get("Rules")
@@ -128,15 +161,23 @@ class Conditions:
                 else:
                     equal_vars[c_equal.hash] = Symbol(c_equal.hash)
                     # See if parameter in this equals is the same as another equals
-                    for param in c_equal.parameters:
-                        for e_hash, e_equals in equals.items():
-                            if param in e_equals.parameters:
-                                # equivalent to NAND logic. We want to make
-                                # sure that both equals are not both True
-                                # at the same time
-                                cnf.add_prop(
-                                    ~(equal_vars[c_equal.hash] & equal_vars[e_hash])
-                                )
+                    # Only add the "not both true" clause when each Equals
+                    # compares the shared parameter to a literal. When an
+                    # Equals compares two Refs both can be true at the same
+                    # time, so pinning them apart drops real scenarios.
+                    if len(c_equal.parameters) == 1:
+                        for param in c_equal.parameters:
+                            for e_hash, e_equals in equals.items():
+                                if (
+                                    len(e_equals.parameters) == 1
+                                    and param in e_equals.parameters
+                                ):
+                                    # equivalent to NAND logic. We want to make
+                                    # sure that both equals are not both True
+                                    # at the same time
+                                    cnf.add_prop(
+                                        ~(equal_vars[c_equal.hash] & equal_vars[e_hash])
+                                    )
                 equals[c_equal.hash] = c_equal
 
         for rule in self._rules:
@@ -257,6 +298,27 @@ class Conditions:
             condition_names.append(condition_name)
 
         try:
+            # Conditions that can only have one value would use up the
+            # scenario limit below, so fix them before building the matrix
+            if not region and 2 ** len(condition_names) > self._max_scenarios:
+                free_names = []
+                for condition_name in condition_names:
+                    condition = self._conditions[condition_name]
+                    possible = []
+                    for opt, build in (
+                        (True, condition.build_true_cnf),
+                        (False, condition.build_false_cnf),
+                    ):
+                        cnf = c_cnf.copy()
+                        cnf.add_prop(build(self._solver_params))
+                        if satisfiable(cnf):
+                            possible.append(opt)
+                    if len(possible) == 1:
+                        conditions_set[condition_name] = possible[0]
+                    else:
+                        free_names.append(condition_name)
+                condition_names = free_names
+
             # build a large matric of True/False options
             # based on the provided conditions
             scenarios_attempted = 0
@@ -431,14 +493,16 @@ class Conditions:
         return results
 
     def satisfiable(
-        self, conditions: dict[str, bool], parameter_values: dict[str, str]
+        self, conditions: dict[str, bool], parameter_values: dict[str, Any]
     ) -> bool:
-        """Given a list of condition names this function will
-        determine if the conditions are satisfied
+        """Determine if the conditions can have the given statuses
+        when parameters have the given values. Answers are cached on
+        the instance.
 
         Args:
-            condition_names (dict[str, bool]): A list of condition names with if
-              they are True or False
+            conditions (dict[str, bool]): Condition names and whether
+              each is True or False
+            parameter_values (dict[str, Any]): Parameter names and values
 
         Returns:
             bool: True if the conditions are satisfied
@@ -446,6 +510,33 @@ class Conditions:
         Raises:
             UnknownSatisfisfaction: If we don't know how to satisfy a condition
         """
+        # The key keeps parameter order because _satisfiable reads
+        # parameter_values in order. Without conditions the answer
+        # does not depend on parameter_values.
+        try:
+            key = (
+                frozenset(conditions.items()),
+                (
+                    tuple(
+                        (name, tuple(value) if isinstance(value, list) else value)
+                        for name, value in parameter_values.items()
+                    )
+                    if conditions
+                    else ()
+                ),
+            )
+            cached = self._satisfiable_cache.get(key)
+        except TypeError:
+            return self._satisfiable(conditions, parameter_values)
+        if cached is None:
+            cached = self._satisfiable_cache[key] = self._satisfiable(
+                conditions, parameter_values
+            )
+        return cached
+
+    def _satisfiable(
+        self, conditions: dict[str, bool], parameter_values: dict[str, Any]
+    ) -> bool:
         if not conditions:
             if self._rules:
                 satisfied = satisfiable(self._cnf, all_models=False)

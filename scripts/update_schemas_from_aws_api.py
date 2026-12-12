@@ -12,7 +12,7 @@ import logging
 
 import boto3
 from botocore.client import Config
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 
 from cfnlint.helpers import REGIONS
 
@@ -24,6 +24,10 @@ rds_client = session.client("rds", region_name="us-east-1", config=config)
 elasticache_client = session.client(
     "elasticache", region_name="us-east-1", config=config
 )
+sagemaker_client = session.client("sagemaker", region_name="us-east-1", config=config)
+
+_EC2_INSTANCE_TYPE = ("aws_ec2_instance", "instancetype_enum")
+_GAMELIFT_INSTANCE_TYPE = ("aws_gamelift_fleet", "ec2instancetype_enum")
 
 _ENGINE_SUPPORTED = [
     "aurora-mysql",
@@ -67,6 +71,13 @@ def configure_logging():
     for handler in LOGGER.handlers:
         LOGGER.removeHandler(handler)
     LOGGER.addHandler(ch)
+
+
+def read_output(resource, filename):
+    filename = f"src/cfnlint/data/schemas/extensions/{resource}/{filename}.json"
+
+    with open(filename, encoding="utf-8") as f:
+        return json.load(f)
 
 
 def write_output(resource, filename, obj):
@@ -141,7 +152,21 @@ def write_db_cluster(results):
     write_output("aws_rds_dbcluster", "engine_version", schema)
 
 
-def write_db_cluster_deprecated(deprecated_results):
+def _has_available_version(available_versions, prefix):
+    """Check if any available version falls under a shortened prefix.
+
+    A major-only or major.minor value is usable as long as RDS still has
+    an available release under it, since RDS resolves it to a recent
+    release. Only a prefix with no available version under it is
+    deprecated.
+    """
+    return any(
+        version == prefix or version.startswith(f"{prefix}.")
+        for version in available_versions
+    )
+
+
+def write_db_cluster_deprecated(deprecated_results, available_results):
     schema = {"allOf": []}
 
     engines = sorted(
@@ -152,17 +177,22 @@ def write_db_cluster_deprecated(deprecated_results):
         if not deprecated_results.get(engine):
             continue
 
+        available_versions = available_results.get(engine, {})
         engine_versions = sorted(deprecated_results.get(engine).keys())
         if engine == "aurora-mysql":
             for engine_version in engine_versions.copy():
                 sub_engine_version = ".".join(engine_version.split(".")[0:2])
-                if sub_engine_version not in engine_versions:
+                if sub_engine_version not in engine_versions and not (
+                    _has_available_version(available_versions, sub_engine_version)
+                ):
                     engine_versions.append(sub_engine_version)
             engine_versions = sorted(engine_versions)
         if engine == "aurora-postgresql":
             for engine_version in engine_versions.copy():
                 sub_engine_version = engine_version.split(".")[0]
-                if sub_engine_version not in engine_versions:
+                if sub_engine_version not in engine_versions and not (
+                    _has_available_version(available_versions, sub_engine_version)
+                ):
                     engine_versions.append(sub_engine_version)
             engine_versions = sorted(engine_versions)
 
@@ -250,7 +280,7 @@ def write_db_instance(results):
     write_output("aws_rds_dbinstance", "engine_version", schema)
 
 
-def write_db_instance_deprecated(deprecated_results):
+def write_db_instance_deprecated(deprecated_results, available_results):
     schema = {"allOf": []}
 
     engines = sorted(["aurora-mysql", "aurora-postgresql", "mysql", "postgres"])
@@ -259,17 +289,22 @@ def write_db_instance_deprecated(deprecated_results):
         if not deprecated_results.get(engine):
             continue
 
+        available_versions = available_results.get(engine, {})
         engine_versions = sorted(list(deprecated_results.get(engine).keys()))
         if engine == "postgres":
             for engine_version in engine_versions.copy():
                 major_engine_version = ".".join(engine_version.split(".")[0:1])
-                if major_engine_version not in engine_versions:
+                if major_engine_version not in engine_versions and not (
+                    _has_available_version(available_versions, major_engine_version)
+                ):
                     engine_versions.append(major_engine_version)
             engine_versions = sorted(engine_versions)
         if engine == "aurora-mysql":
             for engine_version in engine_versions.copy():
                 sub_engine_version = ".".join(engine_version.split(".")[0:2])
-                if sub_engine_version not in engine_versions:
+                if sub_engine_version not in engine_versions and not (
+                    _has_available_version(available_versions, sub_engine_version)
+                ):
                     engine_versions.append(sub_engine_version)
             engine_versions = sorted(engine_versions)
 
@@ -301,7 +336,7 @@ def write_db_instance_version_dbinstanceclass(results):
     def _create_schema(engine, engine_version, db_instance_classes):
         v_parts = engine_version.split(".")
         engine_pattern = (
-            f"^({v_parts[0]}\.{v_parts[1]}\..+|{v_parts[0]}\.{v_parts[1]})$"
+            rf"^({v_parts[0]}\.{v_parts[1]}\..+|{v_parts[0]}\.{v_parts[1]})$"
         )
         return {
             "if": {
@@ -440,9 +475,9 @@ def rds_api():
                 available_results[engine][engine_version] = {}
 
     write_db_cluster(results)
-    write_db_cluster_deprecated(deprecated_results)
+    write_db_cluster_deprecated(deprecated_results, available_results)
     write_db_instance(results)
-    write_db_instance_deprecated(deprecated_results)
+    write_db_instance_deprecated(deprecated_results, available_results)
 
     results_db_instance_class = {engine: {} for engine in available_results}
     for engine, versions in available_results.items():
@@ -509,6 +544,89 @@ def neptune_api():
     write_neptune_db_instance_class(results)
 
 
+def get_ec2_instance_types(region):
+    """Instance types EC2 offers in a region (#4748, #5072)"""
+    client = session.client("ec2", region_name=region, config=config)
+    instance_types = set()
+    for page in client.get_paginator("describe_instance_type_offerings").paginate(
+        LocationType="region"
+    ):
+        for offering in page.get("InstanceTypeOfferings", []):
+            instance_types.add(offering["InstanceType"])
+    return instance_types
+
+
+def _replace_regional_enum(resource_file, get_types, label):
+    """Replace a pricing derived regional enum with types read from an API.
+
+    Regions come from the existing file. A region that cannot be queried
+    (not opted in, cn-*, us-gov-*, us-iso*) or returns nothing gets the union
+    of the types found in the regions queried in this run. A superset may let
+    a type through that the region lacks, which is preferred to a false
+    positive. If no region could be queried, the existing values stay.
+    shortcut: a new region has to be added to the file by hand.
+    """
+    existing = read_output(*resource_file)
+    existing.pop("description", None)
+
+    results = {}
+    fallback = []
+    for region, value in sorted(existing.items()):
+        # "all" is a pricing placeholder, not a region
+        if region == "all":
+            results[region] = value
+            continue
+        try:
+            instance_types = get_types(region)
+        except (BotoCoreError, ClientError) as e:
+            LOGGER.warning(f"Could not query {label} region {region!r}: {e}")
+            instance_types = set()
+        if instance_types:
+            results[region] = {"enum": sorted(instance_types)}
+        else:
+            fallback.append(region)
+
+    superset = set()
+    for value in results.values():
+        superset.update(value["enum"])
+
+    for region in fallback:
+        if superset:
+            results[region] = {"enum": sorted(superset)}
+        else:
+            results[region] = existing[region]
+    if fallback:
+        LOGGER.warning(
+            f"Using the superset of {len(superset)} {label} instance types for "
+            f"{len(fallback)} regions: {', '.join(fallback)}"
+        )
+
+    write_output(*resource_file, results)
+
+
+def ec2_api():
+    """Replace the pricing derived EC2 instance types with the offerings"""
+    _replace_regional_enum(_EC2_INSTANCE_TYPE, get_ec2_instance_types, "EC2")
+
+
+def get_gamelift_instance_types(region):
+    """Instance types GameLift supports in a region (#4885)"""
+    client = session.client("gamelift", region_name=region, config=config)
+    response = client.describe_ec2_instance_limits()
+    return {limit["EC2InstanceType"] for limit in response["EC2InstanceLimits"]}
+
+
+def gamelift_api():
+    """Replace the pricing derived GameLift instance types.
+
+    The Price List marks some GameLift offers (c8i, m9g) as Local Zone rows
+    and update_specs_from_pricing drops them.
+    """
+    _replace_regional_enum(
+        _GAMELIFT_INSTANCE_TYPE, get_gamelift_instance_types, "GameLift"
+    )
+
+
 def elasticache_api():
     results = {}
     for page in elasticache_client.get_paginator(
@@ -524,6 +642,35 @@ def elasticache_api():
     write_elasticache_engines(results)
 
 
+_SAGEMAKER_INSTANCE_TYPE_SHAPES = {
+    "aws_sagemaker_cluster": "ClusterInstanceType",
+    "aws_sagemaker_hosting": "ProductionVariantInstanceType",
+    "aws_sagemaker_processing": "ProcessingInstanceType",
+    "aws_sagemaker_transform": "TransformInstanceType",
+}
+
+
+def sagemaker_api():
+    """Add types the API accepts to the pricing derived enums (#4884).
+
+    Runs after update_specs_from_pricing, which only sees priced products.
+    """
+    service_model = sagemaker_client.meta.service_model
+
+    for resource, shape in _SAGEMAKER_INSTANCE_TYPE_SHAPES.items():
+        instance_types = set(service_model.shape_for(shape).enum)
+        schema = read_output(resource, "instancetype_enum")
+        write_output(
+            resource,
+            "instancetype_enum",
+            {
+                region: {"enum": sorted(set(values["enum"]) | instance_types)}
+                for region, values in schema.items()
+                if region != "description"
+            },
+        )
+
+
 def main():
     """main function"""
     configure_logging()
@@ -533,6 +680,12 @@ def main():
     neptune_api()
     LOGGER.info("Starting Elasticache data collection")
     elasticache_api()
+    LOGGER.info("Starting EC2 data collection")
+    ec2_api()
+    LOGGER.info("Starting GameLift data collection")
+    gamelift_api()
+    LOGGER.info("Starting SageMaker data collection")
+    sagemaker_api()
 
 
 if __name__ == "__main__":

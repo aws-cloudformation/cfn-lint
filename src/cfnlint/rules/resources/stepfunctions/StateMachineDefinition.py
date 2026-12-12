@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT-0
 from __future__ import annotations
 
 import json
+import re
 from collections import deque
 from copy import deepcopy
 from typing import Any
@@ -16,6 +17,9 @@ from cfnlint.jsonschema import ValidationError, ValidationResult, Validator
 from cfnlint.rules.helpers import get_value_from_path
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema, SchemaDetails
 from cfnlint.schema.resolver import RefResolver
+
+# A DefinitionSubstitutions placeholder: ${key_name} or ${variable_1,variable_2}
+_PLACEHOLDER = re.compile(r"\$\{([^}]*)\}")
 
 
 class StateMachineDefinition(CfnLintJsonSchema):
@@ -251,6 +255,13 @@ class StateMachineDefinition(CfnLintJsonSchema):
                 if (
                     err.instance.replace("${", "").replace("}", "").strip()
                     in substitutions
+                ):
+                    continue
+                # CloudFormation replaces a placeholder anywhere in a string,
+                # so the text before substitution can't be validated
+                if any(
+                    key.strip() in substitutions
+                    for key in _PLACEHOLDER.findall(err.instance)
                 ):
                     continue
             if add_path_to_message:

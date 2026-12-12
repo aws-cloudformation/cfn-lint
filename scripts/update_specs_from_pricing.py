@@ -427,11 +427,6 @@ def main():
     """main function"""
     configure_logging()
 
-    write_output(
-        "aws_ec2_instance",
-        "instancetype_enum",
-        get_results("AmazonEC2", ["Compute Instance", "Compute Instance (bare metal)"]),
-    )
     write_output("aws_amazonmq_broker", "instancetype_enum", get_mq_pricing())
     get_rds_pricing()
     write_output(
@@ -478,11 +473,6 @@ def main():
         "aws_managedblockchain_node",
         "nodeconfiguration_instancetype_enum",
         get_results("AmazonManagedBlockchain", ["Blockchain Instance"]),
-    )
-    write_output(
-        "aws_gamelift_fleet",
-        "ec2instancetype_enum",
-        get_results("AmazonGameLift", ["GameLift EC2 Instance"]),
     )
     write_output(
         "aws_appstream_fleet",

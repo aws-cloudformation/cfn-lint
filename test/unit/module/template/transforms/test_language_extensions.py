@@ -1618,3 +1618,67 @@ class TestTransformNestedRefResolvesParameter(TestCase):
             template["Resources"]["Reshello"]["Properties"]["TopicName"],
             "hello",
         )
+
+
+class TestForEachExpansionLimit(TestCase):
+    @staticmethod
+    def _template(outer, inner=None, body_size=1):
+        body = {"Type": "AWS::S3::Bucket", "Properties": {"Tags": ["x"] * body_size}}
+        if inner is None:
+            output = {"Bucket${N}": body}
+        else:
+            output = {
+                "Fn::ForEach::Inner": [
+                    "M",
+                    [f"m{i}" for i in range(inner)],
+                    {"Bucket${N}${M}": body},
+                ]
+            }
+        return {
+            "Transform": "AWS::LanguageExtensions",
+            "Resources": {
+                "Fn::ForEach::Outer": ["N", [f"n{i}" for i in range(outer)], output]
+            },
+        }
+
+    def test_under_limit(self):
+        cfn = Template("", self._template(5), regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertEqual(matches, [])
+        self.assertEqual(
+            sorted(template["Resources"]), [f"Bucketn{i}" for i in range(5)]
+        )
+
+    def test_over_limit_single(self):
+        cfn = Template("", self._template(40, body_size=10_000), regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertIsNone(template)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0].rule.id, "E0001")
+        self.assertIn("Fn::ForEach expansion exceeds", matches[0].message)
+
+    def test_over_limit_nested(self):
+        cfn = Template(
+            "", self._template(30, inner=30, body_size=400), regions=["us-east-1"]
+        )
+        matches, template = language_extension(cfn)
+        self.assertIsNone(template)
+        self.assertEqual(len(matches), 1)
+        self.assertIn("Fn::ForEach expansion exceeds", matches[0].message)
+
+    def test_nested_under_limit(self):
+        cfn = Template("", self._template(10, inner=10), regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertEqual(matches, [])
+        self.assertEqual(len(template["Resources"]), 100)
+
+    def test_shared_value_counted_per_use(self):
+        shared = ["x"] * 100
+        body = {"Type": "AWS::S3::Bucket", "Properties": {"A": shared, "B": shared}}
+        template = {
+            "Transform": "AWS::LanguageExtensions",
+            "Resources": {"Fn::ForEach::Outer": ["N", ["a", "b"], {"B${N}": body}]},
+        }
+        matches, result = language_extension(Template("", template, ["us-east-1"]))
+        self.assertEqual(matches, [])
+        self.assertEqual(sorted(result["Resources"]), ["Ba", "Bb"])

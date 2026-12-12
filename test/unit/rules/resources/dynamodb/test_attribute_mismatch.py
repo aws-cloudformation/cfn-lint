@@ -18,7 +18,8 @@ class TestAttributeMismatch(BaseRuleTestCase):
         super(TestAttributeMismatch, self).setUp()
         self.collection.register(AttributeMismatch())
         self.success_templates = [
-            "test/fixtures/templates/good/resources/dynamodb/attributes.yaml"
+            "test/fixtures/templates/good/resources/dynamodb/attributes.yaml",
+            "test/fixtures/templates/good/resources/dynamodb/attributes_vector_index.yaml",
         ]
 
     def test_file_positive(self):
@@ -51,3 +52,16 @@ class TestAttributeMismatch(BaseRuleTestCase):
         self.helper_file_positive_template(
             "test/fixtures/templates/good/resources/dynamodb/attributes_transform.yaml"
         )
+
+    def test_file_negative_undefined_search_schema(self):
+        """Test failure when a SearchSchema attribute is not defined"""
+        self.helper_file_negative(
+            "test/fixtures/templates/bad/resources/dynamodb/undefined_search_schema_attribute.yaml",
+            1,
+        )
+
+    def test_vector_index_attributes_ignores_invalid_values(self):
+        """Test non-list and non-dict vector index values are ignored"""
+        rule = AttributeMismatch()
+        self.assertEqual(rule._get_vector_index_attributes({"a": "b"}), set())
+        self.assertEqual(rule._get_vector_index_attributes(["a", None]), set())
