@@ -75,6 +75,10 @@ class TestUpdateResourceSchemas(BaseTestCase):
         result = self.manager.update(force=False)
         self.assertEqual(result, 0)
 
+    @patch(
+        "cfnlint.schema.manager.get_url_content",
+        lambda _: '{"schema_date": "2026-07-07"}',
+    )
     @patch("cfnlint.schema.manager.LOGGER")
     @patch("cfnlint.schema.manager.save_metadata")
     @patch("cfnlint.schema.manager.get_url_metadata")
@@ -160,6 +164,10 @@ class TestUpdateResourceSchemas(BaseTestCase):
         logged = " ".join(str(c) for c in mock_logger.error.call_args_list)
         self.assertIn("metadata was not updated", logged)
 
+    @patch(
+        "cfnlint.schema.manager.get_url_content",
+        lambda _: '{"schema_date": "2026-07-07"}',
+    )
     @patch("cfnlint.schema.manager.LOGGER")
     @patch("cfnlint.schema.manager.save_metadata")
     @patch("cfnlint.schema.manager.get_url_metadata")
@@ -729,6 +737,44 @@ class TestUpdateDownloadsVersionJson(BaseTestCase):
 
             self.assertEqual(result, 0)
             self.assertFalse((Path(tmpdir) / "version.json").exists())
+
+    def test_retry_after_version_download_failure(self):
+        """A failed version fetch must not make a later update skip the retry."""
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache = Path(tmpdir)
+            archive = cache / "schemas.zip"
+            with zipfile.ZipFile(archive, "w") as zf:
+                zf.writestr("providers/us-east-1.json", '{"AWS::S3::Bucket": "abc123"}')
+                zf.writestr(
+                    "resources/abc123.json",
+                    '{"typeName": "AWS::S3::Bucket", "properties": {}}',
+                )
+
+            version = '{"schema_date": "2026-07-07T14:23:15Z"}'
+            with (
+                patch("cfnlint.schema.manager.get_cache_dir", return_value=tmpdir),
+                patch("cfnlint.helpers.get_cache_dir", return_value=tmpdir),
+                patch("cfnlint.helpers.urlopen") as head,
+                patch(
+                    "cfnlint.schema.manager.get_url_retrieve", return_value=str(archive)
+                ),
+                patch(
+                    "cfnlint.schema.manager.get_url_content",
+                    side_effect=[OSError("offline"), version],
+                ) as fetch,
+            ):
+                head.return_value.__enter__.return_value.info.return_value = {
+                    "ETag": "same"
+                }
+                self.assertEqual(self.manager.update(force=False), 0)
+                self.assertFalse((cache / "version.json").exists())
+                self.assertEqual(self.manager.update(force=False), 0)
+                self.assertTrue((cache / "version.json").exists())
+                self.assertEqual((cache / "version.json").read_text(), version)
+                self.assertEqual(self.manager.update(force=False), 0)
+                self.assertEqual(fetch.call_count, 2)
 
 
 class TestAtomicDirectoryReplace(BaseTestCase):
