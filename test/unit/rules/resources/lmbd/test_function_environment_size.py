@@ -360,7 +360,7 @@ def test_validate(instance, expected, rule, validator):
             ],
         ),
         (
-            "Nested Fn::If with unresolvable branches picks smaller bound",
+            "Nested Fn::If with unresolvable branches picks worst-case branch bound",
             {
                 "K": {
                     "Fn::Join": [
@@ -396,7 +396,7 @@ def test_validate(instance, expected, rule, validator):
             },
             [
                 ValidationError(
-                    "Lambda environment variables total size (4104) "
+                    "Lambda environment variables total size (4109) "
                     "exceeds the 4 KB (4096 bytes) limit",
                     rule=FunctionEnvironmentSize(),
                 ),
@@ -508,6 +508,108 @@ def test_validate(instance, expected, rule, validator):
                     rule=FunctionEnvironmentSize(),
                 ),
             ],
+        ),
+        (
+            "Nested Fn::If inside Fn::Join with one oversized branch reports E3697",
+            {
+                "FILLER": "a" * 4000,
+                "CONFIG": {
+                    "Fn::Join": [
+                        "",
+                        [{"Fn::If": ["IsProd", "a" * 100, "b"]}],
+                    ]
+                },
+            },
+            {
+                "Parameters": {"Env": {"Type": "String", "Default": "dev"}},
+                "Conditions": {"IsProd": {"Fn::Equals": [{"Ref": "Env"}, "prod"]}},
+            },
+            [
+                ValidationError(
+                    "Lambda environment variables total size (4125) "
+                    "exceeds the 4 KB (4096 bytes) limit",
+                    rule=FunctionEnvironmentSize(),
+                ),
+            ],
+        ),
+        (
+            "Nested Fn::If inside Fn::Sub map with one oversized branch reports E3697",
+            {
+                "FILLER": "a" * 4000,
+                "CONFIG": {
+                    "Fn::Sub": [
+                        "${Val}",
+                        {"Val": {"Fn::If": ["IsProd", "a" * 100, "b"]}},
+                    ]
+                },
+            },
+            {
+                "Parameters": {"Env": {"Type": "String", "Default": "dev"}},
+                "Conditions": {"IsProd": {"Fn::Equals": [{"Ref": "Env"}, "prod"]}},
+            },
+            [
+                ValidationError(
+                    "Lambda environment variables total size (4125) "
+                    "exceeds the 4 KB (4096 bytes) limit",
+                    rule=FunctionEnvironmentSize(),
+                ),
+            ],
+        ),
+        (
+            "AWS::StackName uses minimum 1-char lower bound near limit",
+            {
+                "TABLE_NAME": {"Fn::Sub": "${AWS::StackName}-table"},
+                "QUEUE_NAME": {"Fn::Sub": "${AWS::StackName}-queue"},
+                "BUCKET_NAME": {"Fn::Sub": "${AWS::StackName}-bucket"},
+                "FILLER": "a" * 4000,
+            },
+            {},
+            [],
+        ),
+        (
+            "AWS::StackName shadowed by Fn::Sub local variable resolves local value",
+            {
+                "V": {
+                    "Fn::Sub": [
+                        "${AWS::StackName}",
+                        {"AWS::StackName": "a" * 4100},
+                    ]
+                },
+            },
+            {},
+            [
+                ValidationError(
+                    "Lambda environment variables total size (4108) "
+                    "exceeds the 4 KB (4096 bytes) limit",
+                    rule=FunctionEnvironmentSize(),
+                ),
+            ],
+        ),
+        (
+            "Ref AWS::StackId uses 1-char stack name bound instead of teststack",
+            {
+                "STACK_ID": {"Ref": "AWS::StackId"},
+                "FILLER": "a" * 4000,
+            },
+            {},
+            [
+                ValidationError(
+                    "Lambda environment variables total size (4117) "
+                    "exceeds the 4 KB (4096 bytes) limit",
+                    rule=FunctionEnvironmentSize(),
+                ),
+            ],
+        ),
+        (
+            "Ref AWS::StackName directly under 4 KB with 1-char bound stays clean",
+            {
+                "S1": {"Ref": "AWS::StackName"},
+                "S2": {"Ref": "AWS::StackName"},
+                "S3": {"Ref": "AWS::StackName"},
+                "FILLER": "a" * 4050,
+            },
+            {},
+            [],
         ),
     ],
 )
