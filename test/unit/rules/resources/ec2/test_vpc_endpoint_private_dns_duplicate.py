@@ -567,3 +567,50 @@ def test_sub_list_variable_map(name, service_name_b, expected):
     assert {match.rule.id for match in matches} == expected, (
         f"Test {name!r} failed with {matches!r}"
     )
+
+
+@pytest.mark.parametrize(
+    "name,value,expected",
+    [
+        ("String", "vpc-123", "vpc-123"),
+        ("Non-dict non-string", 123, None),
+        ("Unknown function", {"Fn::Select": [0, ["a"]]}, None),
+        ("Dict that is not a function", {"a": "b", "c": "d"}, None),
+        ("Ref", {"Ref": "Vpc"}, "Ref:Vpc"),
+        ("GetAtt as string", {"Fn::GetAtt": "Vpc.VpcId"}, "GetAtt:Vpc.VpcId"),
+        ("GetAtt as list", {"Fn::GetAtt": ["Vpc", "VpcId"]}, "GetAtt:Vpc.VpcId"),
+        (
+            "GetAtt with different attributes",
+            {"Fn::GetAtt": ["Vpc", "CidrBlock"]},
+            "GetAtt:Vpc.CidrBlock",
+        ),
+        ("Sub as string", {"Fn::Sub": "a.${B}"}, "Sub:a.${B}"),
+        ("Sub empty list", {"Fn::Sub": []}, None),
+        ("Sub list with only a string", {"Fn::Sub": ["a.${B}"]}, "Sub:a.${B}"),
+        ("Sub with empty map", {"Fn::Sub": ["a.${B}", {}]}, "Sub:a.${B}"),
+        (
+            "Sub with unreferenced variable",
+            {"Fn::Sub": ["a.${B}", {"C": "x"}]},
+            "Sub:a.${B}",
+        ),
+        (
+            "Sub with referenced variable",
+            {"Fn::Sub": ["a.${B}", {"B": "x", "C": "y"}]},
+            'Sub:a.${B}:{"B": "x"}',
+        ),
+        (
+            "Sub with non-dict second item",
+            {"Fn::Sub": ["a.${B}", "x"]},
+            'Sub:a.${B}:"x"',
+        ),
+        (
+            "Sub with non-string first item",
+            {"Fn::Sub": [{"Ref": "A"}, {"B": "x"}]},
+            "Sub:{'Ref': 'A'}:{\"B\": \"x\"}",
+        ),
+    ],
+)
+def test_resolve_key(name, value, expected):
+    assert VpcEndpointPrivateDnsDuplicate._resolve_key(value) == expected, (
+        f"Test {name!r} failed"
+    )
