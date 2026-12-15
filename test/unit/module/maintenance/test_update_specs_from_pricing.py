@@ -60,6 +60,27 @@ class TestUpdateSpecsFromPricing(BaseTestCase):
             {"us-east-1": set(["db.serverless", "db.r6g.large"])},
         )
 
+    def test_main_does_not_write_neptune(self):
+        """Neptune instance classes are collected from RDS API, not pricing."""
+        module = _load_update_specs_from_pricing()
+        requested_services = []
+
+        def get_paginator(service):
+            requested_services.append(service)
+            return []
+
+        with (
+            patch.object(module, "configure_logging"),
+            patch.object(module, "get_paginator", side_effect=get_paginator),
+            patch.object(module, "get_rds_pricing"),
+            patch.object(module, "write_output") as write_output,
+        ):
+            module.main()
+
+        written_resources = {call.args[0] for call in write_output.call_args_list}
+        self.assertNotIn("aws_neptune_dbinstance", written_resources)
+        self.assertNotIn("AmazonNeptune", requested_services)
+
     def test_get_results_copies_default_values_per_region(self):
         """Default values stay isolated between generated region enums."""
         module = _load_update_specs_from_pricing()
