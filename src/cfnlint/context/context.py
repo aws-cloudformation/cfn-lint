@@ -367,6 +367,7 @@ class Parameter(_Ref):
     type: str = field(init=False)
     default: Any = field(init=False)
     allowed_values: Any = field(init=False)
+    allowed_pattern: str | None = field(init=False, default=None)
     description: str | None = field(init=False)
     ssm_path: str | None = field(init=False, default=None)
 
@@ -390,6 +391,10 @@ class Parameter(_Ref):
         self.type = t
 
         self.description = parameter.get("Description")
+
+        allowed_pattern = parameter.get("AllowedPattern")
+        if isinstance(allowed_pattern, str):
+            self.allowed_pattern = allowed_pattern
 
         # SSM Parameter defaults and allowed values point to
         # SSM paths not to the actual values
