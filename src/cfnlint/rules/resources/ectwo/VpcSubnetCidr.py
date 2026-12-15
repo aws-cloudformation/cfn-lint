@@ -73,7 +73,7 @@ class VpcSubnetCidr(CfnLintKeyword):
         if not validator.cfn.graph:
             return []
         sources: list[str] = []
-        graph = validator.cfn.graph.graph
+        graph = validator.cfn.graph.internal_graph
         for source, _, data in graph.in_edges(vpc_name, data=True):
             if graph.nodes[source].get("resource_type") != resource_type:
                 continue

@@ -35,7 +35,9 @@ class DependsOnObsolete(CfnLintKeyword):
         from_resource_name = validator.context.path.path[1]
         if validator.cfn.graph is None:
             return
-        edges = validator.cfn.graph.graph.get_edge_data(from_resource_name, instance)
+        edges = validator.cfn.graph.internal_graph.get_edge_data(
+            from_resource_name, instance
+        )
         # returns None if no edge exists
         if not edges:
             return
