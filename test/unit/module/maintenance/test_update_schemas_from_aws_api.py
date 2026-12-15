@@ -183,6 +183,33 @@ class TestSageMakerInstanceTypes(BaseTestCase):
             # write_output owns the description, so the pricing one must not persist
             self.assertNotIn("description", outputs[resource], resource)
 
+    def test_retired_generations_are_dropped(self):
+        """Retired P2 and P3 values never reach the enums (#5080)."""
+        module = _load_update_schemas_from_aws_api()
+        enums = {
+            shape: ["ml.m5.large", "ml.p2.xlarge", "ml.p3.2xlarge"]
+            for shape in module._SAGEMAKER_INSTANCE_TYPE_SHAPES.values()
+        }
+        schema = {
+            "description": "Automatically updated using update_specs_from_pricing",
+            "us-east-1": {"enum": ["ml.p2.8xlarge", "ml.priced.one"]},
+        }
+
+        with (
+            patch.object(module, "sagemaker_client", _StubSageMakerClient(enums)),
+            patch.object(module, "read_output", return_value=schema),
+            patch.object(module, "write_output") as write_output,
+        ):
+            module.sagemaker_api()
+
+        outputs = {call.args[0]: call.args[2] for call in write_output.call_args_list}
+        for resource in module._SAGEMAKER_INSTANCE_TYPE_SHAPES:
+            self.assertEqual(
+                outputs[resource],
+                {"us-east-1": {"enum": ["ml.m5.large", "ml.priced.one"]}},
+                resource,
+            )
+
     def test_main_collects_sagemaker(self):
         """sagemaker_api is wired into main."""
         module = _load_update_schemas_from_aws_api()

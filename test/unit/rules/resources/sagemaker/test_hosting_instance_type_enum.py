@@ -28,6 +28,15 @@ def rule():
         # a region whose Price List carries only 45 hosting products
         ("API valid in a thin region", "ml.m6i.4xlarge", ["af-south-1"], 0),
         ("Priced but absent from the API enum", "ml.c7g.medium", ["us-east-1"], 0),
+        ("Current GPU type", "ml.p4d.24xlarge", ["us-east-1"], 0),
+        ("Current GPU type, g5", "ml.g5.xlarge", ["us-east-1"], 0),
+        # retired generations the service refuses (#5080)
+        ("Retired P2, smallest", "ml.p2.xlarge", ["us-east-1"], 1),
+        ("Retired P2, middle", "ml.p2.8xlarge", ["us-east-1"], 1),
+        ("Retired P2, largest", "ml.p2.16xlarge", ["us-east-1"], 1),
+        ("Retired P3, smallest", "ml.p3.2xlarge", ["us-east-1"], 1),
+        ("Retired P3, middle", "ml.p3.8xlarge", ["us-east-1"], 1),
+        ("Retired P3, largest", "ml.p3.16xlarge", ["us-east-1"], 1),
         ("Size the API does not list", "ml.m8g.32xlarge", ["us-east-2"], 1),
         ("Not an instance type", "ml.m8g.nano", ["us-east-2"], 1),
     ],
