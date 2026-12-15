@@ -6,6 +6,7 @@ SPDX-License-Identifier: MIT-0
 from copy import copy
 
 import networkx
+
 from cfnlint._typing import RuleMatches
 from cfnlint.graph import Graph
 from cfnlint.rules import CloudFormationLintRule, RuleMatch
@@ -299,7 +300,7 @@ class CircularDependency(CloudFormationLintRule):
                 f"Circular Dependencies for resource {source}. Circular dependency"
                 f" with [{target}]"
             )
-            path = ["Resources", source]
+            path: list[str | int] = ["Resources", source]
             matches.append(RuleMatch(path, message))
 
         return matches
