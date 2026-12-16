@@ -114,8 +114,24 @@ class CircularDependency(CloudFormationLintRule):
                     "RolePath",
                 }
             )
+            # SAM places AWS::Serverless::Api Tags on the generated Stage,
+            # not the RestApi, unless PropagateTags is enabled. Tags is in
+            # the RestApi schema, so the schema check below would otherwise
+            # keep an edge that belongs to the Stage. Globals.Api values
+            # have already been merged into Properties by this point. A
+            # non-boolean PropagateTags (for example an intrinsic) may
+            # resolve to true, so only an unset or false value drops the
+            # edge and anything else keeps it.
+            api_tags_on_stage = (
+                resource_type == "AWS::Serverless::Api"
+                and len(path) > 1
+                and path[0] == "Properties"
+                and path[1] == "Tags"
+                and self._api_tags_on_stage_only(cfn, source)
+            )
             if (
                 role_is_explicit
+                or api_tags_on_stage
                 or len(path) < 2
                 or path[0] != "Properties"
                 or path[1] not in property_cache[resource_type]
@@ -285,6 +301,17 @@ class CircularDependency(CloudFormationLintRule):
                 if len(realizable) == len(requirements):
                     break
         return realizable
+
+    @staticmethod
+    def _api_tags_on_stage_only(cfn: Template, source: str) -> bool:
+        resource = cfn.get_resources().get(source, {})
+        if not isinstance(resource, dict):
+            return False
+        properties = resource.get("Properties", {})
+        if not isinstance(properties, dict):
+            return False
+        propagate_tags = properties.get("PropagateTags", False)
+        return propagate_tags is False
 
     def match(self, cfn: Template) -> RuleMatches:
         matches = []
