@@ -145,3 +145,85 @@ def test_cfn_region_schema_all_of_missing_region(instance, expected_count):
         assert errs[0].message.endswith(
             "in any region with data for this check (no data for 'us-iso-east-1')"
         )
+
+
+def _repeated_if_schema(first_region_values, second_region_values):
+    # The RDS instance class files repeat identical "if" items within a
+    # region, so each region here holds one item per value list given.
+    def region_schema(value_lists):
+        return {
+            "allOf": [
+                {
+                    "if": {
+                        "properties": {
+                            "Engine": {"const": "oracle-se2"},
+                            "LicenseModel": {"const": "bring-your-own-license"},
+                        },
+                        "required": ["Engine", "LicenseModel", "Class"],
+                    },
+                    "then": {
+                        "properties": {"Class": {"enum": values}},
+                    },
+                }
+                for values in value_lists
+            ]
+        }
+
+    return {
+        "af-south-1": region_schema(first_region_values),
+        "us-east-1": region_schema(second_region_values),
+    }
+
+
+class _AllOfRepeatedIf(CfnLintJsonSchemaRegional):
+    id = "EXXXX"
+    shortdesc = "Rule to create errors"
+    description = "Rule to create errors"
+
+    def __init__(self, schema) -> None:
+        super().__init__([], None, True)
+        self._schema = schema
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        # Repeated "if" items on both sides, as in the RDS files.
+        _repeated_if_schema([["db.foo"], ["db.foo"]], [["db.foo", "db.bar"]] * 2),
+        # Repeated only in the first region.
+        _repeated_if_schema([["db.foo"], ["db.foo"]], [["db.bar"]]),
+        # Repeated only in a later region.
+        _repeated_if_schema([["db.foo"]], [["db.bar"], ["db.bar"]]),
+    ],
+)
+@pytest.mark.parametrize(
+    "instance,expected_count",
+    [
+        # db.bar is valid only outside the first region; every repeated
+        # item must receive the union or allOf rejects it.
+        (
+            {
+                "Class": "db.bar",
+                "Engine": "oracle-se2",
+                "LicenseModel": "bring-your-own-license",
+            },
+            0,
+        ),
+        (
+            {
+                "Class": "db.baz",
+                "Engine": "oracle-se2",
+                "LicenseModel": "bring-your-own-license",
+            },
+            1,
+        ),
+    ],
+)
+def test_cfn_region_schema_all_of_repeated_if_missing_region(
+    schema, instance, expected_count
+):
+    context = Context(["us-iso-east-1"])
+    validator = CfnTemplateValidator(schema={}, context=context)
+
+    errs = list(_AllOfRepeatedIf(schema).validate(validator, [], instance, {}))
+    assert len(errs) == expected_count

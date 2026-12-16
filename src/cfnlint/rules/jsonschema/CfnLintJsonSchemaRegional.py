@@ -27,7 +27,12 @@ def _union_schema(left: Any, right: Any) -> Any:
     enum union. The RDS instance class schemas are allOf lists of if/then
     pairs keyed by engine, so list items with an identical "if" are merged
     (unioning the enum in their "then") and items whose condition appears
-    in only one schema are kept as they are.
+    in only one schema are kept as they are. A schema may repeat the same
+    "if" item (the RDS files do, once per engine and license model pair),
+    so every matching item on both sides is merged: merging into only the
+    first match would leave the later duplicates holding just the first
+    region's enum, and allOf would then reject values that are valid in
+    other regions.
     """
     if left == right:
         return left
@@ -50,6 +55,7 @@ def _union_schema(left: Any, right: Any) -> Any:
     if isinstance(left, list) and isinstance(right, list):
         merged_list = list(left)
         for item in right:
+            matched = False
             for index, existing in enumerate(merged_list):
                 if (
                     isinstance(existing, dict)
@@ -58,11 +64,17 @@ def _union_schema(left: Any, right: Any) -> Any:
                     and existing.get("if") == item.get("if")
                 ):
                     merged_list[index] = _union_schema(existing, item)
-                    break
-            else:
-                if item not in merged_list:
-                    merged_list.append(item)
-        return merged_list
+                    matched = True
+            if not matched and item not in merged_list:
+                merged_list.append(item)
+        # Repeated "if" items that received the same union are now exact
+        # duplicates; keeping one copy preserves the meaning and avoids
+        # reporting the same error once per duplicate.
+        deduped: list[Any] = []
+        for item in merged_list:
+            if item not in deduped:
+                deduped.append(item)
+        return deduped
     return left
 
 
