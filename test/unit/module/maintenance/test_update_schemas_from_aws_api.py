@@ -279,6 +279,41 @@ class TestSageMakerInstanceTypes(BaseTestCase):
         sagemaker_api.assert_called_once_with()
 
 
+class TestDbInstanceEngineVersionPrefixes(BaseTestCase):
+    """RDS resolves a SQL Server major version to a recent release.
+
+    write_db_instance must derive the major-only value (such as 16.00)
+    for every sqlserver-* engine from its full versions, so E3691 does
+    not flag it (issue 5174). RDS Custom engines keep full versions only.
+    """
+
+    def test_write_db_instance_sqlserver_major_versions(self):
+        module = _load_update_schemas_from_aws_api()
+
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_instance(
+                {
+                    "sqlserver-ex": {"16.00.4305.5.v1": {}, "15.00.4500.2.v1": {}},
+                    "sqlserver-web": {"16.00.4305.5.v1": {}},
+                    "custom-sqlserver-ee": {"16.00.4305.5.v1": {}},
+                }
+            )
+
+        schema = write_output.call_args.args[2]
+        enums = {}
+        for entry in schema["allOf"]:
+            engine = entry["if"]["properties"]["Engine"].get("const")
+            if engine:
+                enums[engine] = entry["then"]["properties"]["EngineVersion"]["enum"]
+
+        self.assertEqual(
+            enums["sqlserver-ex"],
+            ["15.00", "15.00.4500.2.v1", "16.00", "16.00.4305.5.v1"],
+        )
+        self.assertEqual(enums["sqlserver-web"], ["16.00", "16.00.4305.5.v1"])
+        self.assertEqual(enums["custom-sqlserver-ee"], ["16.00.4305.5.v1"])
+
+
 def _deprecated_enums(write_output, engine):
     """Return the deprecated EngineVersion enums written for one engine."""
     enums = []

@@ -252,7 +252,9 @@ def write_db_instance(results):
                 if major_engine_version not in engine_versions:
                     engine_versions.append(major_engine_version)
             engine_versions = sorted(engine_versions)
-        if engine in ("aurora-mysql", "mariadb", "mysql"):
+        if engine in ("aurora-mysql", "mariadb", "mysql") or engine.startswith(
+            "sqlserver-"
+        ):
             for engine_version in engine_versions.copy():
                 sub_engine_version = ".".join(engine_version.split(".")[0:2])
                 if sub_engine_version not in engine_versions:
