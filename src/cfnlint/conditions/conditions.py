@@ -60,7 +60,7 @@ def _find_in_map_true_values(
     if not isinstance(map_name, str):
         return None
     mapping = mappings.get(map_name)
-    if not _is_literal_map(mapping):
+    if not isinstance(mapping, dict) or not _is_literal_map(mapping):
         return None
 
     if (ref := _ref_name(top_key)) is not None and isinstance(second_key, str):
@@ -71,7 +71,7 @@ def _find_in_map_true_values(
         }
     elif (ref := _ref_name(second_key)) is not None and isinstance(top_key, str):
         entry = mapping.get(top_key)
-        if not _is_literal_map(entry):
+        if not isinstance(entry, dict) or not _is_literal_map(entry):
             return None
         lookups = entry
     else:
