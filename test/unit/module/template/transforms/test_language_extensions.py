@@ -1728,3 +1728,83 @@ class TestForEachExpansionLimit(TestCase):
         matches, result = language_extension(Template("", template, ["us-east-1"]))
         self.assertEqual(matches, [])
         self.assertEqual(sorted(result["Resources"]), ["Ba", "Bb"])
+
+
+class TestFnJoinSplit(TestCase):
+    def _template(self, collection):
+        return Template(
+            filename="",
+            template=convert_dict(
+                {
+                    "Transform": ["AWS::LanguageExtensions"],
+                    "Parameters": {
+                        "BuildId": {"Type": "String", "Default": "a1-b2_c3"}
+                    },
+                    "Mappings": {"Names": {"20260101a1b2c3": {"Topics": ["A", "B"]}}},
+                    "Resources": {
+                        "Fn::ForEach::Topics": [
+                            "Name",
+                            collection,
+                            {"Topic${Name}": {"Type": "AWS::SNS::Topic"}},
+                        ]
+                    },
+                }
+            ),
+            regions=["us-east-1"],
+        )
+
+    def _join(self):
+        return {
+            "Fn::Join": [
+                "",
+                [
+                    "20260101",
+                    {
+                        "Fn::Join": [
+                            "",
+                            {
+                                "Fn::Split": [
+                                    "_",
+                                    {
+                                        "Fn::Join": [
+                                            "",
+                                            {"Fn::Split": ["-", {"Ref": "BuildId"}]},
+                                        ]
+                                    },
+                                ]
+                            },
+                        ]
+                    },
+                ],
+            ]
+        }
+
+    def test_join_as_collection_item(self):
+        matches, template = language_extension(self._template([self._join()]))
+        self.assertListEqual(matches, [])
+        self.assertListEqual(list(template["Resources"]), ["Topic20260101a1b2c3"])
+
+    def test_join_as_find_in_map_key(self):
+        collection = {"Fn::FindInMap": ["Names", self._join(), "Topics"]}
+        matches, template = language_extension(self._template(collection))
+        self.assertListEqual(matches, [])
+        self.assertListEqual(list(template["Resources"]), ["TopicA", "TopicB"])
+
+    def test_bad_join_and_split(self):
+        for fn in ["Fn::Join", "Fn::Split"]:
+            with self.assertRaises(_TypeError):
+                _ForEachValue.create({fn: {}})
+            with self.assertRaises(_TypeError):
+                _ForEachValue.create({fn: [","]})
+
+    def test_unresolvable_join_and_split(self):
+        cfn = self._template([])
+        for obj in [
+            {"Fn::Join": [",", {"Ref": "AWS::NoValue"}]},
+            {"Fn::Join": [",", [{"Ref": "AWS::NoValue"}]]},
+            {"Fn::Join": [{"Ref": "AWS::NoValue"}, ["a"]]},
+            {"Fn::Split": [",", {"Ref": "AWS::NoValue"}]},
+            {"Fn::Split": [{"Ref": "AWS::NoValue"}, "a"]},
+        ]:
+            with self.assertRaises(_ResolveError):
+                _ForEachValue.create(obj).value(cfn)
