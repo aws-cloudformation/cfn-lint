@@ -589,6 +589,85 @@ class TestTransform(TestCase):
             template,
         )
 
+    def test_transform_string_values(self):
+        # The identifier is replaced in plain string values inside the
+        # fragment, not only in keys and Fn::Sub strings (issue #5172).
+        template_obj = convert_dict(
+            {
+                "Transform": "AWS::LanguageExtensions",
+                "Resources": {
+                    "Fn::ForEach::Buckets": [
+                        "Name",
+                        ["A", "B"],
+                        {
+                            "Bucket${Name}": {
+                                "Type": "AWS::S3::Bucket",
+                            }
+                        },
+                    ],
+                    "Fn::ForEach::Policies": [
+                        "Name",
+                        ["A", "B"],
+                        {
+                            "Policy${Name}": {
+                                "Type": "AWS::S3::BucketPolicy",
+                                "DependsOn": "Bucket${Name}",
+                                "Properties": {
+                                    "Bucket": {"Ref": "Bucket${Name}"},
+                                },
+                            }
+                        },
+                    ],
+                },
+                "Outputs": {
+                    "Fn::ForEach::BucketOutputs": [
+                        "Name",
+                        ["A", "B"],
+                        {
+                            "Bucket${Name}Arn": {
+                                "Value": {"Fn::GetAtt": "Bucket${Name}.Arn"},
+                                "Export": {"Name": "bucket-${Name}-arn"},
+                            }
+                        },
+                    ]
+                },
+            }
+        )
+        cfn = Template(filename="", template=template_obj, regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        self.assertDictEqual(
+            template,
+            {
+                "Transform": "AWS::LanguageExtensions",
+                "Resources": {
+                    "BucketA": {"Type": "AWS::S3::Bucket"},
+                    "BucketB": {"Type": "AWS::S3::Bucket"},
+                    "PolicyA": {
+                        "Type": "AWS::S3::BucketPolicy",
+                        "DependsOn": "BucketA",
+                        "Properties": {"Bucket": {"Ref": "BucketA"}},
+                    },
+                    "PolicyB": {
+                        "Type": "AWS::S3::BucketPolicy",
+                        "DependsOn": "BucketB",
+                        "Properties": {"Bucket": {"Ref": "BucketB"}},
+                    },
+                },
+                "Outputs": {
+                    "BucketAArn": {
+                        "Value": {"Fn::GetAtt": "BucketA.Arn"},
+                        "Export": {"Name": "bucket-A-arn"},
+                    },
+                    "BucketBArn": {
+                        "Value": {"Fn::GetAtt": "BucketB.Arn"},
+                        "Export": {"Name": "bucket-B-arn"},
+                    },
+                },
+            },
+            template,
+        )
+
     def test_transform_findinmap_function(self):
         template_obj = deepcopy(self.template_obj)
         parameters = {"Key2": {"Type": "String", "Default": "Attributes"}}
