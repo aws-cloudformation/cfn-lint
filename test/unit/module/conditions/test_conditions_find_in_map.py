@@ -41,7 +41,10 @@ class TestFindInMapConditions(TestCase):
         self.assertFalse(self._can_be_true("IsNotProd"))
 
     def test_unresolvable_stays_unknown(self):
-        self.assertTrue(self._can_be_true("IsDynamic"))
+        # IsDynamic looks Name up by a Ref, and no mapping entry has the
+        # value gamma, so it can never be true (issue #5178).  IsMissing
+        # has only literal keys and no such entry, so it stays unknown.
+        self.assertFalse(self._can_be_true("IsDynamic"))
         self.assertTrue(self._can_be_true("IsMissing"))
 
     def test_boolean_values_compare_as_strings(self):
@@ -110,6 +113,121 @@ _ALARM = """
 """
 
 
+_REGION_TEMPLATE = """
+Mappings:
+  RegionSettings:
+    us-east-1:
+      Primary: "true"
+      Secondary: "false"
+      Either: "true"
+    us-west-2:
+      Primary: "false"
+      Secondary: "true"
+      Either: "true"
+Conditions:
+  CreatePrimary: !Equals
+    - !FindInMap [RegionSettings, !Ref "AWS::Region", Primary]
+    - "true"
+  CreateSecondary: !Equals
+    - !FindInMap [RegionSettings, !Ref "AWS::Region", Secondary]
+    - "true"
+  CreateEither: !Equals
+    - !FindInMap [RegionSettings, !Ref "AWS::Region", Either]
+    - "true"
+  IsEast: !Equals [!Ref "AWS::Region", us-east-1]
+  Never: !Equals
+    - !FindInMap [RegionSettings, !Ref "AWS::Region", Primary]
+    - never
+"""
+
+
+class TestFindInMapRefConditions(TestCase):
+    """Fn::Equals on a Fn::FindInMap keyed by a Ref are related through
+    the values that make each of them true (issue #5178)."""
+
+    def setUp(self):
+        self.conditions = Template(
+            "", loads(_REGION_TEMPLATE), ["us-east-1"]
+        ).conditions
+
+    def _scenarios(self, **status):
+        return list(
+            self.conditions.build_scenarios(
+                {name: {value} for name, value in status.items()}
+            )
+        )
+
+    def test_disjoint_lookups_cannot_both_be_true(self):
+        self.assertEqual(self._scenarios(CreatePrimary=True, CreateSecondary=True), [])
+        self.assertTrue(self._scenarios(CreatePrimary=True, CreateSecondary=False))
+        self.assertTrue(self._scenarios(CreatePrimary=False, CreateSecondary=True))
+
+    def test_overlapping_lookups_can_both_be_true(self):
+        self.assertTrue(self._scenarios(CreatePrimary=True, CreateEither=True))
+        self.assertTrue(self._scenarios(CreateSecondary=True, CreateEither=True))
+
+    def test_subset_lookup_implies_the_wider_one(self):
+        self.assertEqual(self._scenarios(CreatePrimary=True, CreateEither=False), [])
+        self.assertTrue(self._scenarios(CreatePrimary=False, CreateEither=True))
+
+    def test_lookup_is_related_to_a_direct_ref_comparison(self):
+        self.assertEqual(self._scenarios(IsEast=True, CreateSecondary=True), [])
+        self.assertTrue(self._scenarios(IsEast=True, CreatePrimary=True))
+
+    def test_lookup_that_never_matches_cannot_be_true(self):
+        self.assertEqual(self._scenarios(Never=True), [])
+        self.assertTrue(self._scenarios(Never=False))
+
+    def test_second_key_ref(self):
+        template = """
+        Parameters:
+          Stage:
+            Type: String
+        Mappings:
+          Flags:
+            Feature:
+              Dev: "true"
+              Prod: "false"
+        Conditions:
+          IsDev: !Equals [!FindInMap [Flags, Feature, !Ref Stage], "true"]
+          IsProdStage: !Equals [!Ref Stage, Prod]
+        """
+        conditions = Template("", loads(template), ["us-east-1"]).conditions
+        self.assertEqual(
+            list(conditions.build_scenarios({"IsDev": {True}, "IsProdStage": {True}})),
+            [],
+        )
+
+    def test_unreadable_mapping_stays_unknown(self):
+        # A non-string mapping value cannot be read as written, so the
+        # solver must not relate the two conditions.
+        template = """
+        Mappings:
+          RegionSettings:
+            us-east-1:
+              Primary: true
+              Secondary: "false"
+            us-west-2:
+              Primary: "false"
+              Secondary: "true"
+        Conditions:
+          CreatePrimary: !Equals
+            - !FindInMap [RegionSettings, !Ref "AWS::Region", Primary]
+            - "true"
+          CreateSecondary: !Equals
+            - !FindInMap [RegionSettings, !Ref "AWS::Region", Secondary]
+            - "true"
+        """
+        conditions = Template("", loads(template), ["us-east-1"]).conditions
+        self.assertTrue(
+            list(
+                conditions.build_scenarios(
+                    {"CreatePrimary": {True}, "CreateSecondary": {True}}
+                )
+            )
+        )
+
+
 class TestFindInMapPrimaryIdentifiers(TestCase):
     def test_e3019_uses_resolved_conditions(self):
         template = (
@@ -136,3 +254,46 @@ Resources:"""
 
         self.assertNotIn("E3019", [match.rule.id for match in lint(template)])
         self.assertIn("E3019", [match.rule.id for match in lint(unconditional)])
+
+    def test_e3019_region_keyed_conditions(self):
+        # Issue #5178: exactly one condition is true in each region the
+        # mapping lists, so the shared AlarmName is used once.
+        template = """
+AWSTemplateFormatVersion: "2010-09-09"
+Mappings:
+  RegionSettings:
+    us-east-1:
+      PrimaryAlarm: "true"
+      SecondaryAlarm: "false"
+    us-west-2:
+      PrimaryAlarm: "false"
+      SecondaryAlarm: "true"
+Conditions:
+  CreatePrimary: !Equals
+    - !FindInMap [RegionSettings, !Ref "AWS::Region", PrimaryAlarm]
+    - "true"
+  CreateSecondary: !Equals
+    - !FindInMap [RegionSettings, !Ref "AWS::Region", SecondaryAlarm]
+    - "true"
+Resources:
+  PrimaryAlarm:
+    Type: AWS::CloudWatch::CompositeAlarm
+    Condition: CreatePrimary
+    Properties:
+      AlarmName: example-e3019-region-key
+      AlarmRule: "FALSE"
+  SecondaryAlarm:
+    Type: AWS::CloudWatch::CompositeAlarm
+    Condition: CreateSecondary
+    Properties:
+      AlarmName: example-e3019-region-key
+      AlarmRule: "FALSE"
+"""
+        self.assertNotIn("E3019", [match.rule.id for match in lint(template)])
+
+        # When the mapping lets both conditions be true in one region the
+        # duplicate is real and still reported.
+        overlapping = template.replace(
+            '      SecondaryAlarm: "false"', '      SecondaryAlarm: "true"', 1
+        )
+        self.assertIn("E3019", [match.rule.id for match in lint(overlapping)])
