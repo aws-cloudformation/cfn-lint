@@ -141,7 +141,10 @@ def is_ipv4_network(instance: object) -> bool:
     if not isinstance(instance, str):
         return True
     try:
-        return bool(ipaddress.IPv4Network(instance))
+        # EC2 canonicalises CIDRs with host bits set (for example
+        # 10.1.2.3/24 is stored as 10.1.2.0/24) instead of rejecting
+        # them, so strict=False: only malformed values fail here.
+        return bool(ipaddress.IPv4Network(instance, strict=False))
     except (ipaddress.AddressValueError, ValueError):
         return False
 
@@ -160,7 +163,9 @@ def is_ipv6_network(instance: object) -> bool:
     if not isinstance(instance, str):
         return True
     try:
-        return bool(ipaddress.IPv6Network(instance))
+        # Same canonicalisation as IPv4: EC2 accepts IPv6 CIDRs with
+        # host bits set and stores the canonical form.
+        return bool(ipaddress.IPv6Network(instance, strict=False))
     except (ipaddress.AddressValueError, ValueError):
         return False
 

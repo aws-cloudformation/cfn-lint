@@ -29,9 +29,18 @@ class TestFormat(unittest.TestCase):
             cfn_format_checker.check("foo", "ipv4")
 
         self.assertIsNone(cfn_format_checker.check("10.0.0.0/24", "ipv4-network"))
+        # EC2 canonicalises CIDRs with host bits set instead of
+        # rejecting them, so these are valid ipv4-network values.
+        self.assertIsNone(cfn_format_checker.check("10.1.2.3/24", "ipv4-network"))
+        self.assertIsNone(cfn_format_checker.check("10.1.2.3/16", "ipv4-network"))
+        self.assertIsNone(cfn_format_checker.check("100.68.0.18/18", "ipv4-network"))
         self.assertIsNone(cfn_format_checker.check({"foo": "bar"}, "ipv4-network"))
         with self.assertRaises(FormatError):
             cfn_format_checker.check("foo", "ipv4-network")
+        with self.assertRaises(FormatError):
+            cfn_format_checker.check("10.0.0.256/24", "ipv4-network")
+        with self.assertRaises(FormatError):
+            cfn_format_checker.check("10.0.0.0/33", "ipv4-network")
 
         self.assertIsNone(
             cfn_format_checker.check("0000:0000:0000:0000:0000:0000:0000:0000", "ipv6")
@@ -41,9 +50,13 @@ class TestFormat(unittest.TestCase):
             cfn_format_checker.check("foo", "ipv6")
 
         self.assertIsNone(cfn_format_checker.check("fd00:10:0:2::/64", "ipv6-network"))
+        # Host bits set are canonicalised by EC2, as with IPv4.
+        self.assertIsNone(cfn_format_checker.check("fd00:10:0:2::1/64", "ipv6-network"))
         self.assertIsNone(cfn_format_checker.check({"foo": "bar"}, "ipv6-network"))
         with self.assertRaises(FormatError):
             cfn_format_checker.check("foo", "ipv6-network")
+        with self.assertRaises(FormatError):
+            cfn_format_checker.check("fd00::/129", "ipv6-network")
 
         self.assertIsNone(cfn_format_checker.check("1970-01-01", "date"))
         self.assertIsNone(cfn_format_checker.check({"foo": "bar"}, "date"))

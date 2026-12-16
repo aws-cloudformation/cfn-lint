@@ -78,8 +78,8 @@ This format validates that the value is a valid log group name, which is a strin
 
 ### ipv4-network
 
-Validates the value against the python implementation of validating an [IPV4 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv4Network)
+Validates the value against the python implementation of validating an [IPV4 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv4Network). A CIDR with host bits set, such as `10.1.2.3/24`, is accepted: EC2 canonicalises it to `10.1.2.0/24` instead of rejecting it.
 
 ### ipv6-network
 
-Validates the value against the python implementation of validating an [IPV6 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv6Network)
+Validates the value against the python implementation of validating an [IPV6 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv6Network). As with IPv4, a CIDR with host bits set is accepted because EC2 canonicalises it.
