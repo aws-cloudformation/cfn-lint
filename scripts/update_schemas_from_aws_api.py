@@ -20,6 +20,8 @@ LOGGER = logging.getLogger("cfnlint")
 
 session = boto3.session.Session()
 config = Config(retries={"max_attempts": 10})
+# Regions the account has not opted in to can hang, so fail fast
+regional_config = Config(connect_timeout=10, retries={"max_attempts": 3})
 rds_client = session.client("rds", region_name="us-east-1", config=config)
 elasticache_client = session.client(
     "elasticache", region_name="us-east-1", config=config
@@ -509,7 +511,7 @@ def rds_api():
 
 
 def get_rds_client(region):
-    return session.client("rds", region_name=region, config=config)
+    return session.client("rds", region_name=region, config=regional_config)
 
 
 def write_neptune_db_instance_class(results):
@@ -522,6 +524,7 @@ def write_neptune_db_instance_class(results):
 
 
 def neptune_api():
+    existing = read_output("aws_neptune_dbinstance", "dbinstanceclass_enum")
     results = {}
     for region in REGIONS:
         LOGGER.info(f"Starting Neptune DB options collection for region {region!r}")
@@ -535,10 +538,13 @@ def neptune_api():
                     db_instance_class = options.get("DBInstanceClass")
                     if db_instance_class:
                         classes.add(db_instance_class)
-        except ClientError as err:
+        except (BotoCoreError, ClientError) as err:
             LOGGER.warning(
                 f"Failed to get Neptune DB options for region {region!r}: {err}"
             )
+            # keep the existing values for a region that cannot be queried
+            if region in existing:
+                results[region] = set(existing[region]["enum"])
             continue
         if classes:
             results[region] = classes

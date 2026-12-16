@@ -8,7 +8,7 @@ from pathlib import Path
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import patch
 
-from botocore.exceptions import ClientError
+from botocore.exceptions import ClientError, ConnectTimeoutError
 
 _ENGINE_VERSIONS = [
     {"Engine": "mysql", "EngineVersion": "8.0.42", "Status": "available"},
@@ -172,6 +172,7 @@ class TestNeptuneDbInstanceClass(BaseTestCase):
                     region_options[region]
                 ),
             ),
+            patch.object(module, "read_output", return_value={}),
             patch.object(module, "write_output") as write_output,
         ):
             module.neptune_api()
@@ -186,6 +187,48 @@ class TestNeptuneDbInstanceClass(BaseTestCase):
                     "enum": ["db.r6g.large", "db.serverless", "db.x2iezn.2xlarge"]
                 },
                 "us-west-2": {"enum": ["db.r6g.large", "db.x2iezn.2xlarge"]},
+            },
+        )
+
+    def test_neptune_api_keeps_existing_data_for_unreachable_region(self):
+        """A region that times out keeps its existing values and the run completes."""
+        module = _load_update_schemas_from_aws_api()
+        region_options = {
+            "us-east-1": [{"DBInstanceClass": "db.r6g.large"}],
+            "me-south-1": ConnectTimeoutError(
+                endpoint_url="https://rds.me-south-1.amazonaws.com/"
+            ),
+            "af-south-1": ClientError(
+                {"Error": {"Code": "InvalidClientTokenId", "Message": "bad token"}},
+                "DescribeOrderableDBInstanceOptions",
+            ),
+        }
+        existing = {
+            "description": "Automatically updated using aws api",
+            "us-east-1": {"enum": ["db.old"]},
+            "me-south-1": {"enum": ["db.r5.large", "db.r6g.large"]},
+        }
+
+        with (
+            patch.object(module, "REGIONS", list(region_options.keys())),
+            patch.object(
+                module,
+                "get_rds_client",
+                side_effect=lambda region: _StubNeptuneRdsClient(
+                    region_options[region]
+                ),
+            ),
+            patch.object(module, "read_output", return_value=existing),
+            patch.object(module, "write_output") as write_output,
+        ):
+            module.neptune_api()
+
+        write_output.assert_called_once_with(
+            "aws_neptune_dbinstance",
+            "dbinstanceclass_enum",
+            {
+                "me-south-1": {"enum": ["db.r5.large", "db.r6g.large"]},
+                "us-east-1": {"enum": ["db.r6g.large"]},
             },
         )
 
