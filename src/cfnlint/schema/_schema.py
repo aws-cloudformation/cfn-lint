@@ -16,11 +16,47 @@ from cfnlint.schema.resolver import RefResolver
 # Can't use a dataclass because its hard to parse in json
 # with optional fields without addtional help
 
+# The enhanced schemas assign ipv4-network/ipv6-network by property name
+# (CidrBlock, CidrIp, DestinationCidrBlock, and similar) to properties
+# whose service canonicalises a CIDR with host bits set instead of
+# rejecting it, so those usages are relaxed to the non-strict formats
+# at load time. The types below are the exception: their CIDR format
+# comes from a manual anyOf patch in the enhanced schemas, not the
+# property-name mapping, and AWS::EC2::PrefixList Entries[].Cidr is
+# verified to reject host bits at deploy time, so they keep the
+# strict formats. Once the enhanced schemas assign the non-strict
+# formats directly, this rewrite is a no-op for them.
+_STRICT_NETWORK_TYPES = frozenset(
+    {
+        "AWS::EC2::IPAMPool",
+        "AWS::EC2::PrefixList",
+        "AWS::EC2::TransitGatewayRoute",
+    }
+)
+_NON_STRICT_NETWORK_FORMATS = {
+    "ipv4-network": "ipv4-network-non-strict",
+    "ipv6-network": "ipv6-network-non-strict",
+}
+
+
+def _relax_network_formats(node: Any) -> None:
+    if isinstance(node, dict):
+        fmt = node.get("format")
+        if fmt in _NON_STRICT_NETWORK_FORMATS:
+            node["format"] = _NON_STRICT_NETWORK_FORMATS[fmt]
+        for value in node.values():
+            _relax_network_formats(value)
+    elif isinstance(node, list):
+        for value in node:
+            _relax_network_formats(value)
+
 
 class Schema:
     def __init__(self, schema: dict[str, Any]) -> None:
         self._schema: dict[str, Any] = schema
         self._type_name: str = schema["typeName"]
+        if self._type_name not in _STRICT_NETWORK_TYPES:
+            _relax_network_formats(self._schema)
         self.resolver: RefResolver = RefResolver.from_schema(schema)
         self._getatts: GetAtts = GetAtts(self)
         self._ref: Ref = Ref(self)
