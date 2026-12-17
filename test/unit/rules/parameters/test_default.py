@@ -49,3 +49,22 @@ class TestDefault(BaseRuleTestCase):
         self.assertEqual(rule.check_min_value("", 10, path), [])
         self.assertEqual(rule.check_min_length("ab", "abc", path), [])
         self.assertEqual(rule.check_max_length("abcdef", 2.5, path), [])
+
+    def test_numeric_checks_skip_unparseable_values(self):
+        """Lists and non-finite numbers are not compared as numbers"""
+        rule = Default()
+        path = ["Parameters", "P", "Default"]
+        self.assertEqual(rule.check_min_value(["1"], 10, path), [])
+        self.assertEqual(rule.check_min_value("NaN", 10, path), [])
+        self.assertEqual(rule.check_max_value("Infinity", 10, path), [])
+
+    def test_allowed_pattern_invalid_regex(self):
+        """An AllowedPattern Python cannot compile is skipped"""
+        rule = Default()
+        path = ["Parameters", "P", "Default"]
+        self.assertEqual(rule.check_allowed_pattern("abc", "(", path), [])
+
+    def test_match_default_value_without_default(self):
+        """A parameter with no Default has nothing to check"""
+        rule = Default()
+        self.assertEqual(rule.match_default_value("P", {"MinValue": 1}, None), [])
