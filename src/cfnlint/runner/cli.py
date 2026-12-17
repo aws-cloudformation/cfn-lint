@@ -248,12 +248,18 @@ class Runner:
             return
 
         if self.config.parameter_files:
+            linted = False
             for parameter_config, matches in expand_parameter_files(self.config):
                 if not parameter_config:
                     yield from matches
                     continue
 
+                linted = True
                 yield from run_template_by_file_paths(parameter_config, self.rules)
+
+            # without a usable parameter file, still lint the templates
+            if linted:
+                return
 
         yield from run_template_by_file_paths(self.config, self.rules)
 
