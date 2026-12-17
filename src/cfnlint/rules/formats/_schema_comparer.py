@@ -30,7 +30,7 @@ _COMPATIBLE_FORMATS: dict[str, str] = {
 def _formats_match(source: str, destination: Any) -> bool:
     if destination is None:
         return False
-    return source == destination or _COMPATIBLE_FORMATS.get(source) == destination
+    return bool(source == destination or _COMPATIBLE_FORMATS.get(source) == destination)
 
 
 def _any_of(
