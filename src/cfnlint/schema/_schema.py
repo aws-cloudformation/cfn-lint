@@ -28,6 +28,7 @@ from cfnlint.schema.resolver import RefResolver
 # non-strict formats directly, this rewrite can be removed.
 _NON_STRICT_NETWORK_TYPES = frozenset(
     {
+        "AWS::EC2::LocalGatewayRoute",
         "AWS::EC2::NetworkAclEntry",
         "AWS::EC2::Route",
         "AWS::EC2::SecurityGroup",

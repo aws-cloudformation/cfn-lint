@@ -345,7 +345,6 @@ def _cidr_schema(type_name):
     [
         "AWS::EC2::ClientVpnRoute",
         "AWS::EC2::IPAMPool",
-        "AWS::EC2::LocalGatewayRoute",
         "AWS::EC2::PrefixList",
         "AWS::EC2::TransitGatewayMeteringPolicyEntry",
         "AWS::EC2::TransitGatewayRoute",
