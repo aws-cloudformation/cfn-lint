@@ -97,6 +97,16 @@ class TestMergeConfigs(unittest.TestCase):
             },
         )
 
+    def test_merge_dicts_priority(self):
+        """Command line beats template, template beats config file"""
+        result = _merge_configs(
+            {"a": "cli"},
+            {"a": "template", "b": "template"},
+            {"a": "file", "b": "file", "c": "file"},
+            None,
+        )
+        self.assertEqual(result, {"a": "cli", "b": "template", "c": "file"})
+
     def test_merge_non_list_non_dict(self):
         """Test merging when cli_value is neither list nor dict"""
         cli_value = "string"
