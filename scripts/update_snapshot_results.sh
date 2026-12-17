@@ -69,6 +69,7 @@ run_lint "$TEMPLATES_DIR/integration/formats.yaml" "$RESULTS_DIR/integration/for
 run_lint "$TEMPLATES_DIR/integration/aws-ec2-networkinterface.yaml" "$RESULTS_DIR/integration/aws-ec2-networkinterface_yaml.json"
 run_lint "$TEMPLATES_DIR/integration/aws-ec2-instance.yaml" "$RESULTS_DIR/integration/aws-ec2-instance_yaml.json"
 run_lint "$TEMPLATES_DIR/integration/aws-ec2-launchtemplate.yaml" "$RESULTS_DIR/integration/aws-ec2-launchtemplate_yaml.json"
+run_lint "$TEMPLATES_DIR/integration/network-host-bits.yaml" "$RESULTS_DIR/integration/network-host-bits_yaml.json"
 run_lint "$TEMPLATES_DIR/integration/aws-ec2-subnet.yaml" "$RESULTS_DIR/integration/aws-ec2-subnet_yaml.json"
 run_lint "$TEMPLATES_DIR/integration/aws-dynamodb-table.yaml" "$RESULTS_DIR/integration/aws-dynamodb-table_yaml.json"
 run_lint "$TEMPLATES_DIR/integration/custom-resources.yaml" "$RESULTS_DIR/integration/custom-resources_yaml.json"
