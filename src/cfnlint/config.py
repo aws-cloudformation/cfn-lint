@@ -1040,6 +1040,10 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
         if isinstance(filenames, str):
             filenames = [filenames]
 
+        # a single dash is the usual way to ask for standard input
+        if filenames == ["-"]:
+            return None
+
         ignore_templates = self._ignore_templates()
         all_filenames.extend(self._glob_filenames(filenames))
 
