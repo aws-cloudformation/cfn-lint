@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["crates/cfn-lint-rs"]
+
+[workspace.dependencies]
+indexmap = "2"
+serde_json = "1"
+thiserror = "2"
+
+# Warn locally so `cargo build` stays usable during development; CI escalates
+# these to errors with `cargo clippy -- -D warnings`.
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+# The extension ships in a wheel; prefer size and predictable builds over the
+# last few percent of speed.
+codegen-units = 1
+lto = "thin"
