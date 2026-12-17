@@ -100,7 +100,7 @@ Resources:
     Type: AWS::EC2::SubnetCidrBlock
     Properties:
       SubnetId: !Ref Subnet
-      Ipv6CidrBlock: 2600:1f10:426e:f602::1/64
+      Ipv6CidrBlock: 2600:1f10::1/12
   DBSecurityGroup:
     Type: AWS::RDS::DBSecurityGroup
     Properties:
@@ -131,3 +131,38 @@ Resources:
       MeteredAccount: source-attachment-owner
       SourceCidrBlock: 10.1.2.3/24
       DestinationCidrBlock: 10.1.2.3/24
+  RedshiftClusterSecurityGroupIngress:
+    Type: AWS::Redshift::ClusterSecurityGroupIngress
+    Properties:
+      ClusterSecurityGroupName: example
+      CIDRIP: 10.1.2.3/24
+  FmsPolicy:
+    Type: AWS::FMS::Policy
+    Properties:
+      PolicyName: host-bits
+      RemediationEnabled: false
+      ResourceType: AWS::EC2::Subnet
+      ExcludeResourceTags: false
+      SecurityServicePolicyData:
+        Type: NETWORK_ACL_COMMON
+        ManagedServiceData: '{"type":"NETWORK_ACL_COMMON"}'
+        PolicyOption:
+          NetworkAclCommonPolicy:
+            NetworkAclEntrySet:
+              ForceRemediateForFirstEntries: false
+              ForceRemediateForLastEntries: false
+              FirstEntries:
+                - Protocol: "6"
+                  Egress: false
+                  RuleAction: allow
+                  CidrBlock: 10.1.2.3/24
+                - Protocol: "6"
+                  Egress: true
+                  RuleAction: allow
+                  Ipv6CidrBlock: 2600:1f10::1/12
+  LocalGatewayRoute:
+    Type: AWS::EC2::LocalGatewayRoute
+    Properties:
+      DestinationCidrBlock: 10.1.2.3/24
+      LocalGatewayRouteTableId: lgw-rtb-0123456789abcdef0
+      LocalGatewayVirtualInterfaceGroupId: lgw-vif-grp-0123456789abcdef0

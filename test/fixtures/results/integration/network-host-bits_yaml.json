@@ -27,7 +27,7 @@
     },
     {
         "Filename": "test/fixtures/templates/integration/network-host-bits.yaml",
-        "Id": "b436922d-6823-b17c-8cc9-bf56b484eaf1",
+        "Id": "7c8337a7-63ee-c60f-a27e-f5d565307867",
         "Level": "Informational",
         "Location": {
             "End": {
@@ -43,7 +43,7 @@
                 "LineNumber": 2
             }
         },
-        "Message": "These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: Vpc (AWS::EC2::VPC), Subnet (AWS::EC2::Subnet), VpcCidrBlock (AWS::EC2::VPCCidrBlock), SecurityGroup (AWS::EC2::SecurityGroup), SecurityGroupIngress (AWS::EC2::SecurityGroupIngress), SecurityGroupEgress (AWS::EC2::SecurityGroupEgress), NetworkAcl (AWS::EC2::NetworkAcl), NetworkAclEntry (AWS::EC2::NetworkAclEntry), RouteTable (AWS::EC2::RouteTable), Route (AWS::EC2::Route), PrefixList (AWS::EC2::PrefixList), CidrCollection (AWS::Route53::CidrCollection), TrafficMirrorFilter (AWS::EC2::TrafficMirrorFilter), TrafficMirrorFilterRule (AWS::EC2::TrafficMirrorFilterRule), SubnetCidrBlock (AWS::EC2::SubnetCidrBlock), DBSecurityGroup (AWS::RDS::DBSecurityGroup), DBSecurityGroupIngress (AWS::RDS::DBSecurityGroupIngress), ClientVpnRoute (AWS::EC2::ClientVpnRoute), VpnConnectionRoute (AWS::EC2::VPNConnectionRoute), TransitGatewayMeteringPolicyEntry (AWS::EC2::TransitGatewayMeteringPolicyEntry). For each listed resource, add Metadata.com.aws.cloudformation.Context. Set 'why' to the resource's purpose or design rationale. If the rationale is not documented, set trust to {src: infer, conf: low, note: \"rationale not documented\"} instead of guessing. Add 'must' as a list only for known constraints whose violation would break the system; otherwise omit it. Leave unlisted resources unchanged.",
+        "Message": "These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: Vpc (AWS::EC2::VPC), Subnet (AWS::EC2::Subnet), VpcCidrBlock (AWS::EC2::VPCCidrBlock), SecurityGroup (AWS::EC2::SecurityGroup), SecurityGroupIngress (AWS::EC2::SecurityGroupIngress), SecurityGroupEgress (AWS::EC2::SecurityGroupEgress), NetworkAcl (AWS::EC2::NetworkAcl), NetworkAclEntry (AWS::EC2::NetworkAclEntry), RouteTable (AWS::EC2::RouteTable), Route (AWS::EC2::Route), PrefixList (AWS::EC2::PrefixList), CidrCollection (AWS::Route53::CidrCollection), TrafficMirrorFilter (AWS::EC2::TrafficMirrorFilter), TrafficMirrorFilterRule (AWS::EC2::TrafficMirrorFilterRule), SubnetCidrBlock (AWS::EC2::SubnetCidrBlock), DBSecurityGroup (AWS::RDS::DBSecurityGroup), DBSecurityGroupIngress (AWS::RDS::DBSecurityGroupIngress), ClientVpnRoute (AWS::EC2::ClientVpnRoute), VpnConnectionRoute (AWS::EC2::VPNConnectionRoute), TransitGatewayMeteringPolicyEntry (AWS::EC2::TransitGatewayMeteringPolicyEntry), RedshiftClusterSecurityGroupIngress (AWS::Redshift::ClusterSecurityGroupIngress), FmsPolicy (AWS::FMS::Policy), LocalGatewayRoute (AWS::EC2::LocalGatewayRoute). For each listed resource, add Metadata.com.aws.cloudformation.Context. Set 'why' to the resource's purpose or design rationale. If the rationale is not documented, set trust to {src: infer, conf: low, note: \"rationale not documented\"} instead of guessing. Add 'must' as a list only for known constraints whose violation would break the system; otherwise omit it. Leave unlisted resources unchanged.",
         "ParentId": null,
         "Rule": {
             "Description": "Check for a machine-readable Metadata.com.aws.cloudformation.Context block on the template and on architecture-relevant resources. Incidental framework resources, subordinate types such as AWS::Logs::LogGroup, and resource policies (AWS::IAM::Policy, BucketPolicy, TopicPolicy, QueuePolicy, Lambda::Permission) are not expected to carry one.",
@@ -340,6 +340,35 @@
             "Start": {
                 "ColumnNumber": 7,
                 "LineNumber": 133
+            }
+        },
+        "Message": "'10.1.2.3/24' is not a 'ipv4-network'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Making sure that resources properties are properly configured",
+            "Id": "E3002",
+            "ShortDescription": "Resource properties are invalid",
+            "Source": "https://github.com/aws-cloudformation/cfn-lint/blob/main/docs/cfn-schema-specification.md#properties"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/network-host-bits.yaml",
+        "Id": "0eb18cf9-4689-bc76-05a5-afdbd1137c14",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 27,
+                "LineNumber": 166
+            },
+            "Path": [
+                "Resources",
+                "LocalGatewayRoute",
+                "Properties",
+                "DestinationCidrBlock"
+            ],
+            "Start": {
+                "ColumnNumber": 7,
+                "LineNumber": 166
             }
         },
         "Message": "'10.1.2.3/24' is not a 'ipv4-network'",
