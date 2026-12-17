@@ -113,6 +113,13 @@ class TestQuickStartTemplates(BaseCliTestCase):
             "exit_code": 10,
         },
         {
+            "filename": "test/fixtures/templates/integration/network-host-bits.yaml",
+            "results_filename": (
+                "test/fixtures/results/integration/network-host-bits_yaml.json"
+            ),
+            "exit_code": 10,
+        },
+        {
             "filename": "test/fixtures/templates/integration/aws-ec2-subnet.yaml",
             "results_filename": (
                 "test/fixtures/results/integration/aws-ec2-subnet_yaml.json"
