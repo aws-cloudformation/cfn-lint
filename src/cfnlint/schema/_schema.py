@@ -34,8 +34,11 @@ _NON_STRICT_NETWORK_TYPES = frozenset(
         "AWS::EC2::SecurityGroupEgress",
         "AWS::EC2::SecurityGroupIngress",
         "AWS::EC2::Subnet",
+        "AWS::EC2::SubnetCidrBlock",
         "AWS::EC2::VPC",
         "AWS::EC2::VPCCidrBlock",
+        "AWS::RDS::DBSecurityGroup",
+        "AWS::RDS::DBSecurityGroupIngress",
     }
 )
 _NON_STRICT_NETWORK_FORMATS = {

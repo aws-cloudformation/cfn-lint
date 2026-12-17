@@ -343,10 +343,13 @@ def _cidr_schema(type_name):
 @pytest.mark.parametrize(
     "type_name",
     [
+        "AWS::EC2::ClientVpnRoute",
         "AWS::EC2::IPAMPool",
         "AWS::EC2::PrefixList",
+        "AWS::EC2::TransitGatewayMeteringPolicyEntry",
         "AWS::EC2::TransitGatewayRoute",
         "AWS::EC2::TrafficMirrorFilterRule",
+        "AWS::EC2::VPNConnectionRoute",
         "AWS::Route53::CidrCollection",
     ],
 )

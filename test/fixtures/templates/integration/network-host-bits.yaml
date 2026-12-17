@@ -96,3 +96,38 @@ Resources:
       RuleAction: accept
       SourceCidrBlock: 10.1.2.3/24
       DestinationCidrBlock: 10.1.2.3/24
+  SubnetCidrBlock:
+    Type: AWS::EC2::SubnetCidrBlock
+    Properties:
+      SubnetId: !Ref Subnet
+      Ipv6CidrBlock: 2600:1f10:426e:f602::1/64
+  DBSecurityGroup:
+    Type: AWS::RDS::DBSecurityGroup
+    Properties:
+      GroupDescription: host bits
+      DBSecurityGroupIngress:
+        - CIDRIP: 10.1.2.3/24
+  DBSecurityGroupIngress:
+    Type: AWS::RDS::DBSecurityGroupIngress
+    Properties:
+      DBSecurityGroupName: !Ref DBSecurityGroup
+      CIDRIP: 10.1.2.3/24
+  ClientVpnRoute:
+    Type: AWS::EC2::ClientVpnRoute
+    Properties:
+      ClientVpnEndpointId: cvpn-endpoint-0123456789abcdef0
+      DestinationCidrBlock: 10.1.2.3/24
+      TargetVpcSubnetId: !Ref Subnet
+  VpnConnectionRoute:
+    Type: AWS::EC2::VPNConnectionRoute
+    Properties:
+      VpnConnectionId: vpn-0123456789abcdef0
+      DestinationCidrBlock: 10.1.2.3/24
+  TransitGatewayMeteringPolicyEntry:
+    Type: AWS::EC2::TransitGatewayMeteringPolicyEntry
+    Properties:
+      TransitGatewayMeteringPolicyId: tgw-mp-0123456789abcdef0
+      PolicyRuleNumber: 1
+      MeteredAccount: source-attachment-owner
+      SourceCidrBlock: 10.1.2.3/24
+      DestinationCidrBlock: 10.1.2.3/24
