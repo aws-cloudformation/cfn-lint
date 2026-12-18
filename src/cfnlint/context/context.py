@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any, Deque, Iterator, Set, Tuple
 
 import regex as re
 
+from cfnlint.conditions._utils import equals_string
 from cfnlint.context._mappings import Mappings
 from cfnlint.context.conditions._conditions import Conditions
 from cfnlint.context.parameters import ParameterSet
@@ -426,17 +427,20 @@ class Parameter(_Ref):
     def default_value(self) -> Iterator[Tuple[str | list[str], deque]]:
         if self.default is not None:
             if isinstance(self.default, list):
-                yield [str(x) for x in self.default], deque(["Default"])
+                yield [equals_string(x) for x in self.default], deque(["Default"])
             else:
-                yield str(self.default), deque(["Default"])
+                yield equals_string(self.default), deque(["Default"])
 
     def ref_value(self, context: Context) -> Iterator[Tuple[Any, deque]]:
         if self.allowed_values:
             for i, allowed_value in enumerate(self.allowed_values):
                 if isinstance(allowed_value, list):
-                    yield [str(x) for x in allowed_value], deque(["AllowedValues", i])
+                    yield (
+                        [equals_string(x) for x in allowed_value],
+                        deque(["AllowedValues", i]),
+                    )
                 else:
-                    yield str(allowed_value), deque(["AllowedValues", i])
+                    yield equals_string(allowed_value), deque(["AllowedValues", i])
             # assume default is an allowed value so we skip it
             return
 

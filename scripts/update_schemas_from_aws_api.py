@@ -14,10 +14,14 @@ import boto3
 from botocore.client import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
+from cfnlint.helpers import REGIONS
+
 LOGGER = logging.getLogger("cfnlint")
 
 session = boto3.session.Session()
 config = Config(retries={"max_attempts": 10})
+# Regions the account has not opted in to can hang, so fail fast
+regional_config = Config(connect_timeout=10, retries={"max_attempts": 3})
 rds_client = session.client("rds", region_name="us-east-1", config=config)
 elasticache_client = session.client(
     "elasticache", region_name="us-east-1", config=config
@@ -250,7 +254,9 @@ def write_db_instance(results):
                 if major_engine_version not in engine_versions:
                     engine_versions.append(major_engine_version)
             engine_versions = sorted(engine_versions)
-        if engine in ("aurora-mysql", "mariadb", "mysql"):
+        if engine in ("aurora-mysql", "mariadb", "mysql") or engine.startswith(
+            "sqlserver-"
+        ):
             for engine_version in engine_versions.copy():
                 sub_engine_version = ".".join(engine_version.split(".")[0:2])
                 if sub_engine_version not in engine_versions:
@@ -334,7 +340,7 @@ def write_db_instance_version_dbinstanceclass(results):
     def _create_schema(engine, engine_version, db_instance_classes):
         v_parts = engine_version.split(".")
         engine_pattern = (
-            f"^({v_parts[0]}\.{v_parts[1]}\..+|{v_parts[0]}\.{v_parts[1]})$"
+            rf"^({v_parts[0]}\.{v_parts[1]}\..+|{v_parts[0]}\.{v_parts[1]})$"
         )
         return {
             "if": {
@@ -504,6 +510,48 @@ def rds_api():
     write_db_instance_version_dbinstanceclass(results_db_instance_class)
 
 
+def get_rds_client(region):
+    return session.client("rds", region_name=region, config=regional_config)
+
+
+def write_neptune_db_instance_class(results):
+    schema = {}
+    for region, instance_classes in sorted(results.items()):
+        if instance_classes:
+            schema[region] = {"enum": sorted(instance_classes)}
+
+    write_output("aws_neptune_dbinstance", "dbinstanceclass_enum", schema)
+
+
+def neptune_api():
+    existing = read_output("aws_neptune_dbinstance", "dbinstanceclass_enum")
+    results = {}
+    for region in REGIONS:
+        LOGGER.info(f"Starting Neptune DB options collection for region {region!r}")
+        region_client = get_rds_client(region)
+        classes = set()
+        try:
+            for page in region_client.get_paginator(
+                "describe_orderable_db_instance_options"
+            ).paginate(Engine="neptune"):
+                for options in page.get("OrderableDBInstanceOptions", []):
+                    db_instance_class = options.get("DBInstanceClass")
+                    if db_instance_class:
+                        classes.add(db_instance_class)
+        except (BotoCoreError, ClientError) as err:
+            LOGGER.warning(
+                f"Failed to get Neptune DB options for region {region!r}: {err}"
+            )
+            # keep the existing values for a region that cannot be queried
+            if region in existing:
+                results[region] = set(existing[region]["enum"])
+            continue
+        if classes:
+            results[region] = classes
+
+    write_neptune_db_instance_class(results)
+
+
 def get_ec2_instance_types(region):
     """Instance types EC2 offers in a region (#4748, #5072)"""
     client = session.client("ec2", region_name=region, config=config)
@@ -636,6 +684,8 @@ def main():
     configure_logging()
     LOGGER.info("Starting RDS data collection")
     rds_api()
+    LOGGER.info("Starting Neptune data collection")
+    neptune_api()
     LOGGER.info("Starting Elasticache data collection")
     elasticache_api()
     LOGGER.info("Starting EC2 data collection")

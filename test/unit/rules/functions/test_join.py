@@ -3,10 +3,12 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
+import json
 from collections import deque
 
 import pytest
 
+from cfnlint.api import lint
 from cfnlint.jsonschema import ValidationError
 from cfnlint.rules.functions.Join import Join
 
@@ -140,6 +142,50 @@ def rule():
             [],
         ),
         (
+            "Valid Fn::Join with Fn::ToJsonString item",
+            {
+                "Fn::Join": [
+                    "",
+                    [
+                        "config=",
+                        {
+                            "Fn::ToJsonString": {
+                                "region": {"Ref": "AWS::Region"},
+                            }
+                        },
+                    ],
+                ]
+            },
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Invalid Fn::Join with a non string item",
+            {"Fn::Join": ["-", [{"Fn::GetAZs": ""}]]},
+            {"type": "string"},
+            [
+                ValidationError(
+                    "{'Fn::GetAZs': ''} is not of type 'string'",
+                    path=deque(["Fn::Join", 1, 0]),
+                    schema_path=deque(
+                        [
+                            "cfnContext",
+                            "schema",
+                            "prefixItems",
+                            1,
+                            "cfnContext",
+                            "schema",
+                            "items",
+                            "cfnContext",
+                            "schema",
+                            "type",
+                        ]
+                    ),
+                    validator="fn_join",
+                ),
+            ],
+        ),
+        (
             "Invalid Fn::Join with an invalid function",
             {"Fn::Join": ["-", [{"Fn::Split": ["-", {"Ref": "MyResource"}]}]]},
             {"type": "string"},
@@ -171,3 +217,60 @@ def rule():
 def test_validate(name, instance, schema, expected, rule, validator):
     errs = list(rule.fn_join(validator, schema, instance, {}))
     assert errs == expected, f"Test {name!r} got {errs!r}"
+
+
+def test_join_tojsonstring_item_in_template():
+    # Fn::ToJsonString as a Fn::Join item is valid both under
+    # Fn::Base64 (E1021) and as a property value (E1022)
+    template = {
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Transform": "AWS::LanguageExtensions",
+        "Resources": {
+            "LaunchTemplate": {
+                "Type": "AWS::EC2::LaunchTemplate",
+                "Properties": {
+                    "LaunchTemplateData": {
+                        "UserData": {
+                            "Fn::Base64": {
+                                "Fn::Join": [
+                                    "",
+                                    [
+                                        "#!/bin/bash\n",
+                                        {
+                                            "Fn::ToJsonString": {
+                                                "name": "example",
+                                                "paths": ["/var/log", "/tmp"],
+                                            }
+                                        },
+                                        "\n",
+                                    ],
+                                ]
+                            }
+                        }
+                    }
+                },
+            },
+            "JoinParameter": {
+                "Type": "AWS::SSM::Parameter",
+                "Properties": {
+                    "Type": "String",
+                    "Value": {
+                        "Fn::Join": [
+                            "",
+                            [
+                                "config=",
+                                {
+                                    "Fn::ToJsonString": {
+                                        "region": {"Ref": "AWS::Region"},
+                                        "launchTemplate": {"Ref": "LaunchTemplate"},
+                                    }
+                                },
+                            ],
+                        ]
+                    },
+                },
+            },
+        },
+    }
+    matches = lint(json.dumps(template), regions=["us-east-1"])
+    assert [m.rule.id for m in matches if m.rule.id in ("E1021", "E1022")] == []

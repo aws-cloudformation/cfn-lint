@@ -272,6 +272,23 @@ class TestCli(BaseTestCase):
 
     @patch("fileinput.input")
     @patch("sys.stdin.isatty")
+    def test_templates_with_stdin_dash(self, mock_isatty, mock_fileinput):
+        template = {"Resources": {"Bucket": {"Type": "AWS::S3::Bucket"}}}
+
+        mock_fileinput.return_value = StringIO(format_json_string(template))
+        mock_isatty.return_value = False
+
+        self.assertIsNone(ConfigMixIn(["-"]).templates)
+
+        runner = Runner(ConfigMixIn(["-"]))
+
+        with self.assertRaises(SystemExit) as e:
+            runner.cli()
+
+        self.assertEqual(e.exception.code, 0)
+
+    @patch("fileinput.input")
+    @patch("sys.stdin.isatty")
     def test_templates_with_stdin_with_bad_syntax(self, mock_isatty, mock_fileinput):
         template = "{"
 

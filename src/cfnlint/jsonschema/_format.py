@@ -141,7 +141,21 @@ def is_ipv4_network(instance: object) -> bool:
     if not isinstance(instance, str):
         return True
     try:
+        # Strict: the address must be the network address. Properties
+        # that canonicalise host bits use ipv4-network-non-strict.
         return bool(ipaddress.IPv4Network(instance))
+    except (ipaddress.AddressValueError, ValueError):
+        return False
+
+
+def is_ipv4_network_non_strict(instance: object) -> bool:
+    if not isinstance(instance, str):
+        return True
+    try:
+        # EC2 canonicalises CIDRs with host bits set (for example
+        # 10.1.2.3/24 is stored as 10.1.2.0/24) instead of rejecting
+        # them, so strict=False: only malformed values fail here.
+        return bool(ipaddress.IPv4Network(instance, strict=False))
     except (ipaddress.AddressValueError, ValueError):
         return False
 
@@ -161,6 +175,17 @@ def is_ipv6_network(instance: object) -> bool:
         return True
     try:
         return bool(ipaddress.IPv6Network(instance))
+    except (ipaddress.AddressValueError, ValueError):
+        return False
+
+
+def is_ipv6_network_non_strict(instance: object) -> bool:
+    if not isinstance(instance, str):
+        return True
+    try:
+        # Same canonicalisation as IPv4: EC2 accepts IPv6 CIDRs with
+        # host bits set and stores the canonical form.
+        return bool(ipaddress.IPv6Network(instance, strict=False))
     except (ipaddress.AddressValueError, ValueError):
         return False
 
@@ -196,8 +221,16 @@ cfn_format_checker = FormatChecker(
         "email": (is_email, ()),
         "ipv4": (is_ipv4, ipaddress.AddressValueError),
         "ipv4-network": (is_ipv4_network, ipaddress.AddressValueError),
+        "ipv4-network-non-strict": (
+            is_ipv4_network_non_strict,
+            ipaddress.AddressValueError,
+        ),
         "ipv6": (is_ipv6, ipaddress.AddressValueError),
         "ipv6-network": (is_ipv6_network, ipaddress.AddressValueError),
+        "ipv6-network-non-strict": (
+            is_ipv6_network_non_strict,
+            ipaddress.AddressValueError,
+        ),
         "regex": (is_regex, re.error),
         "time": (is_time, ()),
     }

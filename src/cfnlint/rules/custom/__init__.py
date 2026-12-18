@@ -5,8 +5,11 @@ SPDX-License-Identifier: MIT-0
 
 # pylint: disable=cyclic-import
 import json
+import re
 
 import cfnlint.rules.custom.Operators
+
+_LEVEL = re.compile(r"\s+(?P<level>WARN|ERROR)(?:\s+(?P<message>.*))?$")
 
 
 # pylint: disable=too-many-return-statements
@@ -20,15 +23,13 @@ def make_rule(line, lineNumber):
         except ValueError:
             return raw_value
 
-    def set_arguments(argument, error):
-        raw_value = argument.split(error)
+    def set_arguments(argument, level_match):
+        raw_value = argument[: level_match.start()]
         if operator in ("IN", "NOT_IN"):
-            value = process_sets(raw_value[0])
+            value = process_sets(raw_value)
         else:
-            value = raw_value[0]
-        error_message = None
-        if len(raw_value) > 1:
-            error_message = raw_value[1].strip().strip('"')
+            value = raw_value
+        error_message = (level_match.group("message") or "").strip().strip('"')
         return value, error_message
 
     def process_sets(raw_value):
@@ -52,12 +53,11 @@ def make_rule(line, lineNumber):
             operator = line[2]
             value = None
             error_message = None
-            if "WARN" in line[3]:
-                error_level = "W"
-                value, error_message = set_arguments(line[3], "WARN")
-            elif "ERROR" in line[3]:
-                error_level = "E"
-                value, error_message = set_arguments(line[3], "ERROR")
+            # the level is a separate word after a non-empty value
+            level_match = _LEVEL.search(line[3])
+            if level_match:
+                error_level = "W" if level_match.group("level") == "WARN" else "E"
+                value, error_message = set_arguments(line[3], level_match)
             else:
                 if operator in ("IN", "NOT_IN"):
                     value = process_sets(line[3])

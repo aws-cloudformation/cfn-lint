@@ -78,8 +78,16 @@ This format validates that the value is a valid log group name, which is a strin
 
 ### ipv4-network
 
-Validates the value against the python implementation of validating an [IPV4 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv4Network)
+Validates the value against the python implementation of validating an [IPV4 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv4Network). The address must be the network address: a CIDR with host bits set, such as `10.1.2.3/24`, is not valid. This is the format for properties that reject host bits, such as `AWS::EC2::PrefixList` `Entries[].Cidr`.
+
+### ipv4-network-non-strict
+
+Like `ipv4-network`, except a CIDR with host bits set, such as `10.1.2.3/24`, is accepted: EC2 canonicalises it to `10.1.2.0/24` instead of rejecting it. Used by the properties that canonicalise, such as VPC and subnet `CidrBlock`, security group `CidrIp`, and route `DestinationCidrBlock`. Malformed values, such as bad octets or out-of-range prefix lengths, are still not valid.
 
 ### ipv6-network
 
-Validates the value against the python implementation of validating an [IPV6 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv6Network)
+Validates the value against the python implementation of validating an [IPV6 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv6Network). As with IPv4, the address must be the network address.
+
+### ipv6-network-non-strict
+
+Like `ipv6-network`, except a CIDR with host bits set is accepted because EC2 canonicalises it, as with IPv4.

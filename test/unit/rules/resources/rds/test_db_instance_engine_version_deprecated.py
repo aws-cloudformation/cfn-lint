@@ -111,9 +111,10 @@ def test_validate(instance, expected, rule, validator, schema):
         ({"Engine": "postgres", "EngineVersion": "16"}, 0),
         ({"Engine": "postgres", "EngineVersion": "17"}, 0),
         ({"Engine": "aurora-mysql", "EngineVersion": "8.0"}, 0),
+        ({"Engine": "aurora-mysql", "EngineVersion": "5.7"}, 0),
         # Genuinely deprecated versions still warn.
         ({"Engine": "postgres", "EngineVersion": "16.1"}, 1),
-        ({"Engine": "aurora-mysql", "EngineVersion": "5.7"}, 1),
+        ({"Engine": "aurora-mysql", "EngineVersion": "5.7.12"}, 1),
     ],
 )
 def test_validate_shipped_schema(instance, expected_count, validator):

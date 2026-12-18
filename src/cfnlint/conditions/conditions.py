@@ -11,7 +11,7 @@ import traceback
 from functools import lru_cache
 from typing import Any, Iterator, Set, Tuple
 
-from sympy import And, Implies, Not, Symbol
+from sympy import And, Implies, Not, Or, Symbol
 from sympy.assumptions.cnf import EncodedCNF
 from sympy.logic.boolalg import BooleanFalse, BooleanTrue
 from sympy.logic.inference import satisfiable
@@ -20,10 +20,90 @@ from cfnlint.conditions._condition import ConditionNamed
 from cfnlint.conditions._equals import Equal, EqualParameter
 from cfnlint.conditions._errors import UnknownSatisfisfaction
 from cfnlint.conditions._rule import Rule
-from cfnlint.conditions._utils import add_equivalence, get_hash
-from cfnlint.helpers import get_partition
+from cfnlint.conditions._utils import add_equivalence, equals_string, get_hash
+from cfnlint.helpers import get_partition, is_function
 
 LOGGER = logging.getLogger(__name__)
+
+
+def _ref_name(instance: Any) -> str | None:
+    fn_k, fn_v = is_function(instance)
+    if fn_k == "Ref" and isinstance(fn_v, str):
+        return fn_v
+    return None
+
+
+def _is_literal_map(instance: Any) -> bool:
+    # A key the YAML decoder kept as a non-string (an unquoted account ID)
+    # could be the one a Ref resolves to, so such a map is not read.  This
+    # mirrors the context conditions solver, which relates the same
+    # Fn::FindInMap lookups for the rules that use it.
+    return (
+        isinstance(instance, dict)
+        and "Fn::Transform" not in instance
+        and all(isinstance(k, str) for k in instance)
+    )
+
+
+def _find_in_map_true_values(
+    fn_v: Any, mappings: Any, value: str
+) -> tuple[str, frozenset[str]] | None:
+    """For a Fn::FindInMap with one key a Ref and the other keys static,
+    return the hash of the Ref and the Ref values whose lookup returns
+    ``value``.  A Ref value with no entry is left out, because the lookup
+    fails for it.  Returns None when the mapping cannot be read as written."""
+    if not isinstance(mappings, dict) or "Fn::Transform" in mappings:
+        return None
+    if not isinstance(fn_v, list) or len(fn_v) != 3:
+        return None
+    map_name, top_key, second_key = fn_v
+    if not isinstance(map_name, str):
+        return None
+    mapping = mappings.get(map_name)
+    if not isinstance(mapping, dict) or not _is_literal_map(mapping):
+        return None
+
+    if (ref := _ref_name(top_key)) is not None and isinstance(second_key, str):
+        if not all(_is_literal_map(entry) for entry in mapping.values()):
+            return None
+        lookups = {
+            k: entry[second_key] for k, entry in mapping.items() if second_key in entry
+        }
+    elif (ref := _ref_name(second_key)) is not None and isinstance(top_key, str):
+        entry = mapping.get(top_key)
+        if not isinstance(entry, dict) or not _is_literal_map(entry):
+            return None
+        lookups = entry
+    else:
+        return None
+
+    if not all(isinstance(v, str) for v in lookups.values()):
+        return None
+
+    return get_hash({"Ref": ref}), frozenset(
+        k for k, v in lookups.items() if v == value
+    )
+
+
+def _equal_true_values(
+    equal: Equal, mappings: Any
+) -> list[tuple[str, frozenset[str], bool]]:
+    """Return, for each Ref an Fn::Equals depends on, the hash of the Ref,
+    the Ref values that make the Fn::Equals true, and whether the
+    dependence comes through a Fn::FindInMap lookup."""
+    results = []
+    for param, other in ((equal.left, equal.right), (equal.right, equal.left)):
+        if not isinstance(param, EqualParameter) or not isinstance(other, str):
+            continue
+        if (ref := _ref_name(param.value)) is not None:
+            results.append((get_hash({"Ref": ref}), frozenset([other]), False))
+            continue
+        fn_k, fn_v = is_function(param.value)
+        if fn_k == "Fn::FindInMap":
+            found = _find_in_map_true_values(fn_v, mappings, other)
+            if found is not None:
+                results.append((found[0], found[1], True))
+    return results
 
 
 class Conditions:
@@ -35,6 +115,10 @@ class Conditions:
         self._conditions: dict[str, ConditionNamed] = {}
         self._parameters: dict[str, list[str]] = {}
         self._rules: list[Rule] = []
+        # The raw Mappings section is read for Fn::FindInMap lookups keyed
+        # by a Ref: the context Mappings drops non-string keys, and a
+        # dropped key could be the one a Ref resolves to.
+        self._mappings = cfn.template.get("Mappings")
         self._init_conditions(cfn=cfn)
         self._init_parameters(cfn=cfn)
         self._init_rules(cfn=cfn)
@@ -48,6 +132,9 @@ class Conditions:
     def _init_conditions(self, cfn):
         conditions = cfn.template.get("Conditions")
         if isinstance(conditions, dict):
+            conditions = self._resolve_find_in_maps(
+                conditions, cfn.template.get("Mappings")
+            )
             for k, _ in conditions.items():
                 try:
                     self._conditions[k] = ConditionNamed(k, conditions)
@@ -66,6 +153,29 @@ class Conditions:
                         error_message,
                     )
 
+    def _resolve_find_in_maps(self, value: Any, mappings: Any) -> Any:
+        """Replace Fn::FindInMap with literal keys by the value from Mappings"""
+        if isinstance(value, list):
+            return [self._resolve_find_in_maps(v, mappings) for v in value]
+        if not isinstance(value, dict):
+            return value
+
+        if len(value) == 1 and "Fn::FindInMap" in value:
+            keys = value["Fn::FindInMap"]
+            if (
+                isinstance(keys, list)
+                and len(keys) == 3
+                and all(isinstance(key, str) for key in keys)
+            ):
+                found = mappings
+                for key in keys:
+                    found = found.get(key) if isinstance(found, dict) else None
+                if isinstance(found, (str, int, float, bool)):
+                    return found
+            return value
+
+        return {k: self._resolve_find_in_maps(v, mappings) for k, v in value.items()}
+
     def _init_parameters(self, cfn: Any) -> None:
         parameters = cfn.template.get("Parameters")
         if not isinstance(parameters, dict):
@@ -81,7 +191,9 @@ class Conditions:
             self._parameters[param_hash] = []
             for allowed_value in allowed_values:
                 if isinstance(allowed_value, (str, int, float, bool)):
-                    self._parameters[param_hash].append(get_hash(str(allowed_value)))
+                    self._parameters[param_hash].append(
+                        get_hash(equals_string(allowed_value))
+                    )
 
     def _init_rules(self, cfn: Any) -> None:
         rules = cfn.template.get("Rules")
@@ -133,15 +245,23 @@ class Conditions:
                 else:
                     equal_vars[c_equal.hash] = Symbol(c_equal.hash)
                     # See if parameter in this equals is the same as another equals
-                    for param in c_equal.parameters:
-                        for e_hash, e_equals in equals.items():
-                            if param in e_equals.parameters:
-                                # equivalent to NAND logic. We want to make
-                                # sure that both equals are not both True
-                                # at the same time
-                                cnf.add_prop(
-                                    ~(equal_vars[c_equal.hash] & equal_vars[e_hash])
-                                )
+                    # Only add the "not both true" clause when each Equals
+                    # compares the shared parameter to a literal. When an
+                    # Equals compares two Refs both can be true at the same
+                    # time, so pinning them apart drops real scenarios.
+                    if len(c_equal.parameters) == 1:
+                        for param in c_equal.parameters:
+                            for e_hash, e_equals in equals.items():
+                                if (
+                                    len(e_equals.parameters) == 1
+                                    and param in e_equals.parameters
+                                ):
+                                    # equivalent to NAND logic. We want to make
+                                    # sure that both equals are not both True
+                                    # at the same time
+                                    cnf.add_prop(
+                                        ~(equal_vars[c_equal.hash] & equal_vars[e_hash])
+                                    )
                 equals[c_equal.hash] = c_equal
 
         for rule in self._rules:
@@ -192,6 +312,8 @@ class Conditions:
                     if prop is not None:
                         cnf.add_prop(Not(prop))
 
+        self._add_find_in_map_constraints(cnf, equals, equal_vars)
+
         # Create a Symbol per condition name and add implication constraints
         # so that build_true_cnf/build_false_cnf can use the simple Symbol
         # instead of the full boolean expression (avoids CNF explosion).
@@ -220,6 +342,58 @@ class Conditions:
             cnf.add_prop(rule.build_cnf(equal_vars))
 
         return (cnf, equal_vars)
+
+    def _add_find_in_map_constraints(
+        self,
+        cnf: EncodedCNF,
+        equals: dict[str, Equal],
+        equal_vars: dict[str, Symbol | BooleanFalse | BooleanTrue],
+    ) -> None:
+        """Relate Fn::Equals that depend on one Ref through Fn::FindInMap.
+
+        An Fn::Equals on a lookup keyed by a Ref is true exactly for the
+        Ref values whose mapping entry equals the literal, so two such
+        Fn::Equals on the same Ref cannot both be true when those value
+        sets are disjoint, and one implies the other when its set is a
+        subset.  The same holds against an Fn::Equals on the Ref itself.
+        Without this the solver treats the lookups as unrelated booleans
+        and checks scenarios a mapping keeps apart, such as two resources
+        with one primary identifier gated by mutually exclusive
+        region conditions (issue #5178)."""
+        by_ref: dict[str, list[tuple[Any, frozenset[str], bool]]] = {}
+        for equal in equals.values():
+            for ref_hash, values, via_map in _equal_true_values(equal, self._mappings):
+                by_ref.setdefault(ref_hash, []).append(
+                    (equal_vars[equal.hash], values, via_map)
+                )
+
+        for members in by_ref.values():
+            for var, values, via_map in members:
+                # No Ref value makes the lookup return the literal, and a
+                # Ref value with no entry fails the lookup, so this
+                # Fn::Equals can never be true.
+                if via_map and not values:
+                    clause = Not(var)
+                    if not isinstance(clause, BooleanTrue):
+                        cnf.add_prop(clause)
+            for (var_a, values_a, map_a), (
+                var_b,
+                values_b,
+                map_b,
+            ) in itertools.combinations(members, 2):
+                # Direct Ref comparisons are already related above.
+                if not (map_a or map_b):
+                    continue
+                clauses = []
+                if values_a.isdisjoint(values_b):
+                    clauses.append(Or(Not(var_a), Not(var_b)))
+                if values_a <= values_b:
+                    clauses.append(Or(Not(var_a), var_b))
+                if values_b <= values_a:
+                    clauses.append(Or(Not(var_b), var_a))
+                for clause in clauses:
+                    if not isinstance(clause, BooleanTrue):
+                        cnf.add_prop(clause)
 
     def build_scenarios(
         self, conditions: dict[str, Set[bool]], region: str | None = None
@@ -262,6 +436,27 @@ class Conditions:
             condition_names.append(condition_name)
 
         try:
+            # Conditions that can only have one value would use up the
+            # scenario limit below, so fix them before building the matrix
+            if not region and 2 ** len(condition_names) > self._max_scenarios:
+                free_names = []
+                for condition_name in condition_names:
+                    condition = self._conditions[condition_name]
+                    possible = []
+                    for opt, build in (
+                        (True, condition.build_true_cnf),
+                        (False, condition.build_false_cnf),
+                    ):
+                        cnf = c_cnf.copy()
+                        cnf.add_prop(build(self._solver_params))
+                        if satisfiable(cnf):
+                            possible.append(opt)
+                    if len(possible) == 1:
+                        conditions_set[condition_name] = possible[0]
+                    else:
+                        free_names.append(condition_name)
+                condition_names = free_names
+
             # build a large matric of True/False options
             # based on the provided conditions
             scenarios_attempted = 0

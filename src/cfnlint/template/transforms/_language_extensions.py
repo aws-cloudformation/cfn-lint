@@ -276,6 +276,10 @@ class _Transform:
                     .digest()
                     .hex()[0:4]
                 )
+            elif isinstance(v, bool):
+                v = "true" if v else "false"
+            elif isinstance(v, (int, float)):
+                v = str(v)
             new_s = re.sub(rf"\$\{{{k}\}}", v, new_s)
             new_s = re.sub(rf"\&\{{{k}\}}", re.sub("[^0-9a-zA-Z]+", "", v), new_s)
 
@@ -287,7 +291,7 @@ class _Transform:
 
 class _ForEachValue:
     def __init__(self, _hash: str, value: Any = None) -> None:
-        if value:
+        if value is not None:
             self._value = value
 
         self._hash = _hash
@@ -308,6 +312,10 @@ class _ForEachValue:
                     return _ForEachValueFnFindInMap(_hash, v)
                 if k == "Fn::If":
                     return _ForEachValueFnIf(_hash, v)
+                if k == "Fn::Join":
+                    return _ForEachValueFnJoin(_hash, v)
+                if k == "Fn::Split":
+                    return _ForEachValueFnSplit(_hash, v)
 
         raise _TypeError(f"Unsupported value {obj!r}", obj)
 
@@ -499,6 +507,59 @@ class _ForEachValueFnIf(_ForEachValue):
         only_params: bool = False,
     ) -> Any:
         raise _ResolveError("Can't resolve Fn::If", self._obj)
+
+
+class _ForEachValueFnJoin(_ForEachValue):
+    def __init__(self, _hash: str, obj: Any) -> None:
+        super().__init__(_hash)
+        if not isinstance(obj, list) or len(obj) != 2:
+            raise _TypeError("Fn::Join should be a list of 2 elements", obj)
+        self._delimiter = _ForEachValue.create(obj[0])
+        self._values: list[_ForEachValue] | _ForEachValue
+        if isinstance(obj[1], list):
+            self._values = [_ForEachValue.create(v) for v in obj[1]]
+        else:
+            self._values = _ForEachValue.create(obj[1])
+        self._obj = obj
+
+    def value(
+        self,
+        cfn: Any,
+        params: Mapping[str, Any] | None = None,
+        only_params: bool = False,
+    ) -> Any:
+        delimiter = self._delimiter.value(cfn, params, only_params)
+        if isinstance(self._values, list):
+            values = [v.value(cfn, params, only_params) for v in self._values]
+        else:
+            values = self._values.value(cfn, params, only_params)
+        if not isinstance(delimiter, str) or not isinstance(values, list):
+            raise _ResolveError("Can't resolve Fn::Join", self._obj)
+        if not all(isinstance(v, str) for v in values):
+            raise _ResolveError("Can't resolve Fn::Join", self._obj)
+        return delimiter.join(values)
+
+
+class _ForEachValueFnSplit(_ForEachValue):
+    def __init__(self, _hash: str, obj: Any) -> None:
+        super().__init__(_hash)
+        if not isinstance(obj, list) or len(obj) != 2:
+            raise _TypeError("Fn::Split should be a list of 2 elements", obj)
+        self._delimiter = _ForEachValue.create(obj[0])
+        self._source = _ForEachValue.create(obj[1])
+        self._obj = obj
+
+    def value(
+        self,
+        cfn: Any,
+        params: Mapping[str, Any] | None = None,
+        only_params: bool = False,
+    ) -> Any:
+        delimiter = self._delimiter.value(cfn, params, only_params)
+        source = self._source.value(cfn, params, only_params)
+        if not isinstance(delimiter, str) or not isinstance(source, str):
+            raise _ResolveError("Can't resolve Fn::Split", self._obj)
+        return source.split(delimiter)
 
 
 class _ForEachValueRef(_ForEachValue):
