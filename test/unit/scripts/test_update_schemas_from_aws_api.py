@@ -203,7 +203,7 @@ def test_gamelift_types_replace_pricing_types(script, gamelift):
     gamelift.existing(
         {
             "description": "old",
-            "all": {"enum": []},
+            "all": {"enum": ["c3.large"]},
             "us-east-1": {"enum": ["old.large"]},
             "cn-north-1": {"enum": ["old.large"]},
             "af-south-1": {"enum": ["old.large"]},
@@ -218,7 +218,7 @@ def test_gamelift_types_replace_pricing_types(script, gamelift):
     superset = {"enum": ["c5.large", "c8i.large", "m9g.large"]}
     assert gamelift.result() == {
         "description": "Automatically updated using aws api",
-        "all": {"enum": []},
+        "all": {"enum": ["c3.large"]},
         "us-east-1": superset,
         "cn-north-1": superset,
         "af-south-1": superset,
@@ -226,7 +226,9 @@ def test_gamelift_types_replace_pricing_types(script, gamelift):
 
 
 def test_gamelift_nothing_queryable_keeps_existing(script, gamelift):
-    gamelift.existing({"us-east-1": {"enum": ["keep.large"]}})
+    gamelift.existing(
+        {"all": {"enum": ["c3.large"]}, "us-east-1": {"enum": ["keep.large"]}}
+    )
     gamelift.region("us-east-1", error="AuthFailure")
 
     script.gamelift_api()
