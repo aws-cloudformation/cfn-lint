@@ -136,6 +136,29 @@ ElasticLoadBalancer -> MyEC2Instance [key=0, source_paths="[\\"Properties\\", \\
             valid_ref_count, len(refs)
         )
 
+    def test_get_valid_refs_skips_non_mappings(self):
+        """Parameters, Resources and resources that are not mappings are skipped"""
+        bucket = {"Type": "AWS::S3::Bucket"}
+        templates = [
+            {"Parameters": ["Env"], "Resources": {"Bucket": bucket}},
+            {"Parameters": "Env", "Resources": {"Bucket": bucket}},
+            {"Resources": {"Foo": "bar", "Bucket": bucket}},
+            {
+                "Resources": {
+                    "Fn::ForEach::Buckets": ["Id", ["A"], {}],
+                    "Bucket": bucket,
+                }
+            },
+        ]
+        for template in templates:
+            with self.subTest(template=template):
+                refs = Template("test.yaml", template).get_valid_refs()
+                self.assertEqual(refs["Bucket"]["Type"], "AWS::S3::Bucket")
+                self.assertNotIn("Foo", refs)
+
+        refs = Template("test.yaml", {"Resources": ["Bucket"]}).get_valid_refs()
+        self.assertNotIn("Bucket", refs)
+
     def test_conditions_return_object_success(self):
         """Test condition object response and nested IFs"""
         template = [
