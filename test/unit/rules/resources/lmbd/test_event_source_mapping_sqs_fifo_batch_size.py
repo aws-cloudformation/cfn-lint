@@ -78,6 +78,131 @@ _template = {
                             "cfnGather",
                             "schema",
                             "then",
+                            "else",
+                            "properties",
+                            "local",
+                            "properties",
+                            "BatchSize",
+                            "maximum",
+                        ]
+                    ),
+                ),
+            ],
+        ),
+        # FIFO queue with BatchSize 11 and no ProvisionedPollerConfig — invalid
+        (
+            {
+                "Resources": {
+                    **_template["Resources"],
+                    "Mapping": {
+                        "Type": "AWS::Lambda::EventSourceMapping",
+                        "Properties": {
+                            "EventSourceArn": {"Fn::GetAtt": "FifoQueue.Arn"},
+                            "FunctionName": {"Ref": "Function"},
+                            "BatchSize": 11,
+                        },
+                    },
+                },
+            },
+            deque(["Resources", "Mapping", "Properties"]),
+            [
+                ValidationError(
+                    "11 is greater than the maximum of 10",
+                    validator="maximum",
+                    rule=EventSourceMappingSqsFifoBatchSize(),
+                    path=deque(["BatchSize"]),
+                    schema_path=deque(
+                        [
+                            "cfnGather",
+                            "schema",
+                            "then",
+                            "else",
+                            "properties",
+                            "local",
+                            "properties",
+                            "BatchSize",
+                            "maximum",
+                        ]
+                    ),
+                ),
+            ],
+        ),
+        # FIFO queue in provisioned mode with BatchSize 100 — valid
+        (
+            {
+                "Resources": {
+                    **_template["Resources"],
+                    "Mapping": {
+                        "Type": "AWS::Lambda::EventSourceMapping",
+                        "Properties": {
+                            "EventSourceArn": {"Fn::GetAtt": "FifoQueue.Arn"},
+                            "FunctionName": {"Ref": "Function"},
+                            "BatchSize": 100,
+                            "ProvisionedPollerConfig": {
+                                "MinimumPollers": 2,
+                                "MaximumPollers": 4,
+                            },
+                        },
+                    },
+                },
+            },
+            deque(["Resources", "Mapping", "Properties"]),
+            [],
+        ),
+        # FIFO queue in provisioned mode with BatchSize 10000 — valid
+        (
+            {
+                "Resources": {
+                    **_template["Resources"],
+                    "Mapping": {
+                        "Type": "AWS::Lambda::EventSourceMapping",
+                        "Properties": {
+                            "EventSourceArn": {"Fn::GetAtt": "FifoQueue.Arn"},
+                            "FunctionName": {"Ref": "Function"},
+                            "BatchSize": 10000,
+                            "ProvisionedPollerConfig": {
+                                "MinimumPollers": 2,
+                                "MaximumPollers": 4,
+                            },
+                        },
+                    },
+                },
+            },
+            deque(["Resources", "Mapping", "Properties"]),
+            [],
+        ),
+        # FIFO queue in provisioned mode with BatchSize 10001 — invalid
+        (
+            {
+                "Resources": {
+                    **_template["Resources"],
+                    "Mapping": {
+                        "Type": "AWS::Lambda::EventSourceMapping",
+                        "Properties": {
+                            "EventSourceArn": {"Fn::GetAtt": "FifoQueue.Arn"},
+                            "FunctionName": {"Ref": "Function"},
+                            "BatchSize": 10001,
+                            "ProvisionedPollerConfig": {
+                                "MinimumPollers": 2,
+                                "MaximumPollers": 4,
+                            },
+                        },
+                    },
+                },
+            },
+            deque(["Resources", "Mapping", "Properties"]),
+            [
+                ValidationError(
+                    "10001 is greater than the maximum of 10000",
+                    validator="maximum",
+                    rule=EventSourceMappingSqsFifoBatchSize(),
+                    path=deque(["BatchSize"]),
+                    schema_path=deque(
+                        [
+                            "cfnGather",
+                            "schema",
+                            "then",
+                            "then",
                             "properties",
                             "local",
                             "properties",
