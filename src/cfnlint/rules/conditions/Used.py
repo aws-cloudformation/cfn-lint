@@ -22,6 +22,9 @@ class Used(CloudFormationLintRule):
         ref_conditions = []
 
         conditions = cfn.template.get("Conditions", {})
+        if not isinstance(conditions, dict):
+            return matches
+
         if conditions:
             # Get all "If's" that reference a Condition
             iftrees = cfn.transform_pre["Fn::If"]
@@ -46,9 +49,11 @@ class Used(CloudFormationLintRule):
                     ref_conditions.append(resource_values["Condition"])
 
             # Get Output Conditions
-            for _, output_values in cfn.template.get("Outputs", {}).items():
-                if "Condition" in output_values:
-                    ref_conditions.append(output_values["Condition"])
+            outputs = cfn.template.get("Outputs", {})
+            if isinstance(outputs, dict):
+                for _, output_values in outputs.items():
+                    if isinstance(output_values, dict) and "Condition" in output_values:
+                        ref_conditions.append(output_values["Condition"])
 
             # Check if the confitions are used
             for condname, _ in conditions.items():
