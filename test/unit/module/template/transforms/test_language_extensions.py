@@ -1808,3 +1808,59 @@ class TestFnJoinSplit(TestCase):
         ]:
             with self.assertRaises(_ResolveError):
                 _ForEachValue.create(obj).value(cfn)
+
+
+class TestReplaceStringParams(TestCase):
+    def test_backslashes_in_param_values(self):
+        transform = _Transform()
+        self.assertEqual(
+            transform._replace_string_params("${Pattern}", {"Pattern": r"^\d+$"}),
+            (True, r"^\d+$"),
+        )
+        self.assertEqual(
+            transform._replace_string_params(
+                "path=${Path}", {"Path": r"C:\app\new\1"}
+            ),
+            (True, r"path=C:\app\new\1"),
+        )
+        self.assertEqual(
+            transform._replace_string_params(
+                "&{Path}:${Path}", {"Path": r"C:\app\new"}
+            ),
+            (True, r"Cappnew:C:\app\new"),
+        )
+
+    def test_foreach_with_backslash_values(self):
+        cfn = Template(
+            filename="",
+            template=convert_dict(
+                {
+                    "Transform": ["AWS::LanguageExtensions"],
+                    "Resources": {
+                        "Fn::ForEach::Patterns": [
+                            "Pattern",
+                            [r"^\d+$", r"C:\app\new"],
+                            {
+                                "Topic&{Pattern}": {
+                                    "Type": "AWS::SNS::Topic",
+                                    "Properties": {
+                                        "DisplayName": {"Fn::Sub": "${Pattern}"},
+                                    },
+                                }
+                            },
+                        ]
+                    },
+                }
+            ),
+            regions=["us-east-1"],
+        )
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        self.assertEqual(
+            template["Resources"]["Topicd"]["Properties"]["DisplayName"],
+            r"^\d+$",
+        )
+        self.assertEqual(
+            template["Resources"]["TopicCappnew"]["Properties"]["DisplayName"],
+            r"C:\app\new",
+        )
