@@ -17176,19 +17176,45 @@
    },
    "getcreditallocationhistory": {},
    "getcredits": {},
+   "getcumulativetracking": {
+    "Resources": [
+     "contract"
+    ]
+   },
    "getenterprisesupportchargesummary": {},
    "getenterprisesupportcontractdetails": {},
+   "getforecasttracking": {
+    "Resources": [
+     "contract"
+    ]
+   },
    "getiamaccesspreference": {},
+   "getmonthlytracking": {
+    "Resources": [
+     "contract"
+    ]
+   },
+   "getpayertracking": {
+    "Resources": [
+     "contract"
+    ]
+   },
    "getresourcepolicy": {
     "Resources": [
      "billingview"
     ]
    },
    "getsellerofrecord": {},
+   "listaccountcontractmappings": {},
    "listbillingviews": {},
    "listbillingviewsegments": {},
    "listbusinesssupportaccountcharges": {},
    "listbusinesssupportsubscriptionhistory": {},
+   "listcontractclins": {
+    "Resources": [
+     "contract"
+    ]
+   },
    "listcontracts": {},
    "listcontractualinvestmentattestations": {
     "Resources": [
@@ -58759,6 +58785,7 @@
      "workload-identity-template"
     ]
    },
+   "testrequestauthorizationpolicies": {},
    "untaginstanceprofile": {
     "Resources": [
      "instance-profile"
@@ -60275,6 +60302,7 @@
    },
    "getprocurementportalpreference": {},
    "listinvoicecorrections": {},
+   "listinvoicelineitems": {},
    "listinvoicesummaries": {},
    "listinvoiceunits": {},
    "listprocurementportalpreferences": {},
@@ -74702,6 +74730,11 @@
      "channel"
     ]
    },
+   "deletefunction": {
+    "Resources": [
+     "function"
+    ]
+   },
    "deletelivesource": {
     "Resources": [
      "liveSource"
@@ -74768,6 +74801,11 @@
      "channel"
     ]
    },
+   "getfunction": {
+    "Resources": [
+     "function"
+    ]
+   },
    "getplaybackconfiguration": {
     "Resources": [
      "playbackConfiguration"
@@ -74781,6 +74819,7 @@
    },
    "listalerts": {},
    "listchannels": {},
+   "listfunctions": {},
    "listlivesources": {},
    "listplaybackconfigurations": {},
    "listprefetchschedules": {
@@ -74792,6 +74831,7 @@
    "listtagsforresource": {
     "Resources": [
      "channel",
+     "function",
      "liveSource",
      "playbackConfiguration",
      "sourceLocation",
@@ -74804,6 +74844,7 @@
      "channel"
     ]
    },
+   "putfunction": {},
    "putplaybackconfiguration": {},
    "startchannel": {
     "Resources": [
@@ -74818,6 +74859,7 @@
    "tagresource": {
     "Resources": [
      "channel",
+     "function",
      "liveSource",
      "playbackConfiguration",
      "sourceLocation",
@@ -74827,6 +74869,7 @@
    "untagresource": {
     "Resources": [
      "channel",
+     "function",
      "liveSource",
      "playbackConfiguration",
      "sourceLocation",
@@ -74868,6 +74911,14 @@
      "aws:ResourceTag/${TagKey}"
     ]
    },
+   "function": {
+    "ARNFormats": [
+     "arn:${Partition}:mediatailor:${Region}:${Account}:function/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
    "livesource": {
     "ARNFormats": [
      "arn:${Partition}:mediatailor:${Region}:${Account}:liveSource/.*"
@@ -74887,11 +74938,17 @@
    "prefetchschedule": {
     "ARNFormats": [
      "arn:${Partition}:mediatailor:${Region}:${Account}:prefetchSchedule/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "program": {
     "ARNFormats": [
      "arn:${Partition}:mediatailor:${Region}:${Account}:program/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    },
    "sourcelocation": {
@@ -103219,6 +103276,10 @@
    "mlflow-tracking-server": {
     "ARNFormats": [
      "arn:${Partition}:sagemaker:${Region}:${Account}:mlflow-tracking-server/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}",
+     "sagemaker:ResourceTag/${TagKey}"
     ]
    },
    "model": {
@@ -105552,6 +105613,8 @@
      "hub"
     ]
    },
+   "createproviderdeployment": {},
+   "createprovidertenant": {},
    "createticketv2": {
     "Resources": [
      "connectorv2"
@@ -105610,6 +105673,16 @@
    "deletemembers": {
     "Resources": [
      "hub"
+    ]
+   },
+   "deleteproviderdeployment": {
+    "Resources": [
+     "provider-deployment"
+    ]
+   },
+   "deleteprovidertenant": {
+    "Resources": [
+     "provider-tenant"
     ]
    },
    "describeactiontargets": {
@@ -105829,6 +105902,16 @@
      "hub"
     ]
    },
+   "getproviderdeployment": {
+    "Resources": [
+     "provider-deployment"
+    ]
+   },
+   "getprovidertenant": {
+    "Resources": [
+     "provider-tenant"
+    ]
+   },
    "getrecommendedpolicyv2": {
     "Resources": [
      "hubv2"
@@ -105934,13 +106017,17 @@
      "hub"
     ]
    },
+   "listproviderdeployments": {},
+   "listprovidertenants": {},
    "listsecuritycontroldefinitions": {},
    "liststandardscontrolassociations": {},
    "listtagsforresource": {
     "Resources": [
      "automation-rule",
      "configuration-policy",
-     "hub"
+     "hub",
+     "provider-deployment",
+     "provider-tenant"
     ]
    },
    "putcspmorganizationsimportstatus": {
@@ -105948,6 +106035,7 @@
      "hub"
     ]
    },
+   "putproviderparameters": {},
    "sendfindingevents": {
     "Resources": [
      "hub"
@@ -105973,6 +106061,11 @@
      "hubv2"
     ]
    },
+   "startproviderdeployment": {
+    "Resources": [
+     "provider-deployment"
+    ]
+   },
    "tagresource": {
     "Resources": [
      "aggregatorv2",
@@ -105982,7 +106075,9 @@
      "connector",
      "connectorv2",
      "hub",
-     "hubv2"
+     "hubv2",
+     "provider-deployment",
+     "provider-tenant"
     ]
    },
    "untagresource": {
@@ -105994,7 +106089,9 @@
      "connector",
      "connectorv2",
      "hub",
-     "hubv2"
+     "hubv2",
+     "provider-deployment",
+     "provider-tenant"
     ]
    },
    "updateactiontarget": {
@@ -106045,6 +106142,16 @@
    "updateorganizationconfiguration": {
     "Resources": [
      "hub"
+    ]
+   },
+   "updateproviderdeployment": {
+    "Resources": [
+     "provider-deployment"
+    ]
+   },
+   "updateprovidertenant": {
+    "Resources": [
+     "provider-tenant"
     ]
    },
    "updatesecuritycontrol": {},
@@ -106137,6 +106244,22 @@
    "product": {
     "ARNFormats": [
      "arn:${Partition}:securityhub:${Region}:${Account}:product/.*"
+    ]
+   },
+   "provider-deployment": {
+    "ARNFormats": [
+     "arn:${Partition}:securityhub:${Region}:${Account}:provider-deployment/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
+    ]
+   },
+   "provider-tenant": {
+    "ARNFormats": [
+     "arn:${Partition}:securityhub:${Region}:${Account}:provider-tenant/.*"
+    ],
+    "ConditionKeys": [
+     "aws:ResourceTag/${TagKey}"
     ]
    }
   }
@@ -107018,6 +107141,7 @@
    "createconfigurationset": {
     "Resources": [
      "configuration-set",
+     "contact-list",
      "dedicated-ip-pool",
      "mailmanager-archive"
     ]
@@ -107049,6 +107173,11 @@
     ]
    },
    "createdeliverabilitytestreport": {
+    "Resources": [
+     "identity"
+    ]
+   },
+   "creatednssetupurl": {
     "Resources": [
      "identity"
     ]
@@ -107360,6 +107489,7 @@
      "export-job"
     ]
    },
+   "gethealth": {},
    "getidentitydkimattributes": {},
    "getidentitymailfromdomainattributes": {},
    "getidentitynotificationattributes": {},
@@ -107384,6 +107514,12 @@
    "getmultiregionendpoint": {
     "Resources": [
      "multi-region-endpoint"
+    ]
+   },
+   "getrecommendation": {
+    "Resources": [
+     "identity",
+     "tenant"
     ]
    },
    "getrelay": {
@@ -107461,6 +107597,12 @@
    "listmultiregionendpoints": {},
    "listreceiptfilters": {},
    "listreceiptrulesets": {},
+   "listrecommendationevents": {
+    "Resources": [
+     "identity",
+     "tenant"
+    ]
+   },
    "listrecommendations": {
     "Resources": [
      "identity"
@@ -107756,7 +107898,8 @@
    },
    "updateconfigurationset": {
     "Resources": [
-     "configuration-set"
+     "configuration-set",
+     "contact-list"
     ]
    },
    "updateconfigurationseteventdestination": {
@@ -107798,6 +107941,12 @@
     ]
    },
    "updatereceiptrule": {},
+   "updaterecommendation": {
+    "Resources": [
+     "identity",
+     "tenant"
+    ]
+   },
    "updaterelay": {
     "Resources": [
      "mailmanager-smtp-relay"
