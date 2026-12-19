@@ -69,6 +69,36 @@ def rule():
             [],
         ),
         (
+            "Every 30 minutes from 8:00 PM to 2:00 AM weekdays",
+            "cron(0/30 20-2 ? * MON-FRI *)",
+            [],
+        ),
+        (
+            "2:05 PM and 2:35 PM every day",
+            "cron(5,35 14 * * ? *)",
+            [],
+        ),
+        (
+            "10:15 AM on the last Friday of each month, 2019 to 2022",
+            "cron(15 10 ? * 6L 2019-2022)",
+            [],
+        ),
+        (
+            "Last day and nearest weekday",
+            "cron(0 0 L,15W JAN,jun ? */2)",
+            [],
+        ),
+        (
+            "Last weekday of the month",
+            "cron(0 0 LW * ? *)",
+            [],
+        ),
+        (
+            "Last day of the week",
+            "cron(0 0 ? 1-12/3 L 1970-2199)",
+            [],
+        ),
+        (
             "Every 5 minutes",
             "rate(5 minutes)",
             [],
@@ -133,7 +163,7 @@ def rule():
             "cron(0 */1 * * WED)",
             [
                 ValidationError(
-                    "'0' is not of length 6. (Minutes Hours "
+                    "'0 */1 * * WED' is not of length 6. (Minutes Hours "
                     "Day-of-month Month Day-of-week Year)",
                 )
             ],
@@ -160,6 +190,150 @@ def rule():
                     "'0, 12, *, *, *, *' specifies both Day-of-month and "
                     "Day-of-week. (Minutes Hours "
                     "Day-of-month Month Day-of-week Year)",
+                )
+            ],
+        ),
+        (
+            "Minutes out of range",
+            "cron(60 10 * * ? *)",
+            [
+                ValidationError(
+                    "'60 10 * * ? *' has '60' in Minutes, which is not one of 0-59",
+                )
+            ],
+        ),
+        (
+            "Hours out of range in a range",
+            "cron(0 8-24 * * ? *)",
+            [
+                ValidationError(
+                    "'0 8-24 * * ? *' has '24' in Hours, which is not one of 0-23",
+                )
+            ],
+        ),
+        (
+            "Hours of 25 with a comma and space between cron fields",
+            "cron(0, 25, *, *, ?, *)",
+            [
+                ValidationError(
+                    "'0, 25, *, *, ?, *' has '25' in Hours, which is not one of 0-23",
+                )
+            ],
+        ),
+        (
+            "Day-of-month of 0",
+            "cron(0 0 0 * ? *)",
+            [
+                ValidationError(
+                    "'0 0 0 * ? *' has '0' in Day-of-month, which is not one of 1-31",
+                )
+            ],
+        ),
+        (
+            "Nearest weekday to day 32",
+            "cron(0 0 32W * ? *)",
+            [
+                ValidationError(
+                    "'0 0 32W * ? *' has '32' in Day-of-month, "
+                    "which is not one of 1-31",
+                )
+            ],
+        ),
+        (
+            "Unknown month name",
+            "cron(0 0 1 JANUARY ? *)",
+            [
+                ValidationError(
+                    "'0 0 1 JANUARY ? *' has 'JANUARY' in Month, "
+                    "which is not one of 1-12 or JAN-DEC",
+                )
+            ],
+        ),
+        (
+            "Day-of-week of 0",
+            "cron(0 0 ? * 0 *)",
+            [
+                ValidationError(
+                    "'0 0 ? * 0 *' has '0' in Day-of-week, "
+                    "which is not one of 1-7 or SUN-SAT",
+                )
+            ],
+        ),
+        (
+            "Unknown day name in a list",
+            "cron(0 0 ? * MON,FUN *)",
+            [
+                ValidationError(
+                    "'0 0 ? * MON,FUN *' has 'FUN' in Day-of-week, "
+                    "which is not one of 1-7 or SUN-SAT",
+                )
+            ],
+        ),
+        (
+            "More than one expression with #",
+            "cron(0 0 ? * 3#1,6#3 *)",
+            [
+                ValidationError(
+                    "'0 0 ? * 3#1,6#3 *' has more than one expression "
+                    "with '#' in Day-of-week",
+                )
+            ],
+        ),
+        (
+            "Day after # is not a number",
+            "cron(0 0 ? * 3#x *)",
+            [
+                ValidationError(
+                    "'0 0 ? * 3#x *' has 'x' after '#' in Day-of-week, "
+                    "which is not a number",
+                )
+            ],
+        ),
+        (
+            "Year before 1970",
+            "cron(0 0 1 * ? 1969)",
+            [
+                ValidationError(
+                    "'0 0 1 * ? 1969' has '1969' in Year, "
+                    "which is not one of 1970-2199",
+                )
+            ],
+        ),
+        (
+            "Question mark outside the day fields",
+            "cron(? 0 1 * ? *)",
+            [
+                ValidationError(
+                    "'? 0 1 * ? *' has '?' in Minutes, which only allows ',-*/'",
+                )
+            ],
+        ),
+        (
+            "Increment in Day-of-week",
+            "cron(0 0 ? * 1/2 *)",
+            [
+                ValidationError(
+                    "'0 0 ? * 1/2 *' has '/' in Day-of-week, "
+                    "which only allows ',-*?L#'",
+                )
+            ],
+        ),
+        (
+            "Increment of 0",
+            "cron(0/0 * * * ? *)",
+            [
+                ValidationError(
+                    "'0/0 * * * ? *' has increment '0' in Minutes, "
+                    "which is not a positive integer",
+                )
+            ],
+        ),
+        (
+            "L in Hours",
+            "cron(0 L * * ? *)",
+            [
+                ValidationError(
+                    "'0 L * * ? *' has 'L' in Hours, which is not one of 0-23",
                 )
             ],
         ),
