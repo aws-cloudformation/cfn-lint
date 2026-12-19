@@ -224,6 +224,7 @@ class CircularDependency(CloudFormationLintRule):
             if len(realizable) == len(requirements):
                 break
             narrowed: dict[str, set[bool]] = {}
+            possible_values: dict[str, set[bool]] = {}
             blocked: set[str] = set()
             for name in names:
                 possible = set(cfn.conditions.build_scenerios_on_region(name, region))
@@ -231,6 +232,7 @@ class CircularDependency(CloudFormationLintRule):
                 for reqs in requirements.values():
                     union |= reqs.get(name, set())
                 narrowed[name] = possible & union
+                possible_values[name] = possible
                 if not narrowed[name]:
                     blocked.add(name)
             candidates = {
@@ -240,8 +242,17 @@ class CircularDependency(CloudFormationLintRule):
             }
             if not candidates:
                 continue
+            # Every feasible value of a condition on the remaining edges
+            # has to be tried, not only values some edge requires: a
+            # value that switches an edge off can still leave a cycle
+            # between the other edges.
+            active_names = {
+                name for reqs in candidates.values() for name in reqs if name in names
+            }
             scenario_input = {
-                name: values for name, values in narrowed.items() if values
+                name: possible_values[name]
+                for name in active_names
+                if possible_values[name]
             }
             if scenario_input:
                 if sum(len(v) > 1 for v in scenario_input.values()) > 7:

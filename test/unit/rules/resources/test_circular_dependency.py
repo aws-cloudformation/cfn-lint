@@ -69,6 +69,22 @@ class TestRulesRefCircular(BaseRuleTestCase):
             err_count,
         )
 
+    def test_file_negative_exclusive_conditions(self):
+        """A cycle in one branch is reported despite a reference in an
+        exclusive branch that hides it from the scenario list"""
+        self.helper_file_negative(
+            "test/fixtures/templates/bad/"
+            "resources_circular_dependency_exclusive_conditions.yaml",
+            2,
+        )
+
+    def test_file_positive_exclusive_conditions(self):
+        """Edges on mutually exclusive conditions cannot form a cycle"""
+        self.helper_file_positive_template(
+            "test/fixtures/templates/good/"
+            "resources_circular_dependency_exclusive_conditions.yaml"
+        )
+
     def test_file_negative_region_gated(self):
         """Cycles through Condition-gated resources are still reported
 
