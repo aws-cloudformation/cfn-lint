@@ -1,0 +1,36 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  P1: {Type: String, Default: "a", AllowedValues: [a, b]}
+  P2: {Type: String, Default: "a", AllowedValues: [a, b]}
+  P3: {Type: String, Default: "a", AllowedValues: [a, b]}
+  P4: {Type: String, Default: "a", AllowedValues: [a, b]}
+  P5: {Type: String, Default: "a", AllowedValues: [a, b]}
+  P6: {Type: String, Default: "a", AllowedValues: [a, b]}
+  P7: {Type: String, Default: "a", AllowedValues: [a, b]}
+  P8: {Type: String, Default: "a", AllowedValues: [a, b]}
+Conditions:
+  C1: !Equals [!Ref P1, a]
+  C2: !Equals [!Ref P2, a]
+  C3: !Equals [!Ref P3, a]
+  C4: !Equals [!Ref P4, a]
+  C5: !Equals [!Ref P5, a]
+  C6: !Equals [!Ref P6, a]
+  C7: !Equals [!Ref P7, a]
+  C8: !Equals [!Ref P8, a]
+Resources:
+  First:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags:
+        - {Key: k, Value: !If [C1, !Ref Second, none]}
+  Second:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags:
+        - {Key: k2, Value: !If [C1, none, !If [C2, !Ref First, none]]}
+        - {Key: k3, Value: !If [C1, none, !If [C3, !Ref First, none]]}
+        - {Key: k4, Value: !If [C1, none, !If [C4, !Ref First, none]]}
+        - {Key: k5, Value: !If [C1, none, !If [C5, !Ref First, none]]}
+        - {Key: k6, Value: !If [C1, none, !If [C6, !Ref First, none]]}
+        - {Key: k7, Value: !If [C1, none, !If [C7, !Ref First, none]]}
+        - {Key: k8, Value: !If [C1, none, !If [C8, !Ref First, none]]}
