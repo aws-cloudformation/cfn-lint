@@ -297,3 +297,87 @@ Resources:
             '      SecondaryAlarm: "false"', '      SecondaryAlarm: "true"', 1
         )
         self.assertIn("E3019", [match.rule.id for match in lint(overlapping)])
+
+
+_LOOKUP = "!Equals [extended, !FindInMap [Settings, Current, Mode]]"
+_TOGGLE = '!Equals [!Ref Toggle, "on"]'
+
+
+def _queue_template(condition, delay, resource_condition="", mode="standard"):
+    return f"""
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  LongDelay:
+    Type: Number
+    Default: 9999
+  Toggle:
+    Type: String
+    Default: "off"
+    AllowedValues: ["on", "off"]
+Mappings:
+  Settings:
+    Current:
+      Mode: {mode}
+Conditions:
+  UseLongDelay: {condition}
+Resources:
+  Queue:
+    Type: AWS::SQS::Queue
+    {resource_condition}
+    Properties:
+      DelaySeconds: {delay}
+  Placeholder:
+    Type: AWS::CloudFormation::WaitConditionHandle
+"""
+
+
+class TestFindInMapResolvedRef(TestCase):
+    """A Ref is validated with its resolved value (W1030) where the
+    condition a literal key lookup decides lets the value be used.
+    The default of LongDelay is above the maximum of DelaySeconds."""
+
+    _IF_TRUE = "!If [UseLongDelay, !Ref LongDelay, 0]"
+    _IF_FALSE = "!If [UseLongDelay, 0, !Ref LongDelay]"
+
+    def _w1030(self, *args, **kwargs):
+        return [
+            match.message
+            for match in lint(_queue_template(*args, **kwargs))
+            if match.rule.id == "W1030"
+        ]
+
+    def test_ref_on_the_branch_the_lookup_selects(self):
+        for delay, mode, branch in (
+            (self._IF_FALSE, "standard", "Fn::If/2'"),
+            (self._IF_TRUE, "extended", "Fn::If/1'"),
+        ):
+            messages = self._w1030(_LOOKUP, delay, mode=mode)
+            self.assertEqual(len(messages), 1)
+            self.assertTrue(messages[0].endswith(branch), messages[0])
+
+    def test_ref_on_the_branch_the_lookup_never_selects(self):
+        self.assertEqual(self._w1030(_LOOKUP, self._IF_TRUE), [])
+        self.assertEqual(self._w1030(_LOOKUP, self._IF_FALSE, mode="extended"), [])
+
+    def test_ref_in_a_resource_with_the_condition(self):
+        condition = "Condition: UseLongDelay"
+        self.assertEqual(self._w1030(_LOOKUP, "!Ref LongDelay", condition), [])
+        self.assertEqual(
+            len(self._w1030(_LOOKUP, "!Ref LongDelay", condition, mode="extended")),
+            1,
+        )
+
+    def test_literal_comparison(self):
+        literal = "!Equals [extended, standard]"
+        self.assertEqual(self._w1030(literal, self._IF_TRUE), [])
+        self.assertEqual(len(self._w1030(literal, self._IF_FALSE)), 1)
+
+    def test_lookup_combined_with_a_parameter(self):
+        # The Fn::And is false whatever Toggle is.  The Fn::Or follows
+        # Toggle, so either branch can be selected.
+        fn_and = f"!And [{_LOOKUP}, {_TOGGLE}]"
+        fn_or = f"!Or [{_LOOKUP}, {_TOGGLE}]"
+        self.assertEqual(self._w1030(fn_and, self._IF_TRUE), [])
+        self.assertEqual(len(self._w1030(fn_and, self._IF_FALSE)), 1)
+        self.assertEqual(len(self._w1030(fn_or, self._IF_TRUE)), 1)
+        self.assertEqual(len(self._w1030(fn_or, self._IF_FALSE)), 1)
