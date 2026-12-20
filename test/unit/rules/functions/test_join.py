@@ -212,6 +212,46 @@ def rule():
                 ),
             ],
         ),
+        (
+            "Fn::Join longer than maxLength with an unresolved item",
+            {"Fn::Join": ["", ["abcd", {"Ref": "MyResource"}]]},
+            {"type": "string", "maxLength": 3},
+            [
+                ValidationError(
+                    "{'Fn::Join': ['', ['abcd', {'Ref': 'MyResource'}]]} "
+                    "is longer than 3 when 'Fn::Join' is resolved",
+                    path=deque(["Fn::Join"]),
+                    schema_path=deque([]),
+                    validator="fn_join",
+                ),
+            ],
+        ),
+        (
+            "Fn::Join within maxLength with an unresolved item",
+            {"Fn::Join": ["", ["abcd", {"Ref": "MyResource"}]]},
+            {"type": "string", "maxLength": 4},
+            [],
+        ),
+        (
+            "Fn::Join delimiters count towards maxLength",
+            {"Fn::Join": ["--", ["ab", {"Ref": "MyResource"}, "cd"]]},
+            {"type": "string", "maxLength": 5},
+            [
+                ValidationError(
+                    "{'Fn::Join': ['--', ['ab', {'Ref': 'MyResource'}, 'cd']]} "
+                    "is longer than 5 when 'Fn::Join' is resolved",
+                    path=deque(["Fn::Join"]),
+                    schema_path=deque([]),
+                    validator="fn_join",
+                ),
+            ],
+        ),
+        (
+            "Fn::Join function item can drop its delimiter with AWS::NoValue",
+            {"Fn::Join": ["------", ["a" * 252, {"Fn::If": ["C", {"Ref": "R"}, {"Ref": "AWS::NoValue"}]}]]},
+            {"type": "string", "maxLength": 256},
+            [],
+        ),
     ],
 )
 def test_validate(name, instance, schema, expected, rule, validator):
