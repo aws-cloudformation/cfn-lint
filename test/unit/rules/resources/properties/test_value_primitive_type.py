@@ -48,6 +48,25 @@ class TestType(BaseRuleTestCase):
             },
         )
 
+    def test_validation_null(self):
+        self.rule.config["strict"] = False
+        self.check_args(
+            types="string",
+            instance=None,
+            extra_args={
+                "actual_type": "null",
+                "expected_type": "string",
+            },
+        )
+        self.check_args(
+            types=["array", "boolean", "integer", "number", "object", "string"],
+            instance=None,
+            extra_args={
+                "actual_type": "null",
+                "expected_type": "array",
+            },
+        )
+
     def test_validation_strict(self):
         self.rule.config["strict"] = True
         # sub is a string boolean

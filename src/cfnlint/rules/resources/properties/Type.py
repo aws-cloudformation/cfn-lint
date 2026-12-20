@@ -72,3 +72,9 @@ class Type(CloudFormationLintRule):
                     }
                     yield err
                     break
+            else:
+                err.extra_args = {
+                    "actual_type": "null",
+                    "expected_type": types[0],
+                }
+                yield err
