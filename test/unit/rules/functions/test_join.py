@@ -246,6 +246,12 @@ def rule():
                 ),
             ],
         ),
+        (
+            "Fn::Join function item can drop its delimiter with AWS::NoValue",
+            {"Fn::Join": ["------", ["a" * 252, {"Fn::If": ["C", {"Ref": "R"}, {"Ref": "AWS::NoValue"}]}]]},
+            {"type": "string", "maxLength": 256},
+            [],
+        ),
     ],
 )
 def test_validate(name, instance, schema, expected, rule, validator):

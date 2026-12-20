@@ -16,23 +16,26 @@ from cfnlint.rules.functions._BaseFn import BaseFn
 def _join_min_length(value: Any) -> int | None:
     """Return the shortest length the joined value can have.
 
-    The delimiter and the literal items are always present in the resolved
-    value, so they give a lower bound even when another item cannot be
-    resolved. Items that are functions may resolve to an empty string, so
-    they add nothing to the lower bound.
+    Literal items are always present in the resolved value, so they and the
+    delimiters between them give a lower bound. Items that are functions may
+    resolve to AWS::NoValue, which drops the item and its delimiter, so they
+    are left out of both the item count and the delimiter count.
     """
     if not isinstance(value, list) or len(value) != 2:
         return None
     delimiter, items = value
     if not isinstance(delimiter, str) or not isinstance(items, list):
         return None
-    length = len(delimiter) * max(len(items) - 1, 0)
+    literal_length = 0
+    literal_items = 0
     for item in items:
         if isinstance(item, str):
-            length += len(item)
+            literal_length += len(item)
+            literal_items += 1
         elif isinstance(item, (int, float, bool)):
-            length += len(str(item))
-    return length
+            literal_length += len(str(item))
+            literal_items += 1
+    return literal_length + len(delimiter) * max(literal_items - 1, 0)
 
 
 class Join(BaseFn):
