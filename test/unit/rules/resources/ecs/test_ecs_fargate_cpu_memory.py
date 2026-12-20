@@ -23,6 +23,54 @@ def rule():
         (
             {
                 "RequiresCompatibilities": ["FARGATE"],
+                "Cpu": "0.25 vCPU",
+                "Memory": "0.5 GB",
+            },
+            [],
+        ),
+        (
+            {
+                "RequiresCompatibilities": ["FARGATE"],
+                "Cpu": "0.5 vCPU",
+                "Memory": "1 GB",
+            },
+            [],
+        ),
+        (
+            {
+                "RequiresCompatibilities": ["FARGATE"],
+                "Cpu": ".25 vCPU",
+                "Memory": "0x5 GB",
+            },
+            [
+                ValidationError(
+                    "Cpu '.25 vCPU' is not compatible with memory '0x5 GB'",
+                    rule=FargateCpuMemory(),
+                    path=deque([]),
+                    validator="anyOf",
+                    schema_path=deque(["then", "anyOf"]),
+                )
+            ],
+        ),
+        (
+            {
+                "RequiresCompatibilities": ["FARGATE"],
+                "Cpu": "0.5 vCPU",
+                "Memory": "512",
+            },
+            [
+                ValidationError(
+                    "Cpu '0.5 vCPU' is not compatible with memory '512'",
+                    rule=FargateCpuMemory(),
+                    path=deque([]),
+                    validator="anyOf",
+                    schema_path=deque(["then", "anyOf"]),
+                )
+            ],
+        ),
+        (
+            {
+                "RequiresCompatibilities": ["FARGATE"],
                 "Cpu": 256,
                 "Memory": "512",
             },

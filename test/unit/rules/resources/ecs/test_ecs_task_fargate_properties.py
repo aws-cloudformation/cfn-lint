@@ -24,6 +24,24 @@ def rule():
             {
                 "NetworkMode": "awsvpc",
                 "RequiresCompatibilities": ["FARGATE"],
+                "Cpu": "0.25 vCPU",
+                "Memory": "512",
+            },
+            [],
+        ),
+        (
+            {
+                "NetworkMode": "awsvpc",
+                "RequiresCompatibilities": ["FARGATE"],
+                "Cpu": "0.5 vCPU",
+                "Memory": "1 GB",
+            },
+            [],
+        ),
+        (
+            {
+                "NetworkMode": "awsvpc",
+                "RequiresCompatibilities": ["FARGATE"],
                 "Cpu": 256,
                 "Memory": "512",
             },
