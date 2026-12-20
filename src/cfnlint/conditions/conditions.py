@@ -692,7 +692,17 @@ class Conditions:
                 raise UnknownSatisfisfaction(
                     f"Can't resolve satisfaction for {condition_name!r}"
                 )
-            for c_equals in self._conditions[condition_name].equals:
+            condition = self._conditions[condition_name]
+            # A static Fn::Equals is true or false whatever the parameter
+            # values are, so the status of a condition that has one always
+            # goes to the solver.
+            if any(c_equals.is_static is not None for c_equals in condition.equals):
+                at_least_one_param_found = True
+                if opt:
+                    cnf.add_prop(condition.build_true_cnf(self._solver_params))
+                else:
+                    cnf.add_prop(condition.build_false_cnf(self._solver_params))
+            for c_equals in condition.equals:
                 found_params = {}
                 for param, value in parameter_values.items():
                     ref_hash = get_hash({"Ref": param})
