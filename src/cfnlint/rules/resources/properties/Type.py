@@ -72,3 +72,13 @@ class Type(CloudFormationLintRule):
                     }
                     yield err
                     break
+            else:
+                if instance is None:
+                    err.extra_args = {
+                        "actual_type": "null",
+                        "expected_type": types[0],
+                    }
+                    err.message = err.message.replace(
+                        "None is not of type", "null is not of type"
+                    )
+                    yield err
