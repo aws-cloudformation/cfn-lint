@@ -169,7 +169,12 @@ class Conditions:
             ):
                 found = mappings
                 for key in keys:
-                    found = found.get(key) if isinstance(found, dict) else None
+                    # A transform can set any key of the level it sits in,
+                    # so a level holding Fn::Transform is not read.
+                    if not isinstance(found, dict) or "Fn::Transform" in found:
+                        found = None
+                        break
+                    found = found.get(key)
                 if isinstance(found, (str, int, float, bool)):
                     return found
             return value
