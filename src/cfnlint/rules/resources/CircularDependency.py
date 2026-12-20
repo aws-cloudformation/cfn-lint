@@ -242,17 +242,36 @@ class CircularDependency(CloudFormationLintRule):
             }
             if not candidates:
                 continue
-            # Every feasible value of a condition on the remaining edges
-            # has to be tried, not only values some edge requires: a
-            # value that switches an edge off can still leave a cycle
-            # between the other edges.
             active_names = {
                 name for reqs in candidates.values() for name in reqs if name in names
             }
+            # A value another edge needs is also required when a condition
+            # is exclusive with a required value of another condition: the
+            # required value then hides the whole scenario instead of just
+            # switching one edge off. Unrelated conditions keep their
+            # narrowed values, so they do not use up the scenario cap.
+            widened: set[str] = set()
+            for name in active_names:
+                if len(narrowed[name]) != 1 or len(possible_values[name]) <= 1:
+                    continue
+                (value,) = narrowed[name]
+                for other in active_names:
+                    if other == name:
+                        continue
+                    for other_value in narrowed[other]:
+                        if not any(
+                            cfn.conditions.build_scenarios(
+                                {name: {value}, other: {other_value}}
+                            )
+                        ):
+                            widened.add(name)
+                            break
+                    if name in widened:
+                        break
             scenario_input = {
-                name: possible_values[name]
+                name: (possible_values[name] if name in widened else narrowed[name])
                 for name in active_names
-                if possible_values[name]
+                if narrowed[name]
             }
             if scenario_input:
                 if sum(len(v) > 1 for v in scenario_input.values()) > 7:

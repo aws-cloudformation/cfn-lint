@@ -85,6 +85,14 @@ class TestRulesRefCircular(BaseRuleTestCase):
             "resources_circular_dependency_exclusive_conditions.yaml"
         )
 
+    def test_file_positive_many_conditions(self):
+        """Independent conditions must not consume the scenario cap and
+        turn a satisfiable graph into a false positive"""
+        self.helper_file_positive_template(
+            "test/fixtures/templates/good/"
+            "resources_circular_dependency_many_conditions.yaml"
+        )
+
     def test_file_negative_region_gated(self):
         """Cycles through Condition-gated resources are still reported
 
