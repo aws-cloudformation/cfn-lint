@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
+import json
 import logging
 from json.decoder import JSONDecodeError
 from typing import Any, Callable, Dict, List, Tuple, Union
@@ -78,8 +79,8 @@ def _decode(
         # before parsing. JSON allows them and CloudFormation accepts them, so
         # try JSON. Anything that is not valid JSON keeps the original error.
         # CloudFormation rejects U+FFFE and U+FFFF everywhere, so keep E0000.
-        # shortcut: only the first bad character is checked, so a template with
-        # a C1 character before a U+FFFE passes here; revisit if that matters.
+        # Only the first bad character is checked. A U+FFFE or U+FFFF after a
+        # C1 character decodes here and E1006 reports it.
         cause = err.__cause__
         if isinstance(cause, ReaderError) and cause.character not in (
             0xFFFE,
@@ -93,7 +94,20 @@ def _decode(
     except ParserError as err:
         matches = [create_match_yaml_parser_error(err, filename)]
     except ScannerError as err:
-        if err.problem and (
+        if err.problem == "found invalid Unicode character escape code":
+            # LibYAML rejects \uD800 to \uDFFF escapes. JSON writes a character
+            # above U+FFFF as a pair of them, so try JSON. A template that is
+            # not valid JSON, or that holds a surrogate outside a pair (which
+            # cannot be encoded as UTF-8), keeps the original error.
+            matches = [create_match_yaml_parser_error(err, filename)]
+            try:
+                json_template = json_f(payload)
+                json.dumps(json_template, ensure_ascii=False).encode("UTF-8")
+                template = json_template
+                matches = []
+            except Exception:  # pylint: disable=W0703
+                pass
+        elif err.problem and (
             err.problem
             in [
                 "found character '\\t' that cannot start any token",
