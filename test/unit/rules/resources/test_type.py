@@ -145,6 +145,73 @@ class TestType(BaseRuleTestCase):
             errors,
         )
 
+    def test_types_with_condition_false_in_region(self):
+        """E3006 skips a type whose Condition is false in the region
+
+        The condition is decided without comparing Ref AWS::Region to a
+        literal: an Equals of two different literals, and an Equals on a
+        Fn::FindInMap keyed by Ref AWS::Region.  A condition that is true
+        in the region, one that depends on a parameter, and one whose
+        mapping has no entry for the region are still reported.
+        """
+        template = decode_str(
+            """
+        Parameters:
+          Environment:
+            Type: String
+        Mappings:
+          RegionSettings:
+            us-east-1:
+              ProfilerAvailable: "true"
+            us-west-1:
+              ProfilerAvailable: "false"
+          PartialSettings:
+            us-east-1:
+              ProfilerAvailable: "true"
+        Conditions:
+          LiteralFalse: !Equals ["us-west-1", "us-east-1"]
+          LiteralTrue: !Equals ["us-west-1", "us-west-1"]
+          MappingAvailable: !Equals
+            - !FindInMap [RegionSettings, !Ref AWS::Region, ProfilerAvailable]
+            - "true"
+          MappingMissing: !Equals
+            - !FindInMap [PartialSettings, !Ref AWS::Region, ProfilerAvailable]
+            - "true"
+          IsProd: !Equals [!Ref Environment, "prod"]
+        Resources:
+          LiteralFalseResource:
+            Type: Foo::Bar::Type
+            Condition: LiteralFalse
+          MappingResource:
+            Type: Foo::Bar::Type
+            Condition: MappingAvailable
+          LiteralTrueResource:
+            Type: Foo::Bar::Type
+            Condition: LiteralTrue
+          MappingMissingResource:
+            Type: Foo::Bar::Type
+            Condition: MappingMissing
+          UnknownResource:
+            Type: Foo::Bar::Type
+            Condition: IsProd
+        """
+        )[0]
+        cfn = Template("", template, ["us-west-1"])
+        validator = CfnTemplateValidator({}).evolve(
+            cfn=cfn, context=create_context_for_template(cfn)
+        )
+
+        reported = {
+            name
+            for name, resource in template["Resources"].items()
+            if list(self.rule.validate(validator, "cfnResources", resource, {}))
+        }
+
+        self.assertSetEqual(
+            reported,
+            {"LiteralTrueResource", "MappingMissingResource", "UnknownResource"},
+        )
+
     @patch("cfnlint.template.Template", autospec=True)
     def test_types_bad_sam_types(self, cfn):
         cfn = Mock()
