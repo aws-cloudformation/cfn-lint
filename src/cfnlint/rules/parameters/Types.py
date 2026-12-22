@@ -59,6 +59,22 @@ class Types(CfnLintKeyword):
         if instance.startswith("AWS::SSM::Parameter::Value<") or instance.startswith(
             "List<"
         ):
+            # CloudFormation only passes through unknown base types that are
+            # "::"-qualified. An unqualified base type such as "Strng" is
+            # rejected with "Unrecognized parameter type".
+            base = instance
+            while True:
+                if base.startswith("AWS::SSM::Parameter::Value<") and base.endswith(">"):
+                    base = base[len("AWS::SSM::Parameter::Value<") : -1]
+                elif base.startswith("List<") and base.endswith(">"):
+                    base = base[5:-1]
+                else:
+                    break
+            if "::" not in base and base not in VALID_PARAMETER_TYPES:
+                yield ValidationError(
+                    f"{instance!r} has an unrecognized base type {base!r}",
+                    rule=self,
+                )
             return
 
         # Invalid type

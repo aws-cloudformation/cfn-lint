@@ -54,6 +54,26 @@ def rule():
             [],
         ),
         (
+            "Misspelled List base type",
+            "List<Strng>",
+            [
+                ValidationError(
+                    "'List<Strng>' has an unrecognized base type 'Strng'",
+                    rule=Types(),
+                )
+            ],
+        ),
+        (
+            "Misspelled SSM base type",
+            "AWS::SSM::Parameter::Value<Strng>",
+            [
+                ValidationError(
+                    "'AWS::SSM::Parameter::Value<Strng>' has an unrecognized base type 'Strng'",
+                    rule=Types(),
+                )
+            ],
+        ),
+        (
             "Arbitrary but accepted List type",
             "List<AWS::FakeService::FakeResource>",
             [],
