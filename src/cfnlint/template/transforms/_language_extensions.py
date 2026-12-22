@@ -225,6 +225,11 @@ class _Transform:
                             # share one object (see the Fn::FindInMap note
                             # above / issue #4697).
                             return deepcopy(params[v])
+                        if params:
+                            # Ref: Bucket${Identifier} inside a Fn::ForEach
+                            # fragment. The identifier is replaced in the
+                            # output value as well as the output key.
+                            _, obj[k] = self._replace_string_params(v, params)
                     elif isinstance(v, dict):
                         r = self._walk(v, params, cfn)
                         if isinstance(r, str):
@@ -251,6 +256,16 @@ class _Transform:
         elif isinstance(obj, list):
             for i, v in enumerate(obj):
                 obj[i] = self._walk(v, params, cfn)
+        elif isinstance(obj, str) and params:
+            # Plain string values inside a Fn::ForEach fragment, such as
+            # DependsOn, Condition, an export name, or the string form of
+            # Fn::GetAtt. CloudFormation replaces the identifier in the
+            # output value as well as the output key. Params are only
+            # non-empty inside a fragment, so strings elsewhere in the
+            # template are left alone. The Fn::If condition name and
+            # Fn::ToJsonString values never reach this branch: both are
+            # handled above without walking those strings.
+            _, obj = self._replace_string_params(obj, params)
         return obj
 
     def _replace_string_params(
