@@ -616,7 +616,12 @@ def _inject(
 # on the generated resource (for example, AWS::Serverless::WebFunction
 # generates AWS::Lambda::WebFunction).
 _SAM_GENERATED_RESOURCE_TYPES = {
+    "AWS::Serverless::CapacityProvider": "AWS::Lambda::CapacityProvider",
+    "AWS::Serverless::GraphQLApi": "AWS::AppSync::GraphQLApi",
+    "AWS::Serverless::MicrovmImage": "AWS::Lambda::MicrovmImage",
+    "AWS::Serverless::NetworkConnector": "AWS::Lambda::NetworkConnector",
     "AWS::Serverless::WebFunction": "AWS::Lambda::WebFunction",
+    "AWS::Serverless::WebSocketApi": "AWS::ApiGatewayV2::Api",
 }
 
 

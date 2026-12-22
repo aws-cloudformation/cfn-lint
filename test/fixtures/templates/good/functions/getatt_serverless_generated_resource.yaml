@@ -1,0 +1,89 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: 'AWS::Serverless-2016-10-31'
+
+# The SAM transform generates a CloudFormation resource under the same logical
+# ID for each of these types, so GetAtt resolves against the attributes of the
+# generated resource.
+Resources:
+  GraphQLApi:
+    Type: AWS::Serverless::GraphQLApi
+    Properties:
+      SchemaInline: |
+        type Query {
+          hello: String
+        }
+      Auth:
+        Type: AWS_IAM
+
+  DataSource:
+    Type: AWS::AppSync::DataSource
+    Properties:
+      ApiId: !GetAtt GraphQLApi.ApiId
+      Name: NoneDataSource
+      Type: NONE
+
+  CapacityProvider:
+    Type: AWS::Serverless::CapacityProvider
+    Properties:
+      VpcConfig:
+        SubnetIds:
+          - subnet-12345678
+        SecurityGroupIds:
+          - sg-12345678
+
+  Function:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: s3://my-bucket/code.zip
+      Handler: index.handler
+      Runtime: python3.13
+      CapacityProviderConfig:
+        Arn: !GetAtt CapacityProvider.Arn
+
+  NetworkConnector:
+    Type: AWS::Serverless::NetworkConnector
+    Properties:
+      VpcConfig:
+        SubnetIds:
+          - subnet-12345678
+        SecurityGroupIds:
+          - sg-12345678
+        NetworkProtocol: IPv4
+      ComputeTypes:
+        - WebFunction
+
+  WebFunction:
+    Type: AWS::Serverless::WebFunction
+    Properties:
+      Runtime: nodejs24.x
+      CodeUri: s3://my-bucket/code.zip
+      AuthType: ApplicationManaged
+      EgressNetworkConnectorArn: !GetAtt NetworkConnector.LatestVersionArn
+
+  MicrovmImage:
+    Type: AWS::Serverless::MicrovmImage
+    Properties:
+      Name: my-image
+      CodeUri: s3://my-bucket/image.zip
+      BaseImageArn: arn:aws:lambda:::microvm-image:lambda-microvms-al2023-2
+      BaseImageVersion: '2.0'
+
+  WebSocketApi:
+    Type: AWS::Serverless::WebSocketApi
+    Properties:
+      RouteSelectionExpression: $request.body.action
+      Routes:
+        $connect:
+          FunctionArn: !GetAtt Function.Arn
+
+Outputs:
+  GraphQLUrl:
+    Value: !GetAtt GraphQLApi.GraphQLUrl
+  CapacityProviderArn:
+    Value: !GetAtt CapacityProvider.Arn
+  NetworkConnectorArn:
+    Value: !GetAtt NetworkConnector.Arn
+  MicrovmImageArn:
+    Value: !GetAtt MicrovmImage.ImageArn
+  WebSocketUrl:
+    Value: !Sub '${WebSocketApi.ApiEndpoint}/default'
