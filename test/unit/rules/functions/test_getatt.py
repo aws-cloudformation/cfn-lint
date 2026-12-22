@@ -45,6 +45,19 @@ _sam_webfunction_template = {
     },
 }
 
+_sam_graphqlapi_template = {
+    "Transform": "AWS::Serverless-2016-10-31",
+    "Resources": {
+        "GraphQLApi": {
+            "Type": "AWS::Serverless::GraphQLApi",
+            "Properties": {
+                "SchemaInline": "type Query { hello: String }",
+                "Auth": {"Type": "AWS_IAM"},
+            },
+        },
+    },
+}
+
 
 _template_with_transform = _template.copy()
 _template_with_transform["Transform"] = "AWS::LanguageExtensions"
@@ -120,6 +133,33 @@ class _Fail(CfnLintKeyword):
                     "'Arn' is not one of ['FunctionArn', 'State', "
                     "'StateReason', 'CreatedAt', 'UpdatedAt'] "
                     "in ['us-east-1']",
+                    path=deque(["Fn::GetAtt", 1]),
+                    schema_path=deque([]),
+                    validator="fn_getatt",
+                ),
+            ],
+        ),
+        (
+            "Valid GetAtt on a SAM GraphQLApi resolves against the "
+            "generated AppSync GraphQLApi",
+            {"Fn::GetAtt": ["GraphQLApi", "ApiId"]},
+            {"type": "string"},
+            _sam_graphqlapi_template,
+            {},
+            [],
+        ),
+        (
+            "Invalid GetAtt on a SAM GraphQLApi rejects attributes "
+            "outside the generated resource",
+            {"Fn::GetAtt": ["GraphQLApi", "Id"]},
+            {"type": "string"},
+            _sam_graphqlapi_template,
+            {},
+            [
+                ValidationError(
+                    "'Id' is not one of ['ApiId', 'Arn', "
+                    "'GraphQLEndpointArn', 'GraphQLDns', 'GraphQLUrl', "
+                    "'RealtimeDns', 'RealtimeUrl'] in ['us-east-1']",
                     path=deque(["Fn::GetAtt", 1]),
                     schema_path=deque([]),
                     validator="fn_getatt",
