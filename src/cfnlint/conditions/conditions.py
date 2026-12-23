@@ -9,7 +9,7 @@ import itertools
 import logging
 import traceback
 from functools import lru_cache
-from typing import Any, Iterator, Set, Tuple
+from typing import Any, Iterable, Iterator, Set, Tuple
 
 from sympy import And, Implies, Not, Or, Symbol
 from sympy.assumptions.cnf import EncodedCNF
@@ -106,6 +106,15 @@ def _equal_true_values(
     return results
 
 
+def _mentions_pseudo(value: Any) -> bool:
+    """Whether ``value`` holds AWS::Region or AWS::Partition as a value."""
+    if isinstance(value, dict):
+        return any(_mentions_pseudo(v) for v in value.values())
+    if isinstance(value, list):
+        return any(_mentions_pseudo(v) for v in value)
+    return value in ("AWS::Region", "AWS::Partition")
+
+
 class Conditions:
     """Conditions provides the logic for relating individual condition together"""
 
@@ -115,6 +124,14 @@ class Conditions:
         self._conditions: dict[str, ConditionNamed] = {}
         self._parameters: dict[str, list[str]] = {}
         self._rules: list[Rule] = []
+        # Whether a rule reads AWS::Region or AWS::Partition, directly or
+        # through a condition it names, which lets it tie any Fn::Equals to
+        # the region.
+        self._rules_read_region = False
+        # Answers that depend only on the template and the region, kept
+        # across resource types.
+        self._region_possible: dict[str, bool] = {}
+        self._forced: dict[tuple[str, str], bool | None] = {}
         # The raw Mappings section is read for Fn::FindInMap lookups keyed
         # by a Ref: the context Mappings drops non-string keys, and a
         # dropped key could be the one a Ref resolves to.
@@ -200,11 +217,20 @@ class Conditions:
         conditions = cfn.template.get("Conditions", {})
         if not isinstance(rules, dict) or not isinstance(conditions, dict):
             return
+        # Resolve the lookups in the conditions a rule names as the
+        # Conditions section is, so a rule's Fn::Equals have the same hashes
+        # as the conditions' and share their solver variables.
+        conditions = self._resolve_find_in_maps(
+            conditions, cfn.template.get("Mappings")
+        )
         for k, v in rules.items():
             if not isinstance(v, dict):
                 continue
             try:
-                self._rules.append(Rule(v, conditions))
+                rule = Rule(v, conditions)
+                reads_region = any(self._depends_on_region(e) for e in rule.equals)
+                self._rules.append(rule)
+                self._rules_read_region |= reads_region
             except ValueError as e:
                 LOGGER.debug("Captured error while building rule %s: %s", k, str(e))
             except Exception as e:  # pylint: disable=broad-exception-caught
@@ -403,7 +429,10 @@ class Conditions:
         there result (True/False)
 
         Args:
-            condition_names (list[str]): A list of condition names
+            conditions (dict[str, Set[bool]]): The condition names and the
+                values each may take
+            region (str, optional): Decide each Fn::Equals on AWS::Region
+                or AWS::Partition as it is in this region
 
         Returns:
             Iterator[dict[str, bool]]: yield dict objects of {ConditionName: True/False}
@@ -413,6 +442,8 @@ class Conditions:
             return
 
         c_cnf = self._cnf.copy()
+        if region:
+            self._add_region_facts(c_cnf, self._all_equals(), region)
         condition_names = []
         conditions_set = {}
         for condition_name, values in conditions.items():
@@ -438,7 +469,7 @@ class Conditions:
         try:
             # Conditions that can only have one value would use up the
             # scenario limit below, so fix them before building the matrix
-            if not region and 2 ** len(condition_names) > self._max_scenarios:
+            if 2 ** len(condition_names) > self._max_scenarios:
                 free_names = []
                 for condition_name in condition_names:
                     condition = self._conditions[condition_name]
@@ -460,13 +491,7 @@ class Conditions:
             # build a large matric of True/False options
             # based on the provided conditions
             scenarios_attempted = 0
-            if region:
-                products = itertools.starmap(
-                    self.build_scenerios_on_region,
-                    itertools.product(condition_names, [region]),
-                )
-            else:
-                products = itertools.product([True, False], repeat=len(condition_names))  # type: ignore
+            products = itertools.product([True, False], repeat=len(condition_names))
 
             for p in products:
                 cnf = c_cnf.copy()
@@ -567,6 +592,174 @@ class Conditions:
             return False
         return self.check_implies({}, condition_name)
 
+    def group_regions(
+        self, regions: Iterable[str], conditions: Iterable[str] | None = None
+    ) -> list[list[str]]:
+        """Group ``regions`` that decide every Fn::Equals on AWS::Region and
+        AWS::Partition the same way.  Scenarios built for one region of a
+        group hold for every region in it.
+
+        With ``conditions``, only the Fn::Equals those conditions are built
+        from are compared, each by the value the region facts force on it
+        (true, false or either), along with what build_scenerios_on_region
+        returns for those conditions.  When a rule reads AWS::Region or
+        AWS::Partition, directly or through a condition it names, it can tie
+        those conditions to the region, so the rules' Fn::Equals are compared
+        too.
+
+        Args:
+            regions (Iterable[str]): The regions to group
+            conditions (Iterable[str], optional): The condition names the
+                scenarios will use
+
+        Returns:
+            list[list[str]]: The groups, in the order of their first region
+        """
+        equals = self._all_equals()
+        groups: dict[tuple[Any, ...], list[str]] = {}
+        if conditions is None:
+            names = set(self._conditions)
+        else:
+            names = {name for name in conditions if name in self._conditions}
+        candidates = [eql for name in names for eql in self._conditions[name].equals]
+        if self._rules_read_region:
+            candidates += [eql for rule in self._rules for eql in rule.equals]
+        used = {eql.hash: eql for eql in candidates if self._depends_on_region(eql)}
+        direct = [eql for eql in used.values() if self._compares_pseudo_ref(eql)]
+        indirect = [eql for eql in used.values() if not self._compares_pseudo_ref(eql)]
+        # build_scenerios_on_region decides a resource's own Condition.  Its
+        # answers follow from the Fn::Equals compared above today; keeping
+        # them in the key keeps the groups right if that function changes
+        # (test_mapping_condition fails if they stop agreeing and this is
+        # dropped).
+        region_conditions = sorted(
+            name
+            for name in names
+            if any(self._depends_on_region(e) for e in self._conditions[name].equals)
+        )
+        for region in regions:
+            key: list[Any] = [
+                value for _, value in self._decide_for_region(direct, region)
+            ]
+            missing = [
+                eql for eql in indirect if (region, eql.hash) not in self._forced
+            ]
+            if missing:
+                cnf = self._cnf.copy()
+                self._add_region_facts(cnf, equals, region)
+                for eql in missing:
+                    self._forced[(region, eql.hash)] = self._forced_value(cnf, eql)
+            key.extend(self._forced[(region, eql.hash)] for eql in indirect)
+            key.extend(
+                tuple(self.build_scenerios_on_region(name, region))
+                for name in region_conditions
+            )
+            if self._rules_read_region:
+                # A region the rules rule out is compared differently.
+                key.append(self.region_possible(region))
+            groups.setdefault(tuple(key), []).append(region)
+        return list(groups.values())
+
+    def region_possible(self, region: str) -> bool:
+        """Whether the conditions and rules can all hold in ``region``.  A
+        rule that asserts another region rules it out.
+
+        Args:
+            region (str): The region
+
+        Returns:
+            bool: False when the region facts contradict the rules
+        """
+        if region not in self._region_possible:
+            cnf = self._cnf.copy()
+            self._add_region_facts(cnf, self._all_equals(), region)
+            # satisfiable returns {} for a CNF with no clauses.
+            self._region_possible[region] = satisfiable(cnf) is not False
+        return self._region_possible[region]
+
+    def region_independent(self, conditions: Iterable[str]) -> bool:
+        """Whether scenarios built from ``conditions`` are the same in every
+        region: none of them reads AWS::Region or AWS::Partition, and no rule
+        reads it.
+
+        Args:
+            conditions (Iterable[str]): Condition names
+
+        Returns:
+            bool: True when no region changes the scenarios
+        """
+        if self._rules_read_region:
+            return False
+        return not any(
+            self._depends_on_region(eql)
+            for name in conditions
+            if name in self._conditions
+            for eql in self._conditions[name].equals
+        )
+
+    @staticmethod
+    def _compares_pseudo_ref(eql: Equal) -> bool:
+        """Whether the Fn::Equals compares Ref AWS::Region or Ref
+        AWS::Partition to a string."""
+        return bool(eql.is_region[0] or eql.is_partition[0])
+
+    @classmethod
+    def _depends_on_region(cls, eql: Equal) -> bool:
+        """Whether the Fn::Equals compares Ref AWS::Region or Ref
+        AWS::Partition to a string, or holds AWS::Region or AWS::Partition as
+        a value inside an operand.  A wrong match only costs speed: more
+        groups and less reuse."""
+        return cls._compares_pseudo_ref(eql) or any(
+            _mentions_pseudo(parameter.value) for parameter in eql.parameters
+        )
+
+    def _forced_value(self, cnf: EncodedCNF, eql: Equal) -> bool | None:
+        """True or False when ``cnf`` forces the Fn::Equals to that value,
+        None when it allows both."""
+        symbol = self._solver_params[eql.hash]
+        can_be = []
+        for value, clause in ((True, symbol), (False, Not(symbol))):
+            test = cnf.copy()
+            test.add_prop(clause)
+            if satisfiable(test):
+                can_be.append(value)
+        return can_be[0] if len(can_be) == 1 else None
+
+    def _all_equals(self) -> list[Equal]:
+        """The Fn::Equals of every condition and rule."""
+        return [eql for c in self._conditions.values() for eql in c.equals] + [
+            eql for rule in self._rules for eql in rule.equals
+        ]
+
+    def _decide_for_region(
+        self, equals: Iterable[Equal], region: str
+    ) -> Iterator[tuple[Equal, bool]]:
+        """Yield each Fn::Equals in ``equals`` that compares Ref AWS::Region
+        or Ref AWS::Partition to a string, with its value in ``region``."""
+        # A region fixes the partition too, so an Equals against
+        # Ref AWS::Partition is decided the same way as one against Ref AWS::Region
+        partition = get_partition(region)
+        for eql in equals:
+            is_region, equal_region = eql.is_region
+            if is_region:
+                yield eql, equal_region == region
+            is_partition, equal_partition = eql.is_partition
+            if is_partition:
+                yield eql, equal_partition == partition
+
+    def _add_region_facts(
+        self, cnf: EncodedCNF, equals: Iterable[Equal], region: str
+    ) -> bool:
+        """Decide each Fn::Equals in ``equals`` that compares Ref AWS::Region
+        or Ref AWS::Partition to a string for ``region``.  Returns whether
+        any was decided."""
+        found_pseudo = False
+        for eql, value in self._decide_for_region(equals, region):
+            found_pseudo = True
+            symbol = self._solver_params[eql.hash]
+            cnf.add_prop(And(symbol) if value else Not(symbol))
+        return found_pseudo
+
     @lru_cache
     def build_scenerios_on_region(self, condition_name: str, region: str) -> list[bool]:
         """Based on a region validate if the condition_name could be true
@@ -580,31 +773,15 @@ class Conditions:
                condition could be True, False or both based on the region parameter
         """
         cnf_region = self._cnf.copy()
-        found_pseudo = False
 
         # validate the condition name exists
         # return True/False if it doesn't
         if condition_name not in self._conditions:
             return [True, False]
 
-        # A region fixes the partition too, so an Equals against
-        # Ref AWS::Partition is decided the same way as one against Ref AWS::Region
-        partition = get_partition(region)
-        for eql in self._conditions[condition_name].equals:
-            is_region, equal_region = eql.is_region
-            if is_region:
-                found_pseudo = True
-                if equal_region == region:
-                    cnf_region.add_prop(And(self._solver_params[eql.hash]))
-                else:
-                    cnf_region.add_prop(Not(self._solver_params[eql.hash]))
-            is_partition, equal_partition = eql.is_partition
-            if is_partition:
-                found_pseudo = True
-                if equal_partition == partition:
-                    cnf_region.add_prop(And(self._solver_params[eql.hash]))
-                else:
-                    cnf_region.add_prop(Not(self._solver_params[eql.hash]))
+        found_pseudo = self._add_region_facts(
+            cnf_region, self._conditions[condition_name].equals, region
+        )
 
         # The condition doesn't use AWS::Region or AWS::Partition so it can be
         # True or False
