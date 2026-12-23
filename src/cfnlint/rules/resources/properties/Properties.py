@@ -132,9 +132,15 @@ class Properties(CfnLintJsonSchema):
         for regions, schema in PROVIDER_SCHEMA_MANAGER.get_resource_schemas_by_regions(
             t, validator.context.regions
         ):
+            try:
+                region_conditions = validator.context.conditions.evolve_regions(regions)
+            except Unsatisfiable:
+                # The resource's Condition is false in all of these regions.
+                continue
             region_validator = validator.evolve(
                 context=validator.context.evolve(
                     regions=regions,
+                    conditions=region_conditions,
                     path=validator.context.path.evolve(
                         cfn_path=deque(["Resources", t, "Properties"]),
                     ).descend(path="Properties"),

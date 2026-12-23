@@ -104,6 +104,12 @@ class If(BaseFn):
                     # condition-scenario enumeration it stays reachable in
                     # its own scenario, so it is still validated below.
                     continue
+                if not validator.context.conditions.is_reachable(
+                    value[0], True if i == 1 else False, regional=True
+                ):
+                    # The branch is only chosen in regions other than the
+                    # ones being validated.
+                    continue
                 element_validator = validator.evolve(
                     context=validator.context.evolve(
                         path=validator.context.path.descend(
