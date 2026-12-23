@@ -3,6 +3,7 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
+import itertools
 import json
 from unittest.mock import patch
 
@@ -1203,3 +1204,763 @@ def test_scenarios_stop_at_the_pin_attempt_limit(attempts, expected):
     scenarios = list(context.conditions.evolve_from_instance(instance, context))
 
     assert len(scenarios) == expected
+
+
+def _region_conditions():
+    return {
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Parameters": {
+            "Env": {"Type": "String", "AllowedValues": ["dev", "prod"]},
+        },
+        "Conditions": {
+            "IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]},
+            "IsChina": {"Fn::Equals": [{"Ref": "AWS::Partition"}, "aws-cn"]},
+            "IsProd": {"Fn::Equals": [{"Ref": "Env"}, "prod"]},
+        },
+        "Resources": {},
+    }
+
+
+def test_evolve_regions():
+    cfn = Template(None, _region_conditions())
+    base = create_context_for_template(cfn).conditions
+
+    north = base.evolve_regions(["eu-north-1"])
+    with pytest.raises(Unsatisfiable):
+        north.evolve({"IsUsEast1": True})
+    with pytest.raises(Unsatisfiable):
+        north.evolve({"IsChina": True})
+    assert north.evolve({"IsUsEast1": False, "IsProd": True}).status == {
+        "IsUsEast1": False,
+        "IsProd": True,
+    }
+
+    # W1028 asks across every region; regional asks for these regions.
+    assert north.is_reachable("IsUsEast1", True) is True
+    assert north.is_reachable("IsUsEast1", True, regional=True) is False
+    assert north.is_reachable("IsUsEast1", False, regional=True) is True
+
+    china = base.evolve_regions(["cn-north-1"])
+    with pytest.raises(Unsatisfiable):
+        china.evolve({"IsChina": False})
+
+    # Regions in two partitions allow each value of a partition condition.
+    mixed = base.evolve_regions(["cn-north-1", "eu-north-1"])
+    mixed.evolve({"IsChina": True})
+    mixed.evolve({"IsChina": False})
+    with pytest.raises(Unsatisfiable):
+        mixed.evolve({"IsChina": True, "IsUsEast1": True})
+
+    # A region set allows each value one of its regions allows.
+    both = base.evolve_regions(["us-east-1", "eu-north-1"])
+    both.evolve({"IsUsEast1": True})
+    both.evolve({"IsUsEast1": False})
+
+    # A pin that no region in the set allows.
+    with pytest.raises(Unsatisfiable):
+        base.evolve({"IsUsEast1": True}).evolve_regions(["eu-north-1"])
+
+    east = base.evolve_regions(["us-east-1"])
+    assert east.evolve_regions(["us-east-1"]) is east
+
+
+def test_region_restriction_does_not_explode():
+    """Restricting many region conditions to many regions adds clauses in
+    proportion to regions times conditions."""
+    regions = [f"region-{i}" for i in range(20)]
+    cfn = Template(
+        None,
+        {
+            "Conditions": {
+                f"Is{i}": {"Fn::Equals": [{"Ref": "AWS::Region"}, region]}
+                for i, region in enumerate(regions)
+            },
+            "Resources": {},
+        },
+    )
+    base = create_context_for_template(cfn).conditions
+    restricted = base.evolve_regions(regions)
+
+    assert len(restricted.cnf.data) - len(base.cnf.data) <= 2 * len(regions) ** 2
+    with pytest.raises(Unsatisfiable):
+        restricted.evolve({"Is0": True, "Is1": True})
+    restricted.evolve({"Is0": False, "Is1": True})
+    assert (
+        restricted.evolve_regions(["region-1"]).is_reachable("Is0", True, regional=True)
+        is False
+    )
+
+
+def _mixed_conditions():
+    template = _region_conditions()
+    template["Conditions"]["IsProdInUsEast1"] = {
+        "Fn::And": [{"Condition": "IsUsEast1"}, {"Condition": "IsProd"}]
+    }
+    template["Conditions"]["Loop1"] = {"Condition": "Loop2"}
+    template["Conditions"]["Loop2"] = {"Condition": "Loop1"}
+    return template
+
+
+def test_region_check_reduces_conditions_by_region():
+    """A pinned condition that reads the region is reduced by the region's
+    values, so the region clauses are never solved"""
+    template = _mixed_conditions()
+    del template["Conditions"]["Loop1"], template["Conditions"]["Loop2"]
+    base = create_context_for_template(Template(None, template)).conditions
+
+    with patch.object(
+        Conditions,
+        "_add_region_facts",
+        autospec=True,
+        side_effect=Conditions._add_region_facts,
+    ) as built:
+        north = base.evolve_regions(["eu-north-1"])
+        north.evolve({"IsProdInUsEast1": False}).evolve({"IsProd": True})
+        with pytest.raises(Unsatisfiable):
+            north.evolve({"IsProdInUsEast1": True})
+
+        east = base.evolve_regions(["us-east-1"])
+        east.evolve({"IsProdInUsEast1": True})
+        with pytest.raises(Unsatisfiable):
+            east.evolve({"IsProdInUsEast1": True, "IsProd": False})
+        assert east.is_reachable("IsProd", False, regional=True) is True
+
+    assert built.call_count == 0
+
+
+def test_region_check_with_a_condition_cycle():
+    """CloudFormation rejects a condition reference cycle, so the region is
+    not restricted for such a template"""
+    base = create_context_for_template(Template(None, _mixed_conditions())).conditions
+
+    assert base.evolve_regions(["eu-north-1", "cn-north-1"]) is base
+
+
+def test_region_check_with_a_tied_condition():
+    """A condition tied to the region through another Fn::Equals is solved
+    with the region clauses, built once for a set of regions"""
+    base = create_context_for_template(Template(None, _tied_template())).conditions
+
+    with patch.object(
+        Conditions,
+        "_add_region_facts",
+        autospec=True,
+        side_effect=Conditions._add_region_facts,
+    ) as built:
+        east = base.evolve_regions(["us-east-1"])
+        east.evolve({"Cb": True})
+        with pytest.raises(Unsatisfiable):
+            east.evolve({"Cb": False, "N": False})
+        east.is_reachable("Cb", False, regional=True)
+
+    assert built.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "regions", [["us-east-1"], ["eu-north-1"], ["cn-north-1", "eu-north-1"]]
+)
+def test_region_check_matches_the_solver(regions):
+    """The reduced check gives the same answers as solving the pins with
+    the region clauses"""
+    template = _mixed_conditions()
+    del template["Conditions"]["Loop1"], template["Conditions"]["Loop2"]
+    base = create_context_for_template(Template(None, template)).conditions
+    restricted = base.evolve_regions(regions)
+    names = ["IsUsEast1", "IsChina", "IsProd", "IsProdInUsEast1"]
+
+    for values in itertools.product([True, False, None], repeat=len(names)):
+        pins = frozenset((n, v) for n, v in zip(names, values) if v is not None)
+        expected = bool(
+            satisfiable(restricted._cnf_with(pins, restricted._region_facts))
+        )
+        assert restricted._is_satisfiable(pins, regional=True) is expected, pins
+
+
+def test_reduced_region_condition_does_not_explode():
+    """A pinned condition that reads the partition and an Fn::Or of Fn::And
+    pairs is still solved with a linear number of clauses (issue #4737)"""
+    pairs = 30
+    conditions = {
+        f"P{i}": {"Fn::Equals": [{"Ref": f"Param{i}"}, "yes"]} for i in range(2 * pairs)
+    }
+    conditions["AnyTier"] = {
+        "Fn::Or": [
+            {"Fn::And": [{"Condition": f"P{2 * i}"}, {"Condition": f"P{2 * i + 1}"}]}
+            for i in range(pairs)
+        ]
+    }
+    conditions["IsChina"] = {"Fn::Equals": [{"Ref": "AWS::Partition"}, "aws-cn"]}
+    conditions["AnyTierOutsideChina"] = {
+        "Fn::And": [
+            {"Fn::Not": [{"Condition": "IsChina"}]},
+            {"Condition": "AnyTier"},
+        ]
+    }
+    template = {
+        "Parameters": {f"Param{i}": {"Type": "String"} for i in range(2 * pairs)},
+        "Conditions": conditions,
+        "Resources": {},
+    }
+    base = create_context_for_template(Template(None, template)).conditions
+    sizes = []
+
+    def solve(cnf, *args, **kwargs):
+        sizes.append(len(cnf.data))
+        return satisfiable(cnf, *args, **kwargs)
+
+    with patch("cfnlint.context.conditions._conditions.satisfiable", side_effect=solve):
+        east = base.evolve_regions(["us-east-1"])
+        east.evolve({"AnyTierOutsideChina": True})
+        east.evolve({"AnyTierOutsideChina": False})
+        with pytest.raises(Unsatisfiable):
+            base.evolve_regions(["cn-north-1"]).evolve({"AnyTierOutsideChina": True})
+
+    assert sizes
+    assert max(sizes) < 50 * pairs
+
+
+@pytest.mark.parametrize(
+    "depth",
+    [
+        pytest.param(160, id="expands, too deep to reduce"),
+        pytest.param(320, id="too deep to expand"),
+    ],
+)
+def test_deep_condition_chain(depth):
+    """A chain of conditions too deep to expand or reduce is answered by the
+    solver"""
+    conditions = {"C0": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]}}
+    for i in range(1, depth):
+        conditions[f"C{i}"] = {
+            "Fn::Or": [
+                {
+                    "Fn::And": [
+                        {"Condition": f"C{i - 1}"},
+                        {"Fn::Equals": [{"Ref": f"P{i}"}, "yes"]},
+                    ]
+                },
+                {"Fn::Equals": [{"Ref": f"P{i}"}, "no"]},
+            ]
+        }
+    template = {
+        "Parameters": {f"P{i}": {"Type": "String"} for i in range(1, depth)},
+        "Conditions": conditions,
+        "Resources": {
+            "Queue": {
+                "Type": "AWS::SQS::Queue",
+                "Properties": {
+                    "DelaySeconds": _if(f"C{depth - 1}", 1001, 1002),
+                },
+            }
+        },
+    }
+    matches = lint(json.dumps(template), config=ManualArgs(regions=["us-east-1"]))
+
+    assert [m.rule.id for m in matches if m.rule.id == "E3034"] == ["E3034"] * 2
+
+
+@pytest.mark.parametrize(
+    "regions,expected",
+    [
+        pytest.param(["us-east-1"], True, id="reduced to an expression"),
+        pytest.param(["us-west-2"], False, id="reduced to a constant"),
+    ],
+)
+def test_reduced_expression_too_deep_to_encode(regions, expected):
+    """A reduced expression that cannot be encoded is answered by the solver"""
+    template = {
+        "Parameters": {"A": {"Type": "String"}, "B": {"Type": "String"}},
+        "Conditions": {
+            "IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]},
+            "Mixed": {
+                "Fn::And": [
+                    {"Condition": "IsUsEast1"},
+                    {
+                        "Fn::Or": [
+                            {"Fn::Equals": [{"Ref": "A"}, "yes"]},
+                            {"Fn::Equals": [{"Ref": "B"}, "yes"]},
+                        ]
+                    },
+                ]
+            },
+        },
+        "Resources": {},
+    }
+    conditions = create_context_for_template(
+        Template(None, template)
+    ).conditions.evolve_regions(regions)
+    with patch(
+        "cfnlint.context.conditions._conditions.add_equivalence",
+        side_effect=RecursionError,
+    ) as encode:
+        assert conditions.is_reachable("Mixed", True, regional=True) is expected
+
+    assert encode.called is expected
+
+
+def test_evolve_regions_without_region_conditions():
+    template = _region_conditions()
+    template["Conditions"] = {"IsProd": template["Conditions"]["IsProd"]}
+    base = create_context_for_template(Template(None, template)).conditions
+
+    assert base.evolve_regions(["eu-north-1"]) is base
+
+
+def _region_template(conditions, resources, mappings=None):
+    template = {
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Conditions": conditions,
+        "Resources": resources,
+    }
+    if mappings:
+        template["Mappings"] = mappings
+    return template
+
+
+def _if(condition, true, false):
+    return {"Fn::If": [condition, true, false]}
+
+
+_IS_US_EAST_1 = {"IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]}}
+
+
+def _instance(instance_type, condition=None):
+    resource = {
+        "Type": "AWS::EC2::Instance",
+        "Properties": {"ImageId": "ami-12345678", "InstanceType": instance_type},
+    }
+    if condition:
+        resource["Condition"] = condition
+    return resource
+
+
+def _cache(node_type):
+    return {
+        "Type": "AWS::ElastiCache::CacheCluster",
+        "Properties": {
+            "Engine": "redis",
+            "NumCacheNodes": 1,
+            "CacheNodeType": node_type,
+        },
+    }
+
+
+def _queues():
+    fifo_arn = {"Fn::GetAtt": ["FifoDlq", "Arn"]}
+    standard_arn = {"Fn::GetAtt": ["StdDlq", "Arn"]}
+    return {
+        "StdDlq": {"Type": "AWS::SQS::Queue"},
+        "FifoDlq": {"Type": "AWS::SQS::Queue", "Properties": {"FifoQueue": True}},
+        "Source": {
+            "Type": "AWS::SQS::Queue",
+            "Properties": {
+                "RedrivePolicy": {
+                    "deadLetterTargetArn": _if("IsUsEast1", standard_arn, fifo_arn),
+                    "maxReceiveCount": 5,
+                }
+            },
+        },
+    }
+
+
+def _tied_template():
+    """Cb compares a boolean and N a string with one region lookup, so the
+    value constraints tie Cb to the region.  In us-east-1 Cb is true; the
+    AWS::NoValue branch is never used."""
+    large = {"Fn::FindInMap": ["Regions", {"Ref": "AWS::Region"}, "Large"]}
+    return {
+        "Mappings": {
+            "Regions": {
+                "us-east-1": {"Large": "true"},
+                "us-west-2": {"Large": "false"},
+            }
+        },
+        "Conditions": {
+            "Cb": {"Fn::Equals": [True, large]},
+            "N": {"Fn::Not": [{"Fn::Equals": ["true", large]}]},
+        },
+        "Resources": {
+            "Sg": {
+                "Type": "AWS::EC2::SecurityGroup",
+                "Properties": {
+                    "GroupDescription": _if(
+                        "Cb", "a", _if("N", "b", {"Ref": "AWS::NoValue"})
+                    )
+                },
+            }
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "name,template,regions,expected",
+    [
+        (
+            "Fn::If branch for another region",
+            _region_template(
+                _IS_US_EAST_1,
+                {"Host": _instance(_if("IsUsEast1", "c4.2xlarge", "t3.micro"))},
+            ),
+            ["eu-north-1"],
+            [],
+        ),
+        (
+            "Fn::If branch for the linted region",
+            _region_template(
+                _IS_US_EAST_1,
+                {"Host": _instance(_if("IsUsEast1", "t3.micro", "c4.2xlarge"))},
+            ),
+            ["eu-north-1"],
+            [("E3628", ["Resources", "Host", "Properties", "InstanceType"])],
+        ),
+        (
+            "Resource Condition false in the linted region",
+            _region_template(
+                _IS_US_EAST_1, {"Host": _instance("c4.2xlarge", "IsUsEast1")}
+            ),
+            ["eu-north-1"],
+            [],
+        ),
+        (
+            "Resource Condition true in the linted region",
+            _region_template(
+                {
+                    **_IS_US_EAST_1,
+                    "NotUsEast1": {"Fn::Not": [{"Condition": "IsUsEast1"}]},
+                },
+                {"Host": _instance("c4.2xlarge", "NotUsEast1")},
+            ),
+            ["eu-north-1"],
+            [("E3628", ["Resources", "Host", "Properties", "InstanceType"])],
+        ),
+        (
+            "Partition decided by the linted region",
+            _region_template(
+                {"IsChina": {"Fn::Equals": [{"Ref": "AWS::Partition"}, "aws-cn"]}},
+                {"Host": _instance(_if("IsChina", "c4.2xlarge", "t3.micro"))},
+            ),
+            ["eu-north-1"],
+            [],
+        ),
+        (
+            "Mapping keyed by AWS::Region",
+            _region_template(
+                {
+                    "UseLarge": {
+                        "Fn::Equals": [
+                            "true",
+                            {
+                                "Fn::FindInMap": [
+                                    "Regions",
+                                    {"Ref": "AWS::Region"},
+                                    "Large",
+                                ]
+                            },
+                        ]
+                    }
+                },
+                {
+                    "Cache": _cache(
+                        _if("UseLarge", "cache.c7gn.2xlarge", "cache.t3.micro")
+                    )
+                },
+                {
+                    "Regions": {
+                        "us-east-1": {"Large": "true"},
+                        "il-central-1": {"Large": "false"},
+                    }
+                },
+            ),
+            ["il-central-1"],
+            [],
+        ),
+        (
+            "Nested Fn::If on Fn::Or of region conditions",
+            {
+                "AWSTemplateFormatVersion": "2010-09-09",
+                "Parameters": {
+                    "NodeType": {"Type": "String", "Default": "cache.t3.micro"}
+                },
+                "Conditions": {
+                    **_IS_US_EAST_1,
+                    "IsUsWest1": {"Fn::Equals": ["us-west-1", {"Ref": "AWS::Region"}]},
+                    "IsUsWest2": {"Fn::Equals": ["us-west-2", {"Ref": "AWS::Region"}]},
+                    "IsUsWest": {
+                        "Fn::Or": [
+                            {"Condition": "IsUsWest1"},
+                            {"Condition": "IsUsWest2"},
+                        ]
+                    },
+                },
+                "Resources": {
+                    "Cache": _cache(
+                        _if(
+                            "IsUsEast1",
+                            "cache.c7gn.2xlarge",
+                            _if("IsUsWest", "cache.c7gn.4xlarge", {"Ref": "NodeType"}),
+                        )
+                    )
+                },
+            },
+            ["il-central-1"],
+            [],
+        ),
+        (
+            "Mapping without an entry for the linted region",
+            _region_template(
+                {
+                    "UseLarge": {
+                        "Fn::Equals": [
+                            "true",
+                            {
+                                "Fn::FindInMap": [
+                                    "Regions",
+                                    {"Ref": "AWS::Region"},
+                                    "Large",
+                                ]
+                            },
+                        ]
+                    }
+                },
+                {"Host": _instance(_if("UseLarge", "c4.2xlarge", "t3.micro"))},
+                {"Regions": {"us-east-1": {"Large": "true"}}},
+            ),
+            ["eu-north-1"],
+            [("E3628", ["Resources", "Host", "Properties", "InstanceType"])],
+        ),
+        (
+            "Mapping without an entry for the linted region, with a region condition",
+            _region_template(
+                {
+                    **_IS_US_EAST_1,
+                    "UseLarge": {
+                        "Fn::Equals": [
+                            "true",
+                            {
+                                "Fn::FindInMap": [
+                                    "Regions",
+                                    {"Ref": "AWS::Region"},
+                                    "Large",
+                                ]
+                            },
+                        ]
+                    },
+                },
+                {
+                    "Host": _instance(_if("UseLarge", "c4.2xlarge", "t3.micro")),
+                    "Other": _instance(_if("IsUsEast1", "c4.2xlarge", "t3.micro")),
+                },
+                {"Regions": {"us-east-1": {"Large": "true"}}},
+            ),
+            ["eu-north-1"],
+            [
+                ("E3628", ["Resources", "Host", "Properties", "InstanceType"]),
+                ("E3628", ["Resources", "Other", "Properties", "InstanceType"]),
+            ],
+        ),
+        (
+            "Mapping keyed by AWS::Partition",
+            _region_template(
+                {
+                    "IsChina": {
+                        "Fn::Equals": [
+                            "yes",
+                            {
+                                "Fn::FindInMap": [
+                                    "Partitions",
+                                    {"Ref": "AWS::Partition"},
+                                    "China",
+                                ]
+                            },
+                        ]
+                    }
+                },
+                {"Host": _instance(_if("IsChina", "c4.2xlarge", "t3.micro"))},
+                {"Partitions": {"aws": {"China": "no"}, "aws-cn": {"China": "yes"}}},
+            ),
+            ["eu-north-1"],
+            [],
+        ),
+        (
+            "Condition on a region and a parameter, other region",
+            _region_template(
+                {
+                    **_IS_US_EAST_1,
+                    "IsProd": {"Fn::Equals": [{"Ref": "Env"}, "prod"]},
+                    "IsProdInUsEast1": {
+                        "Fn::And": [{"Condition": "IsUsEast1"}, {"Condition": "IsProd"}]
+                    },
+                },
+                {"Host": _instance(_if("IsProdInUsEast1", "c4.2xlarge", "t3.micro"))},
+            )
+            | {"Parameters": {"Env": {"Type": "String"}}},
+            ["eu-north-1"],
+            [],
+        ),
+        (
+            "Condition on a region and a parameter, linted region",
+            _region_template(
+                {
+                    "IsEuNorth1": {
+                        "Fn::Equals": [{"Ref": "AWS::Region"}, "eu-north-1"]
+                    },
+                    "IsProd": {"Fn::Equals": [{"Ref": "Env"}, "prod"]},
+                    "IsProdInEuNorth1": {
+                        "Fn::And": [
+                            {"Condition": "IsEuNorth1"},
+                            {"Condition": "IsProd"},
+                        ]
+                    },
+                },
+                {"Host": _instance(_if("IsProdInEuNorth1", "c4.2xlarge", "t3.micro"))},
+            )
+            | {"Parameters": {"Env": {"Type": "String"}}},
+            ["eu-north-1"],
+            [("E3628", ["Resources", "Host", "Properties", "InstanceType"])],
+        ),
+        (
+            "Conditions in a reference cycle",
+            _region_template(
+                {
+                    **_IS_US_EAST_1,
+                    "Loop1": {"Condition": "Loop2"},
+                    "Loop2": {"Condition": "Loop1"},
+                },
+                {
+                    "Host": _instance(_if("IsUsEast1", "c4.2xlarge", "t3.micro")),
+                    "Other": _instance("c4.2xlarge"),
+                },
+            ),
+            ["eu-north-1"],
+            [
+                ("E3628", ["Resources", "Host", "Properties", "InstanceType"]),
+                ("E3628", ["Resources", "Other", "Properties", "InstanceType"]),
+            ],
+        ),
+        (
+            "Conditions that contradict each other",
+            _region_template(
+                {
+                    **_IS_US_EAST_1,
+                    "Loop1": {"Fn::Not": [{"Condition": "Loop2"}]},
+                    "Loop2": {"Condition": "Loop1"},
+                },
+                {"Host": _instance("c4.2xlarge")},
+            ),
+            ["eu-north-1"],
+            [
+                ("W8001", ["Conditions", "IsUsEast1"]),
+                ("E3628", ["Resources", "Host", "Properties", "InstanceType"]),
+            ],
+        ),
+        (
+            "Regions that share a schema",
+            _region_template(
+                _IS_US_EAST_1,
+                {
+                    "Cache": _cache(
+                        {
+                            "Fn::If": [
+                                "IsUsEast1",
+                                "cache.c7gn.2xlarge",
+                                "cache.t3.micro",
+                            ]
+                        }
+                    )
+                },
+            ),
+            ["us-east-1", "il-central-1"],
+            [],
+        ),
+        (
+            "Regions that share a schema, value for the other region",
+            _region_template(
+                _IS_US_EAST_1,
+                {
+                    "Cache": _cache(
+                        {
+                            "Fn::If": [
+                                "IsUsEast1",
+                                "cache.t3.micro",
+                                "cache.c7gn.2xlarge",
+                            ]
+                        }
+                    )
+                },
+            ),
+            ["us-east-1", "il-central-1"],
+            [("E3647", ["Resources", "Cache", "Properties", "CacheNodeType"])],
+        ),
+        (
+            "Gathered resource for another region",
+            _region_template(_IS_US_EAST_1, _queues()),
+            ["us-east-1"],
+            [],
+        ),
+        (
+            "Gathered resource for the linted region",
+            _region_template(_IS_US_EAST_1, _queues()),
+            ["us-west-2"],
+            [("E3502", ["Resources", "Source", "Properties", "FifoQueue"])],
+        ),
+        (
+            "Branch no region can reach",
+            _region_template(
+                _IS_US_EAST_1,
+                {
+                    "Host": _instance(
+                        _if("IsUsEast1", "t3.micro", "t3.small"), "IsUsEast1"
+                    )
+                },
+            ),
+            ["us-east-1"],
+            [("W1028", ["Resources", "Host", "Properties", "InstanceType"])],
+        ),
+        (
+            "A finding hidden on main by the branch for another region",
+            {
+                "Conditions": {
+                    "IsChina": {"Fn::Equals": [{"Ref": "AWS::Partition"}, "aws-cn"]}
+                },
+                "Resources": {
+                    "Dlq": {
+                        "Type": "AWS::SQS::Queue",
+                        "Properties": {"FifoQueue": True},
+                    },
+                    "Source": {
+                        "Type": "AWS::SQS::Queue",
+                        "Properties": {
+                            "FifoQueue": _if("IsChina", True, {"Ref": "AWS::NoValue"}),
+                            "RedrivePolicy": {
+                                "deadLetterTargetArn": {"Fn::GetAtt": ["Dlq", "Arn"]},
+                                "maxReceiveCount": 5,
+                            },
+                        },
+                    },
+                },
+            },
+            ["us-east-1"],
+            [("E3502", ["Resources", "Source", "Properties", "FifoQueue"])],
+        ),
+        (
+            "A boolean and a string compared with one region lookup, taken",
+            _tied_template(),
+            ["us-east-1"],
+            [],
+        ),
+        (
+            "A boolean and a string compared with one region lookup, not taken",
+            _tied_template(),
+            ["us-west-2"],
+            [("W1028", ["Resources", "Sg", "Properties", "GroupDescription"])],
+        ),
+    ],
+)
+def test_region_conditions(name, template, regions, expected):
+    """Resources and Fn::If branches that a region condition rules out for
+    every linted region are not validated (issue #4746)."""
+    matches = lint(json.dumps(template), config=ManualArgs(regions=regions))
+
+    assert [(m.rule.id, list(m.path)[:4]) for m in matches] == expected, (
+        f"{name}: {matches!r}"
+    )

@@ -500,7 +500,7 @@ def test_find_in_map_conditions(name, west_flags, expected):
             "EndpointB": _endpoint("CreateEndpointB"),
         },
     }
-    matches = lint(json.dumps(template), regions=["us-east-1"])
+    matches = lint(json.dumps(template), regions=["us-east-1", "us-west-2"])
 
     assert [match.rule.id for match in matches] == expected, (
         f"Test {name!r} failed with {matches!r}"

@@ -2,6 +2,12 @@
 
 Conditions allow a template developer to create many scenarios using the same template. cfn-lint does not use parameter values to determine the validaty of a template so cfn-lint will try to validate all the possible scenarios that are created by using conditions.
 
+## Region and partition conditions
+
+Conditions on the region or partition are an exception. A condition that compares `AWS::Region` or `AWS::Partition` to a string, directly or through an `Fn::FindInMap` keyed by it whose values are strings, is decided for the regions given with `--regions` (us-east-1 by default). A region that such a mapping has no entry for leaves every condition on that pseudo parameter open.
+
+The rules that validate resource properties skip an `Fn::If` branch that no linted region takes, and a resource whose `Condition` is false in every linted region. Rules that build their own scenarios with `Template.get_object_without_conditions` still validate a skipped `Fn::If` branch. A skipped branch or resource is not checked for references either, such as a `Ref` to a resource that does not exist, even though CloudFormation rejects that in every region: it is reported only when one of the linted regions uses the branch or resource. Findings can also appear or move: a value in a branch for another region no longer hides an error in the value the linted regions use. Lint with every region the template deploys to.
+
 # Using conditions
 
 ## Defining conditions

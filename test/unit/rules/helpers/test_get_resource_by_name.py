@@ -167,3 +167,42 @@ def test_get_resource_by_name(name, resource_name, types, status, expected, vali
     assert result[1].context.path.path == expected[2], (
         f"Test {name!r} got {result[1].context.path.path!r}"
     )
+
+
+@pytest.mark.parametrize(
+    "name,resource_name,status,expected",
+    [
+        (
+            "A resource only the linted region rules out is found",
+            "FooBar",
+            {},
+            (
+                {"Type": "AWS::S3::Bucket", "Condition": "IsNotUsEast1"},
+                {"IsNotUsEast1": True},
+            ),
+        ),
+        (
+            "A resource the pins rule out is not found",
+            "FooBar",
+            {"IsUsEast1": True},
+            (None, {"IsUsEast1": True}),
+        ),
+    ],
+)
+def test_get_resource_by_name_in_regions(
+    name, resource_name, status, expected, validator
+):
+    validator = validator.evolve(
+        context=validator.context.evolve(
+            conditions=validator.context.conditions.evolve_regions(
+                ["us-east-1"]
+            ).evolve(status=status),
+        ),
+    )
+
+    result = get_resource_by_name(validator, resource_name)
+
+    assert result[0] == expected[0], f"Test {name!r} got {result[0]!r}"
+    assert result[1].context.conditions.status == expected[1], (
+        f"Test {name!r} got {result[1].context.conditions.status!r}"
+    )

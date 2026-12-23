@@ -46,7 +46,8 @@ class TestCfnJson(BaseTestCase):
             },
             "vpc": {
                 "filename": "test/fixtures/templates/quickstart/vpc.json",
-                "failures": 5,
+                # The NAT instance findings need GovCloudCondition (us-gov-west-1)
+                "failures": 0,
             },
             "poller": {
                 "filename": "test/fixtures/templates/public/lambda-poller.json",
