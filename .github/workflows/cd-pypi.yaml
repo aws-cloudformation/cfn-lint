@@ -9,7 +9,10 @@ permissions:
   id-token: write
 
 jobs:
-  deploy:
+  # The schemas are bundled into the package, so they have to be fetched before
+  # anything is built. Doing it once and sharing it keeps every wheel and the
+  # sdist carrying the same schema snapshot.
+  schemas:
     runs-on: ubuntu-latest
     if: github.repository == 'aws-cloudformation/cfn-lint'
     steps:
@@ -23,7 +26,6 @@ jobs:
       - name: Install dependencies
         run: |
           pip install --upgrade pip
-          pip install --upgrade setuptools build wheel twine
           pip install -e .
       - name: Download schemas into package for bundling
         run: |
@@ -32,9 +34,102 @@ jobs:
           cp -r "$cache_dir/providers" src/cfnlint/data/schemas/providers
           cp -r "$cache_dir/resources" src/cfnlint/data/schemas/resources
           cp "$cache_dir/version.json" src/cfnlint/data/schemas/version.json
-      - name: Build distributions
+      - uses: actions/upload-artifact@v5
+        with:
+          name: schemas
+          path: src/cfnlint/data/schemas
+          retention-days: 1
+
+  wheels:
+    needs: schemas
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: true
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: schemas
+          path: src/cfnlint/data/schemas
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # the macOS x86_64 wheel is cross-built on the arm64 runner
+          targets: ${{ runner.os == 'macOS' && 'x86_64-apple-darwin' || '' }}
+      - name: Build wheels
+        uses: pypa/cibuildwheel@v3.2.0
+      - name: Refuse to ship a wheel without the extension
+        shell: bash
         run: |
-          python -m build
+          shopt -s nullglob
+          wheels=(wheelhouse/*.whl)
+          if [[ ${#wheels[@]} -eq 0 ]]; then
+            echo "no wheels were produced" >&2
+            exit 1
+          fi
+          for w in "${wheels[@]}"; do
+            python - "$w" <<'PY'
+          import sys, zipfile
+          w = sys.argv[1]
+          names = zipfile.ZipFile(w).namelist()
+          if not [n for n in names if "_cfn_lint_rs" in n]:
+              # the extension is required; a wheel without it cannot work
+              sys.exit(f"{w} contains no extension module")
+          if "abi3" not in w:
+              sys.exit(f"{w} is not abi3-tagged")
+          if not any(n.startswith("cfnlint/data/schemas/providers/") for n in names):
+              sys.exit(f"{w} is missing the bundled schemas")
+          print(f"ok: {w}")
+          PY
+          done
+      - uses: actions/upload-artifact@v5
+        with:
+          name: wheels-${{ matrix.os }}
+          path: wheelhouse/*.whl
+
+  sdist:
+    needs: schemas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          name: schemas
+          path: src/cfnlint/data/schemas
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Build sdist
+        run: |
+          pip install --upgrade pip build
+          python -m build --sdist
+          # without crates/ an sdist can never build the extension
+          tar -tzf dist/*.tar.gz | grep -q 'crates/cfn-lint-rs/src/lib.rs'
+      - uses: actions/upload-artifact@v5
+        with:
+          name: sdist
+          path: dist/*.tar.gz
+
+  publish:
+    needs: [wheels, sdist]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v6
+        with:
+          path: dist
+          pattern: "{wheels-*,sdist}"
+          merge-multiple: true
       - name: Determine release stability
         id: release-version
         env:
@@ -57,6 +152,13 @@ jobs:
           else
             echo "stable=false" >> "$GITHUB_OUTPUT"
           fi
+      - name: Check what is about to be published
+        run: |
+          ls -l dist
+          test -n "$(find dist -name '*.tar.gz' -print -quit)" || {
+            echo "no sdist to publish" >&2; exit 1; }
+          test "$(find dist -name '*.whl' | wc -l)" -ge 4 || {
+            echo "expected a wheel per platform" >&2; exit 1; }
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       - name: Upload stable source distribution to GitHub release
