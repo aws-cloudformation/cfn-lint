@@ -110,6 +110,25 @@ def schema():
             },
             [],
         ),
+        (
+            "Invalid DBInstanceClass with a mixed case Engine",
+            {
+                "Engine": "MySQL",
+                "EngineVersion": "8.0.39",
+                "DBInstanceClass": "db.t2.small",
+            },
+            [
+                ValidationError(
+                    "'db.t2.small' is not one of ['db.t3.small']",
+                    validator="enum",
+                    rule=DbInstanceDbInstanceClassWithEngine(),
+                    path=deque(["DBInstanceClass"]),
+                    schema_path=deque(
+                        ["allOf", 0, "then", "properties", "DBInstanceClass", "enum"]
+                    ),
+                )
+            ],
+        ),
     ],
 )
 def test_validate(name, instance, expected, rule, schema, validator):
@@ -117,3 +136,11 @@ def test_validate(name, instance, expected, rule, schema, validator):
     errors = list(rule.validate(validator, "", instance, {}))
 
     assert errors == expected, f"Test {name!r} got {errors!r}"
+
+
+def test_validate_does_not_change_instance(rule, validator):
+    instance = {"Engine": "MySQL"}
+    list(rule.validate(validator, "", instance, {}))
+
+    # The instance is the template, so a change would affect the rules run after
+    assert instance == {"Engine": "MySQL"}

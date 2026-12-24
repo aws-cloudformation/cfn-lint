@@ -77,3 +77,11 @@ def test_validate(instance, expected, rule, validator):
     errs = list(rule.validate(validator, "", instance, {}))
 
     assert errs == expected, f"Expected {expected} got {errs}"
+
+
+def test_validate_does_not_change_instance(rule, validator):
+    instance = {"Engine": "Valkey"}
+    list(rule.validate(validator, "", instance, {}))
+
+    # The instance is the template, so a change would affect the rules run after
+    assert instance == {"Engine": "Valkey"}

@@ -133,6 +133,19 @@ def rule():
                 ),
             ],
         ),
+        (
+            # RDS accepts engine names regardless of case
+            {"Engine": "Aurora-MySQL", "BackupRetentionPeriod": 36},
+            [],
+        ),
+        (
+            [],
+            [],
+        ),
+        (
+            {"Engine": {"Ref": "Engine"}, "BackupRetentionPeriod": 36},
+            [],
+        ),
     ],
 )
 def test_validate(instance, expected, rule, validator):

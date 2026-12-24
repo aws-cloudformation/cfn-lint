@@ -44,6 +44,9 @@ class DbInstanceEngineVersionDeprecated(CfnLintJsonSchema):
     def validate(
         self, validator: Validator, keywords: Any, instance: Any, schema: dict[str, Any]
     ) -> ValidationResult:
+        if not validator.is_type(instance, "object"):
+            return
+
         yield from super().validate(
             validator, keywords, lowercase_engine(instance), schema
         )
