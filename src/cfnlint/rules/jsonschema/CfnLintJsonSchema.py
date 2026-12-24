@@ -17,6 +17,10 @@ from cfnlint.rules.jsonschema.Base import BaseJsonSchema
 SchemaDetails = namedtuple("SchemaDetails", ["module", "filename"])
 
 
+def _is_warning_or_info(err: ValidationError) -> bool:
+    return err.rule is not None and not err.rule.id.startswith("E")
+
+
 class CfnLintJsonSchema(BaseJsonSchema):
     def __init__(
         self,
@@ -48,13 +52,18 @@ class CfnLintJsonSchema(BaseJsonSchema):
     def _iter_errors(self, validator, instance):
         errs = [err for err in validator.iter_errors(instance) if not err.unknown]
         if not self.all_matches:
-            err = best_match(errs)
+            # As in anyOf, warnings and informational findings from other
+            # rules (for example W1028 for an unreachable Fn::If branch) are
+            # not this rule's finding; the resource schema validation reports
+            # them under their own rule. Errors from other rules can be how
+            # this rule's keywords fail, such as E1040 from a GetAtt format.
+            err = best_match([e for e in errs if not _is_warning_or_info(e)])
             if err is not None:
                 err.message = self.message(instance, err)
                 err.context = []
                 err.rule = self
                 yield err
-                return
+            return
 
         for err in errs:
             yield self._clean_error(err)

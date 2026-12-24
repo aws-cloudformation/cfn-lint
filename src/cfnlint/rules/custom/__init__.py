@@ -5,8 +5,11 @@ SPDX-License-Identifier: MIT-0
 
 # pylint: disable=cyclic-import
 import json
+import re
 
 import cfnlint.rules.custom.Operators
+
+_LEVEL = re.compile(r"\s+(?P<level>WARN|ERROR)(?:\s+(?P<message>.*))?$")
 
 
 # pylint: disable=too-many-return-statements
@@ -20,25 +23,21 @@ def make_rule(line, lineNumber):
         except ValueError:
             return raw_value
 
-    def set_arguments(argument, error):
-        raw_value = argument.split(error)
-        value = process_sets(raw_value[0])
-        error_message = None
-        if len(raw_value) > 1:
-            error_message = raw_value[1].strip().strip('"')
+    def set_arguments(argument, level_match):
+        raw_value = argument[: level_match.start()]
+        if operator in ("IN", "NOT_IN"):
+            value = process_sets(raw_value)
+        else:
+            value = raw_value
+        error_message = (level_match.group("message") or "").strip().strip('"')
         return value, error_message
 
     def process_sets(raw_value):
-        if (
-            len(raw_value) > 1
-            and raw_value[0] == "["
-            and (raw_value[-2] == "]" or raw_value[-1] == "]")
-        ):
-            raw_value = raw_value[1:-2]
-            raw_value = raw_value.split(",")
-            for x in raw_value:
-                x = x.strip()
-            return raw_value
+        raw_value = raw_value.strip()
+        if len(raw_value) > 1 and raw_value[0] == "[" and raw_value[-1] == "]":
+            return [
+                element.strip().strip("\"'") for element in raw_value[1:-1].split(",")
+            ]
 
         return raw_value
 
@@ -54,15 +53,16 @@ def make_rule(line, lineNumber):
             operator = line[2]
             value = None
             error_message = None
-            if "WARN" in line[3]:
-                error_level = "W"
-                value, error_message = set_arguments(line[3], "WARN")
-            elif "ERROR" in line[3]:
-                error_level = "E"
-                value, error_message = set_arguments(line[3], "ERROR")
+            # the level is a separate word after a non-empty value
+            level_match = _LEVEL.search(line[3])
+            if level_match:
+                error_level = "W" if level_match.group("level") == "WARN" else "E"
+                value, error_message = set_arguments(line[3], level_match)
             else:
-                value = process_sets(line[3])
-                value = get_value(line[3])
+                if operator in ("IN", "NOT_IN"):
+                    value = process_sets(line[3])
+                else:
+                    value = get_value(line[3])
 
             if isinstance(value, str):
                 value = value.strip().strip('"')

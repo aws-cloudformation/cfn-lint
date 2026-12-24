@@ -39,7 +39,22 @@ class PrimaryIdentifiers(CloudFormationLintRule):
                 "default": {
                     "AWS::CodeBuild::Project": {
                         "primaryIdentifier": ["/properties/Name"]
-                    }
+                    },
+                    "AWS::DataZone::ProjectMembership": {
+                        # The published primaryIdentifier also lists
+                        # MemberIdentifier and MemberIdentifierType, but
+                        # both are read-only, so E3019 skips the type.
+                        # This exception keeps the rule checking
+                        # memberships by domain, project, and member
+                        # instead: a second membership for the same
+                        # member is a real duplicate (AlreadyExists on
+                        # deploy), while different members deploy fine.
+                        "primaryIdentifier": [
+                            "/properties/DomainIdentifier",
+                            "/properties/ProjectIdentifier",
+                            "/properties/Member",
+                        ]
+                    },
                 },
                 "type": "object",
                 "itemtype": "object",

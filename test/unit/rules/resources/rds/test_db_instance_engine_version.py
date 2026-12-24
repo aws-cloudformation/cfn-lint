@@ -142,8 +142,28 @@ def test_validate(instance, expected, rule, validator, schema):
         ({"Engine": "mariadb", "EngineVersion": "11.4"}, []),
         ({"Engine": "postgres", "EngineVersion": "16"}, []),
         ({"Engine": "aurora-mysql", "EngineVersion": "8.0"}, []),
+        ({"Engine": "sqlserver-ex", "EngineVersion": "16.00"}, []),
+        ({"Engine": "sqlserver-ee", "EngineVersion": "15.00"}, []),
+        ({"Engine": "sqlserver-se", "EngineVersion": "17.00"}, []),
+        ({"Engine": "sqlserver-web", "EngineVersion": "16.00"}, []),
+        ({"Engine": "sqlserver-dev-ee", "EngineVersion": "16.00"}, []),
+        ({"Engine": "sqlserver-dev-se", "EngineVersion": "17.00"}, []),
         ({"Engine": "mysql", "EngineVersion": "9.99"}, [deque(["EngineVersion"])]),
         ({"Engine": "mariadb", "EngineVersion": "9.99"}, [deque(["EngineVersion"])]),
+        (
+            {"Engine": "sqlserver-ex", "EngineVersion": "99.00"},
+            [deque(["EngineVersion"])],
+        ),
+        # sqlserver-web has no 17.00 full versions in the shipped data
+        (
+            {"Engine": "sqlserver-web", "EngineVersion": "17.00"},
+            [deque(["EngineVersion"])],
+        ),
+        # sqlserver-dev-se only ships 17.00 full versions
+        (
+            {"Engine": "sqlserver-dev-se", "EngineVersion": "16.00"},
+            [deque(["EngineVersion"])],
+        ),
     ],
 )
 def test_validate_shipped_schema(instance, expected_paths, validator):

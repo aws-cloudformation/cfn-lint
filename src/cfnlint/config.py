@@ -365,9 +365,8 @@ class RuleConfigurationAction(argparse.Action):
         configs = comma_separated_arg(string)
         results = {}
         for config in configs:
-            rule_id = config.split(":")[0]
-            config_name = config.split(":")[1].split("=")[0]
-            config_value = config.split(":")[1].split("=")[1]
+            rule_id, rest = config.split(":", 1)
+            config_name, config_value = rest.split("=", 1)
             if rule_id not in results:
                 results[rule_id] = {}
             results[rule_id][config_name] = config_value
@@ -802,13 +801,11 @@ def _merge_configs(
         return merged_list
 
     elif isinstance(cli_value, dict):
-        merged_dict = cli_value.copy()
-        if isinstance(template_value, dict):
-            merged_dict.update(template_value)
-        if isinstance(file_value, dict):
-            merged_dict.update(file_value)
-        if isinstance(manual_value, dict):
-            merged_dict.update(manual_value)
+        # later values win, so go from the lowest priority to the highest
+        merged_dict: dict[Any, Any] = {}
+        for value in (file_value, template_value, cli_value, manual_value):
+            if isinstance(value, dict):
+                merged_dict.update(value)
         return merged_dict
 
     return None
@@ -1042,6 +1039,10 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
 
         if isinstance(filenames, str):
             filenames = [filenames]
+
+        # a single dash is the usual way to ask for standard input
+        if filenames == ["-"]:
+            return None
 
         ignore_templates = self._ignore_templates()
         all_filenames.extend(self._glob_filenames(filenames))

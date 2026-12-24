@@ -54,6 +54,21 @@ def rule():
             [],
         ),
         (
+            "Comma and space between cron fields",
+            "cron(15, 16, *, *, ?, *)",
+            [],
+        ),
+        (
+            "Comma and space between cron fields from zero",
+            "cron(0, 12, *, *, ?, *)",
+            [],
+        ),
+        (
+            "Comma list inside a cron field",
+            "cron(0 12 ? * MON,WED *)",
+            [],
+        ),
+        (
             "Every 5 minutes",
             "rate(5 minutes)",
             [],
@@ -131,7 +146,18 @@ def rule():
             "cron(* 1 * * * *)",
             [
                 ValidationError(
-                    "'*' specifies both Day-of-month and "
+                    "'* 1 * * * *' specifies both Day-of-month and "
+                    "Day-of-week. (Minutes Hours "
+                    "Day-of-month Month Day-of-week Year)",
+                )
+            ],
+        ),
+        (
+            ("Specify both fields with a comma and space between cron fields"),
+            "cron(0, 12, *, *, *, *)",
+            [
+                ValidationError(
+                    "'0, 12, *, *, *, *' specifies both Day-of-month and "
                     "Day-of-week. (Minutes Hours "
                     "Day-of-month Month Day-of-week Year)",
                 )

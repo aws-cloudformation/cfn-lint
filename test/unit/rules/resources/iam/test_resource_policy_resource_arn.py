@@ -83,13 +83,51 @@ def rule():
             [],
         ),
         (
+            "Valid SQS policy ARN with wildcard partition",
+            "arn:*:sqs:*:*:Events",
+            {"cfn_path": deque(["Resources", "AWS::SQS::QueuePolicy", "Properties"])},
+            [],
+        ),
+        (
+            "Valid SNS policy ARN with wildcard partition",
+            "arn:*:sns:*:*:MyTopic",
+            {"cfn_path": deque(["Resources", "AWS::SNS::TopicPolicy", "Properties"])},
+            [],
+        ),
+        (
             "Invalid SQS resource ARN",
             "arn:aws*",
             {"cfn_path": deque(["Resources", "AWS::SQS::QueuePolicy", "Properties"])},
             [
                 ValidationError(
                     "'arn:aws*' does not match "
-                    "'^(arn:aws[A-Za-z\\\\-]*?:[^:]+:[^:]*(:(?:\\\\d{12}|\\\\*|aws)?:.+|)|\\\\*)$'",
+                    "'^(arn:(aws[A-Za-z\\\\-]*?|\\\\*):[^:]+:[^:]*"
+                    "(:(?:\\\\d{12}|\\\\*|aws)?:.+|)|\\\\*)$'",
+                    rule=ResourcePolicyResourceArn(),
+                )
+            ],
+        ),
+        (
+            "Invalid SQS resource ARN with wildcard partition",
+            "arn:*:sqs",
+            {"cfn_path": deque(["Resources", "AWS::SQS::QueuePolicy", "Properties"])},
+            [
+                ValidationError(
+                    "'arn:*:sqs' does not match "
+                    "'^(arn:(aws[A-Za-z\\\\-]*?|\\\\*):[^:]+:[^:]*"
+                    "(:(?:\\\\d{12}|\\\\*|aws)?:.+|)|\\\\*)$'",
+                    rule=ResourcePolicyResourceArn(),
+                )
+            ],
+        ),
+        (
+            "Wildcard partition S3 resource ARN",
+            "arn:*:s3:::amzn-s3-demo-bucket",
+            {"cfn_path": deque(["Resources", "AWS::S3::BucketPolicy", "Properties"])},
+            [
+                ValidationError(
+                    "'arn:*:s3:::amzn-s3-demo-bucket' does not match "
+                    "'^arn:aws[A-Za-z\\\\-]*?:[^:]+:[^:]*(:(?:\\\\d{12}|\\\\*|aws)?:.+|)$'",
                     rule=ResourcePolicyResourceArn(),
                 )
             ],

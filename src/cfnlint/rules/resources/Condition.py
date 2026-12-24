@@ -28,6 +28,10 @@ class Condition(CfnLintJsonSchema):
         if not validator.is_type(instance, "string"):
             return
 
+        # CloudFormation accepts an empty string Condition
+        if instance == "":
+            return
+
         validator = self.extend_validator(
             validator=validator,
             schema={"enum": list(validator.context.conditions.conditions.keys())},

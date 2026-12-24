@@ -5,6 +5,8 @@ SPDX-License-Identifier: MIT-0
 
 import json
 import logging
+import os
+import tempfile
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import patch
 
@@ -142,3 +144,56 @@ class TestDecode(BaseTestCase):
     def test_decode_yaml_empty(self):
         template = cfnlint.decode.cfn_yaml.loads("")
         self.assertEqual(template, {})
+
+
+class TestDecodeRawControlCharacters(BaseTestCase):
+    """Raw C1 control characters are valid in JSON, but not in YAML"""
+
+    json_template = (
+        '{"Resources": {"Topic": {"Type": "AWS::SNS::Topic",'
+        ' "Properties": {"DisplayName": "price%s"}}}}'
+    )
+    yaml_template = (
+        "Resources:\n  Topic:\n    Type: AWS::SNS::Topic\n"
+        "    Properties:\n      DisplayName: 'price%s'\n"
+    )
+
+    def test_json_raw_c1_characters(self):
+        for char in ["\x7f", "\x80", "\x9f"]:
+            with self.subTest(char=repr(char)):
+                template, matches = cfnlint.decode.decode_str(self.json_template % char)
+                self.assertEqual(matches, [])
+                self.assertEqual(
+                    template["Resources"]["Topic"]["Properties"]["DisplayName"],
+                    f"price{char}",
+                )
+
+    def test_json_raw_c1_character_file(self):
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".json", encoding="utf-8", delete=False
+        ) as f:
+            f.write(self.json_template % "\x80")
+        try:
+            template, matches = cfnlint.decode.decode(f.name)
+        finally:
+            os.remove(f.name)
+        self.assertEqual(matches, [])
+        self.assertIsNotNone(template)
+
+    def test_yaml_raw_c1_character(self):
+        template, matches = cfnlint.decode.decode_str(self.yaml_template % "\x80")
+        self.assertIsNone(template)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0].rule.id, "E0000")
+
+    def test_invalid_json_with_raw_c1_character(self):
+        template, matches = cfnlint.decode.decode_str('{"a": "\x80"')
+        self.assertIsNone(template)
+        self.assertEqual(matches[0].rule.id, "E0000")
+
+    def test_json_noncharacters_rejected(self):
+        for char in ["\ufffe", "\uffff"]:
+            with self.subTest(char=repr(char)):
+                template, matches = cfnlint.decode.decode_str(self.json_template % char)
+                self.assertIsNone(template)
+                self.assertEqual(matches[0].rule.id, "E0000")

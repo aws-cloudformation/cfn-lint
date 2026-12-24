@@ -1,0 +1,20 @@
+name: Closed issue message
+
+on:
+  issues:
+    types: [closed]
+
+permissions:
+  issues: write
+
+jobs:
+  auto_comment:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: aws-actions/closed-issue-message@10aaf6366131b673a7c8b7742f8b3849f1d44f18 # v2
+        with:
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+          message: >
+            This issue is now closed. Comments on closed issues are not
+            monitored. If you still need help, please open a new issue and
+            link to this one.

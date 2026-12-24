@@ -1,0 +1,31 @@
+name: Close stale issues
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          days-before-issue-stale: 60
+          days-before-issue-close: 14
+          days-before-pr-stale: -1
+          days-before-pr-close: -1
+          stale-issue-label: closing-soon
+          exempt-issue-labels: no-autoclose,bug,enhancement,pinned,security,p0,p1,p2,p3,help wanted,researching,investigating,needs-triage,feature-request,documentation
+          exempt-all-issue-assignees: true
+          exempt-all-issue-milestones: true
+          stale-issue-message: >
+            This issue has had no activity for 60 days. It will be closed in
+            14 days unless there is new activity.
+          close-issue-message: >
+            Closing this issue after 14 more days without activity. Please
+            open a new issue if the problem still occurs.

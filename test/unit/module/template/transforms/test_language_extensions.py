@@ -1618,3 +1618,193 @@ class TestTransformNestedRefResolvesParameter(TestCase):
             template["Resources"]["Reshello"]["Properties"]["TopicName"],
             "hello",
         )
+
+
+class TestTransformFalsyAndNonStringValues(TestCase):
+    def _transform(self, collection):
+        template_obj = convert_dict(
+            {
+                "Transform": ["AWS::LanguageExtensions"],
+                "Resources": {
+                    "Fn::ForEach::Topics": [
+                        "Id",
+                        collection,
+                        {
+                            "Topic&{Id}": {
+                                "Type": "AWS::SNS::Topic",
+                                "Properties": {
+                                    "DisplayName": {"Ref": "Id"},
+                                    "TopicName": {"Fn::Sub": "topic-${Id}"},
+                                },
+                            }
+                        },
+                    ]
+                },
+            }
+        )
+        cfn = Template(filename="", template=template_obj, regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        return template["Resources"]
+
+    def test_values(self):
+        for collection, expected in [
+            (["", "b"], [("Topic", ""), ("Topicb", "b")]),
+            ([0, 1], [("Topic0", "0"), ("Topic1", "1")]),
+            ([1.5, 2], [("Topic15", "1.5"), ("Topic2", "2")]),
+            ([True, False], [("Topictrue", "true"), ("Topicfalse", "false")]),
+        ]:
+            with self.subTest(collection=collection):
+                resources = self._transform(collection)
+                self.assertListEqual(
+                    [(k, v["Properties"]["TopicName"]) for k, v in resources.items()],
+                    [(k, f"topic-{s}") for k, s in expected],
+                )
+                self.assertListEqual(
+                    [v["Properties"]["DisplayName"] for v in resources.values()],
+                    collection,
+                )
+
+
+class TestForEachExpansionLimit(TestCase):
+    @staticmethod
+    def _template(outer, inner=None, body_size=1):
+        body = {"Type": "AWS::S3::Bucket", "Properties": {"Tags": ["x"] * body_size}}
+        if inner is None:
+            output = {"Bucket${N}": body}
+        else:
+            output = {
+                "Fn::ForEach::Inner": [
+                    "M",
+                    [f"m{i}" for i in range(inner)],
+                    {"Bucket${N}${M}": body},
+                ]
+            }
+        return {
+            "Transform": "AWS::LanguageExtensions",
+            "Resources": {
+                "Fn::ForEach::Outer": ["N", [f"n{i}" for i in range(outer)], output]
+            },
+        }
+
+    def test_under_limit(self):
+        cfn = Template("", self._template(5), regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertEqual(matches, [])
+        self.assertEqual(
+            sorted(template["Resources"]), [f"Bucketn{i}" for i in range(5)]
+        )
+
+    def test_over_limit_single(self):
+        cfn = Template("", self._template(40, body_size=10_000), regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertIsNone(template)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0].rule.id, "E0001")
+        self.assertIn("Fn::ForEach expansion exceeds", matches[0].message)
+
+    def test_over_limit_nested(self):
+        cfn = Template(
+            "", self._template(30, inner=30, body_size=400), regions=["us-east-1"]
+        )
+        matches, template = language_extension(cfn)
+        self.assertIsNone(template)
+        self.assertEqual(len(matches), 1)
+        self.assertIn("Fn::ForEach expansion exceeds", matches[0].message)
+
+    def test_nested_under_limit(self):
+        cfn = Template("", self._template(10, inner=10), regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertEqual(matches, [])
+        self.assertEqual(len(template["Resources"]), 100)
+
+    def test_shared_value_counted_per_use(self):
+        shared = ["x"] * 100
+        body = {"Type": "AWS::S3::Bucket", "Properties": {"A": shared, "B": shared}}
+        template = {
+            "Transform": "AWS::LanguageExtensions",
+            "Resources": {"Fn::ForEach::Outer": ["N", ["a", "b"], {"B${N}": body}]},
+        }
+        matches, result = language_extension(Template("", template, ["us-east-1"]))
+        self.assertEqual(matches, [])
+        self.assertEqual(sorted(result["Resources"]), ["Ba", "Bb"])
+
+
+class TestFnJoinSplit(TestCase):
+    def _template(self, collection):
+        return Template(
+            filename="",
+            template=convert_dict(
+                {
+                    "Transform": ["AWS::LanguageExtensions"],
+                    "Parameters": {
+                        "BuildId": {"Type": "String", "Default": "a1-b2_c3"}
+                    },
+                    "Mappings": {"Names": {"20260101a1b2c3": {"Topics": ["A", "B"]}}},
+                    "Resources": {
+                        "Fn::ForEach::Topics": [
+                            "Name",
+                            collection,
+                            {"Topic${Name}": {"Type": "AWS::SNS::Topic"}},
+                        ]
+                    },
+                }
+            ),
+            regions=["us-east-1"],
+        )
+
+    def _join(self):
+        return {
+            "Fn::Join": [
+                "",
+                [
+                    "20260101",
+                    {
+                        "Fn::Join": [
+                            "",
+                            {
+                                "Fn::Split": [
+                                    "_",
+                                    {
+                                        "Fn::Join": [
+                                            "",
+                                            {"Fn::Split": ["-", {"Ref": "BuildId"}]},
+                                        ]
+                                    },
+                                ]
+                            },
+                        ]
+                    },
+                ],
+            ]
+        }
+
+    def test_join_as_collection_item(self):
+        matches, template = language_extension(self._template([self._join()]))
+        self.assertListEqual(matches, [])
+        self.assertListEqual(list(template["Resources"]), ["Topic20260101a1b2c3"])
+
+    def test_join_as_find_in_map_key(self):
+        collection = {"Fn::FindInMap": ["Names", self._join(), "Topics"]}
+        matches, template = language_extension(self._template(collection))
+        self.assertListEqual(matches, [])
+        self.assertListEqual(list(template["Resources"]), ["TopicA", "TopicB"])
+
+    def test_bad_join_and_split(self):
+        for fn in ["Fn::Join", "Fn::Split"]:
+            with self.assertRaises(_TypeError):
+                _ForEachValue.create({fn: {}})
+            with self.assertRaises(_TypeError):
+                _ForEachValue.create({fn: [","]})
+
+    def test_unresolvable_join_and_split(self):
+        cfn = self._template([])
+        for obj in [
+            {"Fn::Join": [",", {"Ref": "AWS::NoValue"}]},
+            {"Fn::Join": [",", [{"Ref": "AWS::NoValue"}]]},
+            {"Fn::Join": [{"Ref": "AWS::NoValue"}, ["a"]]},
+            {"Fn::Split": [",", {"Ref": "AWS::NoValue"}]},
+            {"Fn::Split": [{"Ref": "AWS::NoValue"}, "a"]},
+        ]:
+            with self.assertRaises(_ResolveError):
+                _ForEachValue.create(obj).value(cfn)

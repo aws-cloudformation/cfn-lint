@@ -54,6 +54,23 @@ def rule():
             {"Engine": {"Ref": "EngineParameter"}},
             [],
         ),
+        (
+            # ElastiCache accepts engine names regardless of case
+            {"Engine": "Valkey", "TransitEncryptionEnabled": True},
+            [],
+        ),
+        (
+            {"Engine": "Valkey"},
+            [
+                ValidationError(
+                    "'TransitEncryptionEnabled' is a required property",
+                    validator="required",
+                    path=deque([]),
+                    schema_path=deque(["then", "required"]),
+                    rule=ValkeyRule.ReplicationGroupValkeyTransitEncryption(),
+                )
+            ],
+        ),
     ],
 )
 def test_validate(instance, expected, rule, validator):

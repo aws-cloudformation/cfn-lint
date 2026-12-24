@@ -3,8 +3,11 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
+import json
+
 import pytest
 
+from cfnlint.api import lint
 from cfnlint.jsonschema import ValidationError
 from cfnlint.rules.resources.ectwo.VpcEndpointPrivateDnsDuplicate import (
     VpcEndpointPrivateDnsDuplicate,
@@ -128,6 +131,98 @@ def template():
                 ],
             },
             [],
+        ),
+        (
+            "Valid different service via Fn::GetAtt list form",
+            {
+                "VpcId": {"Ref": "Vpc"},
+                "VpcEndpointType": "Interface",
+                "ServiceName": {"Fn::GetAtt": ["ServiceNames", "SqsName"]},
+                "PrivateDnsEnabled": True,
+            },
+            {
+                ("Ref:Vpc", "GetAtt:ServiceNames.StsName"): [
+                    (["Resources", "Endpoint1"], {})
+                ],
+            },
+            [],
+        ),
+        (
+            "Valid different service via Fn::Sub variable map",
+            {
+                "VpcId": {"Ref": "Vpc"},
+                "VpcEndpointType": "Interface",
+                "ServiceName": {
+                    "Fn::Sub": [
+                        "com.amazonaws.${AWS::Region}.${Service}",
+                        {"Service": "sqs"},
+                    ]
+                },
+                "PrivateDnsEnabled": True,
+            },
+            {
+                (
+                    "Ref:Vpc",
+                    'Sub:com.amazonaws.${AWS::Region}.${Service}:{"Service": "sts"}',
+                ): [(["Resources", "Endpoint1"], {})],
+            },
+            [],
+        ),
+        (
+            "Invalid duplicate via Fn::GetAtt list form",
+            {
+                "VpcId": {"Ref": "Vpc"},
+                "VpcEndpointType": "Interface",
+                "ServiceName": {"Fn::GetAtt": ["ServiceNames", "StsName"]},
+                "PrivateDnsEnabled": True,
+            },
+            {
+                ("Ref:Vpc", "GetAtt:ServiceNames.StsName"): [
+                    (["Resources", "Endpoint1"], {})
+                ],
+            },
+            [
+                ValidationError(
+                    (
+                        "Only one Interface VPC Endpoint per service "
+                        "can have 'PrivateDnsEnabled' set to true in "
+                        "a VPC. A second endpoint will fail to create "
+                        "due to a conflicting private DNS domain."
+                    ),
+                    rule=VpcEndpointPrivateDnsDuplicate(),
+                )
+            ],
+        ),
+        (
+            "Invalid duplicate via Fn::Sub variable map",
+            {
+                "VpcId": {"Ref": "Vpc"},
+                "VpcEndpointType": "Interface",
+                "ServiceName": {
+                    "Fn::Sub": [
+                        "com.amazonaws.${AWS::Region}.${Service}",
+                        {"Service": "sts"},
+                    ]
+                },
+                "PrivateDnsEnabled": True,
+            },
+            {
+                (
+                    "Ref:Vpc",
+                    'Sub:com.amazonaws.${AWS::Region}.${Service}:{"Service": "sts"}',
+                ): [(["Resources", "Endpoint1"], {})],
+            },
+            [
+                ValidationError(
+                    (
+                        "Only one Interface VPC Endpoint per service "
+                        "can have 'PrivateDnsEnabled' set to true in "
+                        "a VPC. A second endpoint will fail to create "
+                        "due to a conflicting private DNS domain."
+                    ),
+                    rule=VpcEndpointPrivateDnsDuplicate(),
+                )
+            ],
         ),
         (
             "Valid PrivateDnsEnabled is false",
@@ -343,4 +438,179 @@ def test_validate(name, instance, starting_endpoints, expected, rule, validator)
 
     assert errs == expected, (
         f"Expected test {name!r} to have {expected!r} but got {errs!r}"
+    )
+
+
+def _endpoint(condition):
+    return {
+        "Type": "AWS::EC2::VPCEndpoint",
+        "Condition": condition,
+        "Properties": {
+            "VpcEndpointType": "Interface",
+            "PrivateDnsEnabled": True,
+            "VpcId": {"Ref": "Vpc"},
+            "ServiceName": {"Fn::Sub": "com.amazonaws.${AWS::Region}.ssm"},
+            "SubnetIds": [{"Ref": "Subnet"}],
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "name,west_flags,expected",
+    [
+        (
+            "Mapping makes exactly one endpoint condition true per region",
+            {"CreateEndpointA": "false", "CreateEndpointB": "true"},
+            [],
+        ),
+        (
+            "Mapping makes both endpoint conditions true in a region",
+            {"CreateEndpointA": "true", "CreateEndpointB": "true"},
+            ["E3064"],
+        ),
+    ],
+)
+def test_find_in_map_conditions(name, west_flags, expected):
+    template = {
+        "Mappings": {
+            "RegionConfig": {
+                "us-east-1": {"CreateEndpointA": "true", "CreateEndpointB": "false"},
+                "us-west-2": west_flags,
+            }
+        },
+        "Conditions": {
+            key: {
+                "Fn::Equals": [
+                    {"Fn::FindInMap": ["RegionConfig", {"Ref": "AWS::Region"}, key]},
+                    "true",
+                ]
+            }
+            for key in ["CreateEndpointA", "CreateEndpointB"]
+        },
+        "Resources": {
+            "Vpc": {
+                "Type": "AWS::EC2::VPC",
+                "Properties": {"CidrBlock": "10.0.0.0/16"},
+            },
+            "Subnet": {
+                "Type": "AWS::EC2::Subnet",
+                "Properties": {"VpcId": {"Ref": "Vpc"}, "CidrBlock": "10.0.0.0/24"},
+            },
+            "EndpointA": _endpoint("CreateEndpointA"),
+            "EndpointB": _endpoint("CreateEndpointB"),
+        },
+    }
+    matches = lint(json.dumps(template), regions=["us-east-1"])
+
+    assert [match.rule.id for match in matches] == expected, (
+        f"Test {name!r} failed with {matches!r}"
+    )
+
+
+def _endpoint_with_service(service_name):
+    return {
+        "Type": "AWS::EC2::VPCEndpoint",
+        "Properties": {
+            "VpcEndpointType": "Interface",
+            "PrivateDnsEnabled": True,
+            "VpcId": {"Ref": "Vpc"},
+            "ServiceName": service_name,
+            "SubnetIds": [{"Ref": "Subnet"}],
+        },
+    }
+
+
+@pytest.mark.parametrize(
+    "name,service_name_b,expected",
+    [
+        (
+            "Empty variable map keys the same as the plain string form",
+            {"Fn::Sub": ["com.amazonaws.${AWS::Region}.sts", {}]},
+            {"E3064"},
+        ),
+        (
+            "Map holding only variables the string does not use keys the same",
+            {"Fn::Sub": ["com.amazonaws.${AWS::Region}.sts", {"Unused": "x"}]},
+            {"W1019", "E3064"},
+        ),
+        (
+            "Map with a used variable resolving to a different service stays distinct",
+            {
+                "Fn::Sub": [
+                    "com.amazonaws.${AWS::Region}.${Service}",
+                    {"Service": "sqs"},
+                ]
+            },
+            set(),
+        ),
+    ],
+)
+def test_sub_list_variable_map(name, service_name_b, expected):
+    template = {
+        "Resources": {
+            "Vpc": {
+                "Type": "AWS::EC2::VPC",
+                "Properties": {"CidrBlock": "10.0.0.0/16"},
+            },
+            "Subnet": {
+                "Type": "AWS::EC2::Subnet",
+                "Properties": {"VpcId": {"Ref": "Vpc"}, "CidrBlock": "10.0.0.0/24"},
+            },
+            "EndpointA": _endpoint_with_service(
+                {"Fn::Sub": "com.amazonaws.${AWS::Region}.sts"}
+            ),
+            "EndpointB": _endpoint_with_service(service_name_b),
+        },
+    }
+    matches = lint(json.dumps(template), regions=["us-east-1"])
+
+    assert {match.rule.id for match in matches} == expected, (
+        f"Test {name!r} failed with {matches!r}"
+    )
+
+
+@pytest.mark.parametrize(
+    "name,value,expected",
+    [
+        ("String", "vpc-123", "vpc-123"),
+        ("Non-dict non-string", 123, None),
+        ("Unknown function", {"Fn::Select": [0, ["a"]]}, None),
+        ("Dict that is not a function", {"a": "b", "c": "d"}, None),
+        ("Ref", {"Ref": "Vpc"}, "Ref:Vpc"),
+        ("GetAtt as string", {"Fn::GetAtt": "Vpc.VpcId"}, "GetAtt:Vpc.VpcId"),
+        ("GetAtt as list", {"Fn::GetAtt": ["Vpc", "VpcId"]}, "GetAtt:Vpc.VpcId"),
+        (
+            "GetAtt with different attributes",
+            {"Fn::GetAtt": ["Vpc", "CidrBlock"]},
+            "GetAtt:Vpc.CidrBlock",
+        ),
+        ("Sub as string", {"Fn::Sub": "a.${B}"}, "Sub:a.${B}"),
+        ("Sub empty list", {"Fn::Sub": []}, None),
+        ("Sub list with only a string", {"Fn::Sub": ["a.${B}"]}, "Sub:a.${B}"),
+        ("Sub with empty map", {"Fn::Sub": ["a.${B}", {}]}, "Sub:a.${B}"),
+        (
+            "Sub with unreferenced variable",
+            {"Fn::Sub": ["a.${B}", {"C": "x"}]},
+            "Sub:a.${B}",
+        ),
+        (
+            "Sub with referenced variable",
+            {"Fn::Sub": ["a.${B}", {"B": "x", "C": "y"}]},
+            'Sub:a.${B}:{"B": "x"}',
+        ),
+        (
+            "Sub with non-dict second item",
+            {"Fn::Sub": ["a.${B}", "x"]},
+            'Sub:a.${B}:"x"',
+        ),
+        (
+            "Sub with non-string first item",
+            {"Fn::Sub": [{"Ref": "A"}, {"B": "x"}]},
+            "Sub:{'Ref': 'A'}:{\"B\": \"x\"}",
+        ),
+    ],
+)
+def test_resolve_key(name, value, expected):
+    assert VpcEndpointPrivateDnsDuplicate._resolve_key(value) == expected, (
+        f"Test {name!r} failed"
     )
