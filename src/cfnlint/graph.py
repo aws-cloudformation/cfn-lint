@@ -167,7 +167,7 @@ class Graph:
             type_val = parameter_values.get("Type", "")
             if not isinstance(type_val, str):
                 continue
-            graph_label = str.format(f'"{parameter_id}\\n<{type_val}>"')
+            graph_label = f'"{parameter_id}\\n<{type_val}>"'
             self._add_node(
                 parameter_id, label=graph_label, settings=self.settings.parameter
             )
@@ -178,7 +178,7 @@ class Graph:
         if not isinstance(outputs, dict):
             return
         for output_id in outputs.keys():
-            graph_label = str.format(f'"{output_id}"')
+            graph_label = f'"{output_id}"'
             self._add_node(output_id, settings=self.settings.output, label=graph_label)
 
     def _add_resources(self, cfn: Any):
@@ -189,7 +189,7 @@ class Graph:
             type_val = resourceVals.get("Type", "")
             if not isinstance(type_val, str):
                 continue
-            graph_label = str.format(f"{resourceId}\\n<{type_val}>")
+            graph_label = f"{resourceId}\\n<{type_val}>"
             self._add_node(
                 resourceId,
                 settings=self.settings.resource,
@@ -280,7 +280,7 @@ class Graph:
             if isinstance(value, list):
                 if not value:
                     continue
-                if len(value) == 2:
+                if len(value) == 2 and isinstance(value[1], dict):
                     sub_parameter_values = value[1]
                 sub_parameters = self._find_parameter(value[0])
             elif isinstance(value, (str)):

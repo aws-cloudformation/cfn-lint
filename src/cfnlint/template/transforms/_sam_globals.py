@@ -77,7 +77,7 @@ def merge_globals(template: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(resource, dict):
             continue
         resource_type = resource.get("Type")
-        if resource_type not in globals_by_type:
+        if not isinstance(resource_type, str) or resource_type not in globals_by_type:
             continue
 
         # Support IgnoreGlobals attribute
