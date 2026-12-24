@@ -2175,6 +2175,45 @@ _DISTRIBUTED_MAP = {
                 ),
             ],
         ),
+        (
+            "Parallel state fields follow the query language",
+            {
+                "StartAt": "JSONPath",
+                "States": {
+                    "JSONPath": {
+                        "Type": "Parallel",
+                        "Parameters": {"uuid.$": "States.UUID()"},
+                        "ResultSelector": {"first.$": "$[0]"},
+                        "Branches": [
+                            {
+                                "StartAt": "Branch",
+                                "States": {"Branch": {"Type": "Succeed"}},
+                            }
+                        ],
+                        "Next": "JSONata",
+                    },
+                    "JSONata": {
+                        "Type": "Parallel",
+                        "QueryLanguage": "JSONata",
+                        "Parameters": {"uuid": "{% $uuid() %}"},
+                        "Arguments": {"uuid": "{% $uuid() %}"},
+                        "Branches": [
+                            {
+                                "StartAt": "Branch",
+                                "States": {"Branch": {"Type": "Succeed"}},
+                            }
+                        ],
+                        "End": True,
+                    },
+                },
+            },
+            [
+                (
+                    "Additional properties are not allowed ('Parameters' was unexpected)",
+                    ["Definition", "States", "JSONata", "Parameters"],
+                ),
+            ],
+        ),
     ],
 )
 @pytest.mark.parametrize(
