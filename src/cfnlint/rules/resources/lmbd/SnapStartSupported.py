@@ -107,6 +107,9 @@ class SnapStartSupported(CfnLintKeyword):
                         )
                 continue
 
+            if not isinstance(snap_start, dict):
+                continue
+
             if snap_start.get("ApplyOn") != "PublishedVersions":
                 continue
 
