@@ -112,6 +112,22 @@ def rule():
             },
             [],
         ),
+        (
+            # RDS accepts engine names regardless of case
+            {
+                "Engine": "Custom-Oracle-EE",
+                "KmsKeyId": "arn:aws:kms:us-east-1:123456789012:key/1234",
+            },
+            [],
+        ),
+        (
+            [],
+            [],
+        ),
+        (
+            {"Engine": {"Ref": "Engine"}, "KmsKeyId": "alias/example"},
+            [],
+        ),
     ],
 )
 def test_validate(instance, expected, rule, validator):

@@ -8,7 +8,8 @@ from __future__ import annotations
 from typing import Any
 
 import cfnlint.data.schemas.extensions.aws_rds_dbinstance
-from cfnlint.jsonschema import ValidationError
+from cfnlint.helpers import lowercase_engine
+from cfnlint.jsonschema import ValidationError, ValidationResult, Validator
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema, SchemaDetails
 
 
@@ -36,3 +37,10 @@ class DbInstanceKmsKeyStorageEncrypted(CfnLintJsonSchema):
 
     def message(self, instance: Any, err: ValidationError) -> str:
         return err.message
+
+    def validate(
+        self, validator: Validator, keywords: Any, instance: Any, schema: dict[str, Any]
+    ) -> ValidationResult:
+        yield from super().validate(
+            validator, keywords, lowercase_engine(instance), schema
+        )

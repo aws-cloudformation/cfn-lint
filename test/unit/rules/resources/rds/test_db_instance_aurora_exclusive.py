@@ -103,3 +103,11 @@ def test_backup_lifecycle(instance, expected, rule, validator):
     errs = list(rule.validate(validator, "", instance, {}))
 
     assert errs == expected, f"Expected {expected} got {errs}"
+
+
+def test_validate_does_not_change_instance(rule, validator):
+    instance = {"Engine": "Aurora"}
+    list(rule.validate(validator, "", instance, {}))
+
+    # The instance is the template, so a change would affect the rules run after
+    assert instance == {"Engine": "Aurora"}

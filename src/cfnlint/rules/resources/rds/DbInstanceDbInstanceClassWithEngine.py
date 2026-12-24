@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 import cfnlint.data.schemas.extensions.aws_rds_dbinstance
+from cfnlint.helpers import lowercase_engine
 from cfnlint.jsonschema import ValidationResult, Validator
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema, SchemaDetails
 
@@ -44,7 +45,6 @@ class DbInstanceDbInstanceClassWithEngine(CfnLintJsonSchema):
             )
         )
 
-        if validator.is_type(instance.get("Engine"), "string"):
-            instance["Engine"] = instance["Engine"].lower()
-
-        yield from super().validate(validator, keywords, instance, schema)
+        yield from super().validate(
+            validator, keywords, lowercase_engine(instance), schema
+        )

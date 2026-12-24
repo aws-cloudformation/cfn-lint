@@ -52,6 +52,31 @@ def rule():
                 ),
             ],
         ),
+        (
+            # RDS accepts engine names regardless of case
+            {"Engine": "Oracle-EE", "ReplicaMode": "mounted"},
+            [],
+        ),
+        (
+            {"Engine": "Oracle-EE", "ReplicaMode": "invalid"},
+            [
+                ValidationError(
+                    "'invalid' is not one of ['mounted', 'open-read-only']",
+                    rule=DbInstanceReplicaMode(),
+                    path=deque(["ReplicaMode"]),
+                    schema_path=deque(["then", "properties", "ReplicaMode", "enum"]),
+                    validator="enum",
+                ),
+            ],
+        ),
+        (
+            [],
+            [],
+        ),
+        (
+            {"Engine": {"Ref": "Engine"}, "ReplicaMode": "invalid"},
+            [],
+        ),
     ],
 )
 def test_validate(instance, expected, rule, validator):
