@@ -212,6 +212,49 @@ class TestType(BaseRuleTestCase):
             {"LiteralTrueResource", "MappingMissingResource", "UnknownResource"},
         )
 
+    def test_types_with_ssm_parameter_condition(self):
+        """E3006 still reports a type gated on an SSM parameter value
+
+        AllowedValues on an AWS::SSM::Parameter::Value<String>
+        parameter constrain the SSM path, not the value Ref returns,
+        so the condition can be true in us-west-1 (where the type does
+        not exist) even though "prod" is not an AllowedValue.
+        """
+        template = decode_str(
+            """
+        Parameters:
+          Environment:
+            Type: AWS::SSM::Parameter::Value<String>
+            Default: /environment
+            AllowedValues:
+              - /environment
+        Conditions:
+          CreateProfilingGroup: !Equals [!Ref Environment, prod]
+        Resources:
+          ProfilingGroup:
+            Type: AWS::CodeGuruProfiler::ProfilingGroup
+            Condition: CreateProfilingGroup
+            Properties:
+              ProfilingGroupName: profiling-group
+        """
+        )[0]
+        cfn = Template("", template, ["us-west-1"])
+        validator = CfnTemplateValidator({}).evolve(
+            cfn=cfn, context=create_context_for_template(cfn)
+        )
+
+        errors = list(
+            self.rule.validate(
+                validator,
+                "cfnResources",
+                template["Resources"]["ProfilingGroup"],
+                {},
+            )
+        )
+
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("us-west-1", errors[0].message)
+
     @patch("cfnlint.template.Template", autospec=True)
     def test_types_bad_sam_types(self, cfn):
         cfn = Mock()

@@ -97,7 +97,7 @@ def _equal_true_values(
     comes through a Fn::FindInMap lookup, and the Ref values the lookup
     can be read for (None for a direct Ref, whose value is always known
     once the Ref itself is)."""
-    results = []
+    results: list[tuple[str, frozenset[str], bool, frozenset[str] | None]] = []
     for param, other in ((equal.left, equal.right), (equal.right, equal.left)):
         if not isinstance(param, EqualParameter) or not isinstance(other, str):
             continue
@@ -134,6 +134,11 @@ class Conditions:
         self._satisfiable_cache: dict[
             tuple[frozenset[tuple[str, bool]], tuple[tuple[str, Any], ...]], bool
         ] = {}
+        # build_scenerios_on_region answers for conditions the region
+        # pins nothing on: the solver query is then the base CNF alone,
+        # identical for every region, so it is answered once per
+        # condition instead of once per condition per region.
+        self._region_independent_scenarios: dict[str, list[bool]] = {}
 
     def _init_conditions(self, cfn):
         conditions = cfn.template.get("Conditions")
@@ -188,6 +193,18 @@ class Conditions:
             return
         for parameter_name, parameter in parameters.items():
             if not isinstance(parameter, dict):
+                continue
+            # SSM parameter AllowedValues point to SSM paths, not to
+            # the value Ref returns: CloudFormation validates them
+            # against the parameter key, so they do not constrain the
+            # resolved value a condition compares against.  This
+            # mirrors Parameter.is_ssm_parameter in the context, which
+            # likewise leaves every AWS::SSM::Parameter::* type
+            # (Value<...>, Value<List<...>> and Name) unconstrained.
+            parameter_type = parameter.get("Type")
+            if isinstance(parameter_type, str) and parameter_type.startswith(
+                "AWS::SSM::Parameter::"
+            ):
                 continue
             allowed_values = parameter.get("AllowedValues")
             if not allowed_values or not isinstance(allowed_values, list):
@@ -587,8 +604,6 @@ class Conditions:
             list[bool]: Returns True, False, or True and False depending on if the
                condition could be True, False or both based on the region parameter
         """
-        cnf_region = self._cnf.copy()
-
         # validate the condition name exists
         # return True/False if it doesn't
         if condition_name not in self._conditions:
@@ -612,6 +627,7 @@ class Conditions:
             get_hash({"Ref": "AWS::Partition"}): partition,
         }
         pinned: set[str] = set()
+        pin_props: list[Any] = []
         for eql in self._conditions[condition_name].equals:
             if eql.hash in pinned:
                 continue
@@ -627,9 +643,9 @@ class Conditions:
                 if is_pseudo:
                     pinned.add(eql.hash)
                     if equal_value == value:
-                        cnf_region.add_prop(And(var))
+                        pin_props.append(And(var))
                     else:
-                        cnf_region.add_prop(Not(var))
+                        pin_props.append(Not(var))
             if eql.hash in pinned:
                 continue
             for ref_hash, true_values, via_map, known_values in _equal_true_values(
@@ -640,16 +656,29 @@ class Conditions:
                 value = pseudo_values[ref_hash]
                 if value in true_values:
                     pinned.add(eql.hash)
-                    cnf_region.add_prop(And(var))
+                    pin_props.append(And(var))
                 elif known_values is not None and value in known_values:
                     pinned.add(eql.hash)
-                    cnf_region.add_prop(Not(var))
+                    pin_props.append(Not(var))
 
         # No shortcut for a condition that never mentions the region:
         # it can still be decided for every parameter value, for
         # example an Equals of two different literals, and only the
         # solver knows.  A condition the solver cannot decide either
-        # way returns True and False below.
+        # way returns True and False below.  When the region pinned
+        # nothing the query below does not depend on the region at
+        # all, so the answer is cached per condition and reused for
+        # every other region instead of re-solving.
+        if not pinned:
+            cached = self._region_independent_scenarios.get(condition_name)
+            if cached is not None:
+                return list(cached)
+
+        # Copying the CNF is the expensive part on templates with many
+        # conditions, so it happens only once a solve is unavoidable.
+        cnf_region = self._cnf.copy()
+        for prop in pin_props:
+            cnf_region.add_prop(prop)
 
         results = []
         cnf_test = cnf_region.copy()
@@ -665,6 +694,9 @@ class Conditions:
         )
         if satisfiable(cnf_test):
             results.append(False)
+
+        if not pinned:
+            self._region_independent_scenarios[condition_name] = list(results)
 
         return results
 
