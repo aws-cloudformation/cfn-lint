@@ -402,6 +402,130 @@ class TestConditions(TestCase):
         self.assertListEqual(scenarios("IsProdIso", "us-iso-east-1"), [True, False])
         self.assertListEqual(scenarios("IsProdIso", "us-east-1"), [False])
 
+    def test_check_condition_region_decided_without_region_ref(self):
+        """Conditions decided without a direct Ref AWS::Region comparison
+
+        An Equals of two different literals is false in every region, and
+        an Equals on a Fn::FindInMap keyed by Ref AWS::Region is decided
+        by the mapping entry for the region.  A region with no entry is
+        not decided, because the lookup fails there instead of returning
+        a different value, and a parameter comparison stays undecided.
+        """
+        template = decode_str(
+            """
+        Parameters:
+          Environment:
+            Type: String
+        Mappings:
+          RegionSettings:
+            us-east-1:
+              ProfilerAvailable: "true"
+            us-west-1:
+              ProfilerAvailable: "false"
+        Conditions:
+          LiteralFalse: !Equals ["us-west-1", "us-east-1"]
+          LiteralTrue: !Equals ["us-west-1", "us-west-1"]
+          MappingAvailable: !Equals
+            - !FindInMap [RegionSettings, !Ref AWS::Region, ProfilerAvailable]
+            - "true"
+          IsProd: !Equals [!Ref Environment, "prod"]
+        """
+        )[0]
+
+        cfn = Template("", template)
+
+        def scenarios(name, region):
+            return cfn.conditions.build_scenerios_on_region(name, region)
+
+        self.assertListEqual(scenarios("LiteralFalse", "us-west-1"), [False])
+        self.assertListEqual(scenarios("LiteralFalse", "us-east-1"), [False])
+        self.assertListEqual(scenarios("LiteralTrue", "us-west-1"), [True])
+        self.assertListEqual(scenarios("MappingAvailable", "us-west-1"), [False])
+        self.assertListEqual(scenarios("MappingAvailable", "us-east-1"), [True])
+        self.assertListEqual(scenarios("MappingAvailable", "eu-west-1"), [True, False])
+        self.assertListEqual(scenarios("IsProd", "us-west-1"), [True, False])
+
+    def test_check_condition_region_ssm_parameter_allowed_values(self):
+        """SSM parameter AllowedValues constrain the parameter name
+
+        For an AWS::SSM::Parameter::Value<...> parameter CloudFormation
+        validates AllowedValues against the parameter key (the SSM
+        path), not against the value Ref returns, so an Equals against
+        a value outside AllowedValues can still be true and must not
+        be decided false.  A plain String parameter keeps the
+        AllowedValues constraint.
+        """
+        template = decode_str(
+            """
+        Parameters:
+          Environment:
+            Type: AWS::SSM::Parameter::Value<String>
+            Default: /environment
+            AllowedValues:
+              - /environment
+          Stage:
+            Type: String
+            AllowedValues:
+              - dev
+        Conditions:
+          IsProd: !Equals [!Ref Environment, "prod"]
+          StageIsProd: !Equals [!Ref Stage, "prod"]
+        """
+        )[0]
+
+        cfn = Template("", template)
+
+        def scenarios(name, region):
+            return cfn.conditions.build_scenerios_on_region(name, region)
+
+        self.assertListEqual(scenarios("IsProd", "us-west-1"), [True, False])
+        self.assertListEqual(scenarios("IsProd", "us-east-1"), [True, False])
+        self.assertListEqual(scenarios("StageIsProd", "us-west-1"), [False])
+
+    def test_check_condition_region_find_in_map_partition_and_second_key(self):
+        """FindInMap keyed by Ref AWS::Partition, and Region as second key
+
+        Both lookups are decided by the region (through its partition
+        for the first) when the mapping has an entry, and undecided
+        when it does not, because the lookup fails there instead of
+        returning a different value.
+        """
+        template = decode_str(
+            """
+        Mappings:
+          PartitionSettings:
+            aws:
+              Available: "true"
+            aws-cn:
+              Available: "false"
+          EnvironmentSettings:
+            prod:
+              us-east-1: "true"
+              us-west-1: "false"
+        Conditions:
+          PartitionAvailable: !Equals
+            - !FindInMap [PartitionSettings, !Ref AWS::Partition, Available]
+            - "true"
+          RegionAvailable: !Equals
+            - !FindInMap [EnvironmentSettings, prod, !Ref AWS::Region]
+            - "true"
+        """
+        )[0]
+
+        cfn = Template("", template)
+
+        def scenarios(name, region):
+            return cfn.conditions.build_scenerios_on_region(name, region)
+
+        self.assertListEqual(scenarios("PartitionAvailable", "us-east-1"), [True])
+        self.assertListEqual(scenarios("PartitionAvailable", "cn-north-1"), [False])
+        self.assertListEqual(
+            scenarios("PartitionAvailable", "us-iso-east-1"), [True, False]
+        )
+        self.assertListEqual(scenarios("RegionAvailable", "us-east-1"), [True])
+        self.assertListEqual(scenarios("RegionAvailable", "us-west-1"), [False])
+        self.assertListEqual(scenarios("RegionAvailable", "eu-west-1"), [True, False])
+
     def test_build_scenerios_on_region_with_condition_dne(self):
         """Get condition and test"""
         template = decode_str(

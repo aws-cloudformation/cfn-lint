@@ -47,11 +47,13 @@ def _is_literal_map(instance: Any) -> bool:
 
 def _find_in_map_true_values(
     fn_v: Any, mappings: Any, value: str
-) -> tuple[str, frozenset[str]] | None:
+) -> tuple[str, frozenset[str], frozenset[str]] | None:
     """For a Fn::FindInMap with one key a Ref and the other keys static,
-    return the hash of the Ref and the Ref values whose lookup returns
-    ``value``.  A Ref value with no entry is left out, because the lookup
-    fails for it.  Returns None when the mapping cannot be read as written."""
+    return the hash of the Ref, the Ref values whose lookup returns
+    ``value``, and the Ref values whose lookup returns anything at all.
+    A Ref value with no entry is in neither set, because the lookup
+    fails for it rather than returning a different value.  Returns None
+    when the mapping cannot be read as written."""
     if not isinstance(mappings, dict) or "Fn::Transform" in mappings:
         return None
     if not isinstance(fn_v, list) or len(fn_v) != 3:
@@ -80,29 +82,33 @@ def _find_in_map_true_values(
     if not all(isinstance(v, str) for v in lookups.values()):
         return None
 
-    return get_hash({"Ref": ref}), frozenset(
-        k for k, v in lookups.items() if v == value
+    return (
+        get_hash({"Ref": ref}),
+        frozenset(k for k, v in lookups.items() if v == value),
+        frozenset(lookups),
     )
 
 
 def _equal_true_values(
     equal: Equal, mappings: Any
-) -> list[tuple[str, frozenset[str], bool]]:
+) -> list[tuple[str, frozenset[str], bool, frozenset[str] | None]]:
     """Return, for each Ref an Fn::Equals depends on, the hash of the Ref,
-    the Ref values that make the Fn::Equals true, and whether the
-    dependence comes through a Fn::FindInMap lookup."""
-    results = []
+    the Ref values that make the Fn::Equals true, whether the dependence
+    comes through a Fn::FindInMap lookup, and the Ref values the lookup
+    can be read for (None for a direct Ref, whose value is always known
+    once the Ref itself is)."""
+    results: list[tuple[str, frozenset[str], bool, frozenset[str] | None]] = []
     for param, other in ((equal.left, equal.right), (equal.right, equal.left)):
         if not isinstance(param, EqualParameter) or not isinstance(other, str):
             continue
         if (ref := _ref_name(param.value)) is not None:
-            results.append((get_hash({"Ref": ref}), frozenset([other]), False))
+            results.append((get_hash({"Ref": ref}), frozenset([other]), False, None))
             continue
         fn_k, fn_v = is_function(param.value)
         if fn_k == "Fn::FindInMap":
             found = _find_in_map_true_values(fn_v, mappings, other)
             if found is not None:
-                results.append((found[0], found[1], True))
+                results.append((found[0], found[1], True, found[2]))
     return results
 
 
@@ -128,6 +134,11 @@ class Conditions:
         self._satisfiable_cache: dict[
             tuple[frozenset[tuple[str, bool]], tuple[tuple[str, Any], ...]], bool
         ] = {}
+        # build_scenerios_on_region answers for conditions the region
+        # pins nothing on: the solver query is then the base CNF alone,
+        # identical for every region, so it is answered once per
+        # condition instead of once per condition per region.
+        self._region_independent_scenarios: dict[str, list[bool]] = {}
 
     def _init_conditions(self, cfn):
         conditions = cfn.template.get("Conditions")
@@ -182,6 +193,18 @@ class Conditions:
             return
         for parameter_name, parameter in parameters.items():
             if not isinstance(parameter, dict):
+                continue
+            # SSM parameter AllowedValues point to SSM paths, not to
+            # the value Ref returns: CloudFormation validates them
+            # against the parameter key, so they do not constrain the
+            # resolved value a condition compares against.  This
+            # mirrors Parameter.is_ssm_parameter in the context, which
+            # likewise leaves every AWS::SSM::Parameter::* type
+            # (Value<...>, Value<List<...>> and Name) unconstrained.
+            parameter_type = parameter.get("Type")
+            if isinstance(parameter_type, str) and parameter_type.startswith(
+                "AWS::SSM::Parameter::"
+            ):
                 continue
             allowed_values = parameter.get("AllowedValues")
             if not allowed_values or not isinstance(allowed_values, list):
@@ -362,7 +385,9 @@ class Conditions:
         region conditions (issue #5178)."""
         by_ref: dict[str, list[tuple[Any, frozenset[str], bool]]] = {}
         for equal in equals.values():
-            for ref_hash, values, via_map in _equal_true_values(equal, self._mappings):
+            for ref_hash, values, via_map, _ in _equal_true_values(
+                equal, self._mappings
+            ):
                 by_ref.setdefault(ref_hash, []).append(
                     (equal_vars[equal.hash], values, via_map)
                 )
@@ -579,39 +604,81 @@ class Conditions:
             list[bool]: Returns True, False, or True and False depending on if the
                condition could be True, False or both based on the region parameter
         """
-        cnf_region = self._cnf.copy()
-        found_pseudo = False
-
         # validate the condition name exists
         # return True/False if it doesn't
         if condition_name not in self._conditions:
             return [True, False]
 
         # A region fixes the partition too, so an Equals against
-        # Ref AWS::Partition is decided the same way as one against Ref AWS::Region
+        # Ref AWS::Partition is decided the same way as one against
+        # Ref AWS::Region.  The same holds for an Equals on a
+        # Fn::FindInMap keyed by either pseudo parameter: the mapping
+        # and the region decide the lookup, so the Equals is pinned
+        # when the region has an entry and left free when it does not,
+        # because a missing entry fails the lookup instead of making
+        # the Equals false.  Only this condition's Equals are pinned
+        # (a nested Condition reference contributes its Equals): pinning
+        # another condition's lookup would let the constraints relating
+        # Equals infer a value for a lookup this region has no entry
+        # for, which is unknown rather than false.
         partition = get_partition(region)
+        pseudo_values = {
+            get_hash({"Ref": "AWS::Region"}): region,
+            get_hash({"Ref": "AWS::Partition"}): partition,
+        }
+        pinned: set[str] = set()
+        pin_props: list[Any] = []
         for eql in self._conditions[condition_name].equals:
-            is_region, equal_region = eql.is_region
-            if is_region:
-                found_pseudo = True
-                if equal_region == region:
-                    cnf_region.add_prop(And(self._solver_params[eql.hash]))
-                else:
-                    cnf_region.add_prop(Not(self._solver_params[eql.hash]))
-            is_partition, equal_partition = eql.is_partition
-            if is_partition:
-                found_pseudo = True
-                if equal_partition == partition:
-                    cnf_region.add_prop(And(self._solver_params[eql.hash]))
-                else:
-                    cnf_region.add_prop(Not(self._solver_params[eql.hash]))
+            if eql.hash in pinned:
+                continue
+            var = self._solver_params.get(eql.hash)
+            if var is None or isinstance(var, (BooleanTrue, BooleanFalse)):
+                # Already decided in the CNF, for example an Equals of
+                # two literals or a value outside AllowedValues.
+                continue
+            for is_pseudo, equal_value, value in (
+                (*eql.is_region, region),
+                (*eql.is_partition, partition),
+            ):
+                if is_pseudo:
+                    pinned.add(eql.hash)
+                    if equal_value == value:
+                        pin_props.append(And(var))
+                    else:
+                        pin_props.append(Not(var))
+            if eql.hash in pinned:
+                continue
+            for ref_hash, true_values, via_map, known_values in _equal_true_values(
+                eql, self._mappings
+            ):
+                if not via_map or ref_hash not in pseudo_values:
+                    continue
+                value = pseudo_values[ref_hash]
+                if value in true_values:
+                    pinned.add(eql.hash)
+                    pin_props.append(And(var))
+                elif known_values is not None and value in known_values:
+                    pinned.add(eql.hash)
+                    pin_props.append(Not(var))
 
-        # The condition doesn't use AWS::Region or AWS::Partition so it can be
-        # True or False
-        # Note: It is possible its a hard coded condition but
-        # for now we will return True and False
-        if not found_pseudo:
-            return [True, False]
+        # No shortcut for a condition that never mentions the region:
+        # it can still be decided for every parameter value, for
+        # example an Equals of two different literals, and only the
+        # solver knows.  A condition the solver cannot decide either
+        # way returns True and False below.  When the region pinned
+        # nothing the query below does not depend on the region at
+        # all, so the answer is cached per condition and reused for
+        # every other region instead of re-solving.
+        if not pinned:
+            cached = self._region_independent_scenarios.get(condition_name)
+            if cached is not None:
+                return list(cached)
+
+        # Copying the CNF is the expensive part on templates with many
+        # conditions, so it happens only once a solve is unavoidable.
+        cnf_region = self._cnf.copy()
+        for prop in pin_props:
+            cnf_region.add_prop(prop)
 
         results = []
         cnf_test = cnf_region.copy()
@@ -627,6 +694,9 @@ class Conditions:
         )
         if satisfiable(cnf_test):
             results.append(False)
+
+        if not pinned:
+            self._region_independent_scenarios[condition_name] = list(results)
 
         return results
 
