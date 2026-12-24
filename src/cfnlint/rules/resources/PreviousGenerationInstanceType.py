@@ -30,24 +30,8 @@ class PreviousGenerationInstanceType(CloudFormationLintRule):
             ("AWS::ElastiCache::ReplicationGroup", "CacheNodeType"),
         ]:
             for resource_name, resource in cfn.get_resources([resource_type]).items():
-                if isinstance(
-                    resource.get("Properties", {}).get(property_type, ""), str
-                ):
-                    if self.__is_previous_generation_instance_type(
-                        resource.get("Properties", {}).get(property_type, ""),
-                    ):
-                        matches.append(
-                            RuleMatch(
-                                [
-                                    "Resources",
-                                    resource_name,
-                                    "Properties",
-                                    property_type,
-                                ],
-                                "Upgrade previous generation instance type: "
-                                + resource.get("Properties", {}).get(property_type),
-                            )
-                        )
+                path = ["Properties", property_type]
+                matches.extend(self._check_instance_type(resource_name, resource, path))
 
         for resource_type, top_level_property_type, property_type in [
             (
@@ -65,33 +49,24 @@ class PreviousGenerationInstanceType(CloudFormationLintRule):
             ),
         ]:
             for resource_name, resource in cfn.get_resources([resource_type]).items():
-                if isinstance(
-                    resource.get("Properties", {})
-                    .get(top_level_property_type, {})
-                    .get(property_type, ""),
-                    str,
-                ):
-                    if self.__is_previous_generation_instance_type(
-                        resource.get("Properties", {})
-                        .get(top_level_property_type, {})
-                        .get(property_type, ""),
-                    ):
-                        matches.append(
-                            RuleMatch(
-                                [
-                                    "Resources",
-                                    resource_name,
-                                    "Properties",
-                                    top_level_property_type,
-                                    property_type,
-                                ],
-                                "Upgrade previous generation instance type: "
-                                + resource.get("Properties", {})
-                                .get(top_level_property_type, {})
-                                .get(property_type),
-                            )
-                        )
+                path = ["Properties", top_level_property_type, property_type]
+                matches.extend(self._check_instance_type(resource_name, resource, path))
         return matches
+
+    def _check_instance_type(self, resource_name, resource, path):
+        instance_type = resource
+        for key in path:
+            if not isinstance(instance_type, dict):
+                return
+            instance_type = instance_type.get(key)
+
+        if isinstance(
+            instance_type, str
+        ) and self.__is_previous_generation_instance_type(instance_type):
+            yield RuleMatch(
+                ["Resources", resource_name, *path],
+                f"Upgrade previous generation instance type: {instance_type}",
+            )
 
     def __is_previous_generation_instance_type(self, instance_type):
         return (

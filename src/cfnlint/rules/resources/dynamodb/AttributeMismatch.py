@@ -30,6 +30,8 @@ class AttributeMismatch(CloudFormationLintRule):
             return keys
 
         for properties in key_schemas_sets:
+            if not isinstance(properties, dict):
+                continue
             attribute_name = properties.get("AttributeName")
             if not isinstance(attribute_name, str):
                 continue
@@ -79,6 +81,13 @@ class AttributeMismatch(CloudFormationLintRule):
         if not all(
             isinstance(p, list)
             for p in [attribute_definitions, key_schema, gsi, lsi, vector_indexes]
+        ):
+            return matches
+
+        # other rules report the wrong type
+        if not all(
+            isinstance(item, dict)
+            for item in [*attribute_definitions, *key_schema, *gsi, *lsi]
         ):
             return matches
 

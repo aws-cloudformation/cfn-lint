@@ -5,6 +5,9 @@ SPDX-License-Identifier: MIT-0
 
 from test.unit.rules import BaseRuleTestCase
 
+import pytest
+
+from cfnlint.api import lint
 from cfnlint.rules.resources.dynamodb.AttributeMismatch import (
     AttributeMismatch,  # pylint: disable=E0401
 )
@@ -65,3 +68,35 @@ class TestAttributeMismatch(BaseRuleTestCase):
         rule = AttributeMismatch()
         self.assertEqual(rule._get_vector_index_attributes({"a": "b"}), set())
         self.assertEqual(rule._get_vector_index_attributes(["a", None]), set())
+
+
+_TEMPLATE = """
+Resources:
+  Table:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: {attributes}
+      KeySchema: {keys}
+"""
+
+_ATTRIBUTES = "[{AttributeName: id, AttributeType: S}]"
+_KEYS = "[{AttributeName: id, KeyType: HASH}]"
+
+
+@pytest.mark.parametrize(
+    "attributes,keys",
+    [
+        ("[id]", _KEYS),
+        (_ATTRIBUTES, "[id]"),
+        (_ATTRIBUTES, f"{_KEYS}\n      GlobalSecondaryIndexes: [id]"),
+        (_ATTRIBUTES, f"{_KEYS}\n      LocalSecondaryIndexes: [{{KeySchema: [id]}}]"),
+    ],
+    ids=["attribute", "key", "index", "key of an index"],
+)
+def test_wrong_types(attributes, keys):
+    template = _TEMPLATE.replace("{attributes}", attributes).replace("{keys}", keys)
+    rule_ids = {m.rule.id for m in lint(template, regions=["us-east-1"])}
+    # the wrong type is reported, without a crash or a mismatch on top
+    assert "E3012" in rule_ids
+    assert rule_ids.isdisjoint({"E0002", "E3039"})
