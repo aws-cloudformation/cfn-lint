@@ -1954,6 +1954,56 @@ _DISTRIBUTED_MAP = {
             [],
         ),
         (
+            "JSONata Output accepts an array and Map Items accepts an object",
+            {
+                "QueryLanguage": "JSONata",
+                "StartAt": "Pass",
+                "States": {
+                    "Pass": _state({"Type": "Pass"}, "Task", Output=[1]),
+                    "Task": _state(_TASK, "Wait", Output=[1]),
+                    "Wait": _state({"Type": "Wait"}, "Parallel", Seconds=1, Output=[1]),
+                    "Parallel": _state(
+                        {
+                            "Type": "Parallel",
+                            "Branches": [_INLINE_MAP["ItemProcessor"]],
+                        },
+                        "Map",
+                        Output=[1],
+                    ),
+                    "Map": _state(
+                        _INLINE_MAP, "Choice", Items={"a": 1, "b": 2}, Output=[1]
+                    ),
+                    "Choice": {
+                        "Type": "Choice",
+                        "Choices": [
+                            {
+                                "Condition": "{% $states.input = 1 %}",
+                                "Next": "Done",
+                                "Output": [1],
+                            }
+                        ],
+                        "Default": "Done",
+                        "Output": [1],
+                    },
+                    "Done": {"Type": "Succeed", "Output": [1]},
+                },
+            },
+            [],
+        ),
+        (
+            "JSONPath Map does not accept an object in Items",
+            {
+                "StartAt": "Map",
+                "States": {"Map": _state(_INLINE_MAP, Items={"a": 1})},
+            },
+            [
+                (
+                    "{'a': 1} is not of type 'string', 'array'",
+                    ["Definition", "States", "Map", "Items"],
+                )
+            ],
+        ),
+        (
             "JSONata expressions in numeric fields",
             {
                 "QueryLanguage": "JSONata",
