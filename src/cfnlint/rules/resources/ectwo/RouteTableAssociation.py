@@ -3,11 +3,13 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
-from collections import defaultdict
-from typing import Any
+from __future__ import annotations
 
-import cfnlint.helpers
-from cfnlint._typing import Path, RuleMatches
+from collections import defaultdict
+from itertools import permutations
+from typing import Any, Iterator
+
+from cfnlint._typing import RuleMatches
 from cfnlint.rules import CloudFormationLintRule, RuleMatch
 from cfnlint.template import Template
 
@@ -21,91 +23,64 @@ class RouteTableAssociation(CloudFormationLintRule):
     source_url = "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-ec2-subnet-route-table-assoc.html"
     tags = ["resources", "ec2", "subnet", "route table"]
 
-    def __init__(self) -> None:
-        super().__init__()
-        self.resource_values: dict[str, list[str]] = {}
-        self.associated_resources: defaultdict[Any, list[str]] = defaultdict(list)
+    def _get_subnet(self, subnet_id: Any) -> str | None:
+        """Get a string that identifies the subnet, if there is one"""
+        if isinstance(subnet_id, dict) and len(subnet_id) == 1:
+            subnet_id = subnet_id.get("Ref", subnet_id.get("Fn::GetAtt"))
+            if isinstance(subnet_id, list) and all(
+                isinstance(part, str) for part in subnet_id
+            ):
+                return ".".join(subnet_id)
+        return subnet_id if isinstance(subnet_id, str) else None
 
-    def initialize(self, cfn: Template) -> None:
-        self.resource_values = {}
-        self.associated_resources = defaultdict(list)
+    def _get_subnets(
+        self, cfn: Template, resource: Any
+    ) -> Iterator[tuple[str, dict[str, bool]]]:
+        """Get the subnets of an association and the conditions for each"""
+        properties = resource.get("Properties")
+        if not isinstance(properties, dict):
+            return
 
-    def get_values(self, subnetid, resource_condition, property_condition):
-        """Get string literal(s) from value of SubnetId"""
-        values = []
-        if isinstance(subnetid, dict):
-            if len(subnetid) == 1:
-                for key, value in subnetid.items():
-                    if key == cfnlint.helpers.FUNCTION_IF:
-                        if isinstance(value, list):
-                            if len(value) == 3:
-                                property_condition = value[0]
-                                values.extend(
-                                    self.get_values(
-                                        value[1], resource_condition, property_condition
-                                    )
-                                )
-                                values.extend(
-                                    self.get_values(
-                                        value[2], resource_condition, property_condition
-                                    )
-                                )
-                    if key == "Ref":
-                        values.extend(
-                            self.get_values(
-                                value, resource_condition, property_condition
-                            )
-                        )
-                    if key == "Fn::GetAtt":
-                        if isinstance(value[1], (str)):
-                            sub_value = ".".join(value)
-                            values.append(
-                                (resource_condition, property_condition, sub_value)
-                            )
-        else:
-            values.append((resource_condition, property_condition, subnetid))
-        return values
-
-    def check_values(self, subnetid, resource_condition, resource_name):
-        """Check subnet value is not associated with other route tables"""
-        property_condition = None
-        values = self.get_values(subnetid, resource_condition, property_condition)
-        self.resource_values[resource_name] = values
-        for value in values:
-            self.associated_resources[value].append(resource_name)
+        condition = resource.get("Condition")
+        for scenario in cfn.get_object_without_conditions(properties, ["SubnetId"]):
+            conditions = scenario["Scenario"] or {}
+            if isinstance(condition, str):
+                # there is no association when its own condition is false
+                if not conditions.get(condition, True):
+                    continue
+                conditions = {**conditions, condition: True}
+            subnet = self._get_subnet(scenario["Object"].get("SubnetId"))
+            if subnet is not None:
+                yield subnet, conditions
 
     def match(self, cfn: Template) -> RuleMatches:
         """Check SubnetRouteTableAssociation Resource Properties"""
 
+        associations: defaultdict[str, list[tuple[str, dict[str, bool]]]] = defaultdict(
+            list
+        )
+        for name, resource in cfn.get_resources(
+            ["AWS::EC2::SubnetRouteTableAssociation"]
+        ).items():
+            for subnet, conditions in self._get_subnets(cfn, resource):
+                associations[subnet].append((name, conditions))
+
         matches = []
-        resources = cfn.get_resources(["AWS::EC2::SubnetRouteTableAssociation"])
-        for resource_name, resource in resources.items():
-            properties = resource.get("Properties")
-            if properties:
-                resource_condition = resource.get("Condition")
-                subnetid = properties.get("SubnetId")
-                self.check_values(subnetid, resource_condition, resource_name)
-        for resource_name, resource_values in self.resource_values.items():
-            for value in resource_values:
-                bare_value = (None, None, value[2])
-                other_resources: list[str] = []
+        for same_subnet in associations.values():
+            # a dict for the other names, to list each one once and in order
+            duplicates: defaultdict[str, dict[str, None]] = defaultdict(dict)
+            for (name, conditions), (other, others) in permutations(same_subnet, 2):
+                # the other association exists whenever this one does
+                if other != name and others.items() <= conditions.items():
+                    duplicates[name][other] = None
 
-                if len(self.associated_resources[value]) > 1:
-                    for associated_name in self.associated_resources[value]:
-                        if associated_name != resource_name:
-                            other_resources.append(associated_name)
-
-                if value != bare_value and self.associated_resources[bare_value]:
-                    other_resources.extend(self.associated_resources[bare_value])
-
-                if other_resources:
-                    path: Path = ["Resources", resource_name, "Properties", "SubnetId"]
-                    message = "SubnetId in {0} is also associated with {1}"
-                    matches.append(
-                        RuleMatch(
-                            path,
-                            message.format(resource_name, ", ".join(other_resources)),
-                        )
+            for name, other_names in duplicates.items():
+                matches.append(
+                    RuleMatch(
+                        ["Resources", name, "Properties", "SubnetId"],
+                        f"SubnetId in {name} is also associated with "
+                        f"{', '.join(other_names)}",
                     )
+                )
 
         return matches
