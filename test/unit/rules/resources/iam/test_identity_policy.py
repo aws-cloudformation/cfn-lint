@@ -525,3 +525,65 @@ def test_repeated_empty_sid_condition(first, second, expected):
     template = _TEMPLATE_CONDITION.replace("{first}", first).replace("{second}", second)
     matches = lint(template, regions=["us-east-1"])
     assert [m.rule.id for m in matches if m.rule.id == "E3510"] == expected
+
+
+_TEMPLATE_RESOURCE = """
+Resources:
+  Policy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          Effect: Allow
+          Action: "*"
+          Resource: "{resource}"
+"""
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "*",
+        "arn:aws:s3:::bucket/*",
+        "arn:aws:iam::aws:policy/ReadOnlyAccess",
+        "arn:aws:iam::123456789012:role/name",
+        # IAM completes an ARN with fewer than six fields with wildcards
+        "arn:aws:sqs",
+        "arn:aws:sqs:us-east-1",
+        "arn:aws:sqs:us-east-1:123456789012",
+        "arn:aws:sns:*:*",
+        # wildcards in the account ID
+        "arn:aws:iam::*:role/name",
+        "arn:aws:iam::1234*:role/name",
+        "arn:aws:iam::12345678901?:role/name",
+        # resources of an organization
+        "arn:aws:iam::o-a1b2c3d4e5:workload-identity-provider/name",
+    ],
+)
+def test_resource_arn(resource):
+    template = _TEMPLATE_RESOURCE.replace("{resource}", resource)
+    matches = lint(template, regions=["us-east-1"])
+    assert [m.message for m in matches if m.rule.id == "E3510"] == []
+
+
+@pytest.mark.parametrize(
+    "resource",
+    [
+        "bucket",
+        "arn:aws",
+        "arn:aws:s3:::",
+        "arn:aws:s3::bucket",
+        "arn:aws:s3::bucket/*",
+        "arn:aws:iam::12345678901:role/name",
+        "arn:aws:iam::1234567890123:role/name",
+        "arn:aws:iam::123456789012/role/name",
+        "arn:aws:iam::name*:role/name",
+    ],
+)
+def test_resource_arn_malformed(resource):
+    template = _TEMPLATE_RESOURCE.replace("{resource}", resource)
+    matches = lint(template, regions=["us-east-1"])
+    messages = [m.message for m in matches if m.rule.id == "E3510"]
+    assert len(messages) == 1
+    assert messages[0].startswith(f"{resource!r} does not match ")
