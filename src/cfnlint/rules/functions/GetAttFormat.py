@@ -68,7 +68,12 @@ class GetAttFormat(CfnLintKeyword):
             if (t, attr) in self._resource_type_attribute_exceptions:
                 return
 
-            getatt_ptr = validator.context.resources[resource].get_atts(region)[attr]
+            getatt_ptr = (
+                validator.context.resources[resource].get_atts(region).get(attr)
+            )
+            if getatt_ptr is None:
+                # E1010 reports an attribute that doesn't exist
+                continue
 
             getatt_schema = resource_schema.resolver.resolve_cfn_pointer(getatt_ptr)
 
