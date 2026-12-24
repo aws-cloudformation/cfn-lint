@@ -7,8 +7,10 @@ from collections import deque
 
 import pytest
 
+from cfnlint.api import lint
 from cfnlint.jsonschema import ValidationError
 from cfnlint.rules.functions.GetAtt import GetAtt
+from cfnlint.rules.functions.GetAttFormat import GetAttFormat
 from cfnlint.rules.jsonschema.CfnLintKeyword import CfnLintKeyword
 
 
@@ -369,6 +371,113 @@ def test_validate(name, instance, schema, child_rules, expected, validator, rule
     rule.child_rules = child_rules
     errs = list(rule.fn_getatt(validator, schema, instance, {}))
     assert errs == expected, f"Test {name!r} got {errs!r}"
+
+
+_unknown = ValidationError(
+    "Cannot resolve Fn::GetAtt in composite validation", unknown=True
+)
+_wrong_attribute = ValidationError(
+    "'Foo' is not one of ['Version', 'Arn'] in ['us-east-1']",
+    path=deque(["Fn::GetAtt", 1]),
+    validator="fn_getatt",
+)
+
+
+@pytest.mark.parametrize(
+    "name,instance,own_schema,expected",
+    [
+        (
+            "Wrong attribute",
+            {"Fn::GetAtt": ["MyCodePipeline", "Foo"]},
+            False,
+            [_wrong_attribute],
+        ),
+        (
+            "Wrong attribute in the string form",
+            {"Fn::GetAtt": "MyCodePipeline.Foo"},
+            False,
+            [_wrong_attribute],
+        ),
+        (
+            "Resource that is not in the template",
+            {"Fn::GetAtt": ["Foo", "Arn"]},
+            False,
+            [
+                ValidationError(
+                    "'Foo' is not one of ['MyBucket', 'MyCodePipeline', "
+                    "'DocDBCluster', 'MyServerlessApplication']",
+                    path=deque(["Fn::GetAtt", 0]),
+                    schema_path=deque(["enum"]),
+                    validator="fn_getatt",
+                )
+            ],
+        ),
+        (
+            "The value of a right attribute stays unknown",
+            {"Fn::GetAtt": ["MyCodePipeline", "Arn"]},
+            False,
+            [_unknown],
+        ),
+        (
+            "An attribute from a function stays unknown",
+            {"Fn::GetAtt": ["MyCodePipeline", {"Ref": "MyResourceParameter"}]},
+            False,
+            [_unknown],
+        ),
+        (
+            "Rules with their own schema leave the names to the resource schema",
+            {"Fn::GetAtt": ["MyCodePipeline", "Foo"]},
+            True,
+            [_unknown],
+        ),
+    ],
+)
+@pytest.mark.parametrize("template", [_template], indirect=True)
+def test_validate_composite(name, instance, own_schema, expected, validator, rule):
+    rule.child_rules = {"E1040": GetAttFormat()}
+    validator = validator.evolve(
+        context=validator.context.evolve(unresolvable_function_mode=True),
+        function_filter=validator.function_filter.evolve(
+            validate_dynamic_references=not own_schema
+        ),
+    )
+    errs = list(rule.fn_getatt(validator, {"type": "string"}, instance, {}))
+    assert errs == expected, f"Test {name!r} got {errs!r}"
+
+
+def test_wrong_attribute_in_composite_schema():
+    # The SAM schema for Policies is an anyOf, and MaxSize is in the schema of E3706
+    matches = lint("""
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+  Function:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: index.handler
+      Runtime: python3.14
+      CodeUri: s3://my-bucket/code.zip
+      Policies:
+        - S3ReadPolicy:
+            BucketName: !GetAtt Bucket.BucketName
+  AutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    Properties:
+      AvailabilityZones: !GetAZs ""
+      LaunchTemplate:
+        LaunchTemplateId: lt-0123456789abcdef0
+        Version: "1"
+      MinSize: "1"
+      MaxSize: !GetAtt Bucket.BucketName
+""")
+    getatts = [m for m in matches if "BucketName' is not one of" in m.message]
+    assert [(m.rule.id, *m.path[1:4], m.path[-3]) for m in getatts] == [
+        ("E1010", "Function", "Properties", "Policies", "BucketName"),
+        ("E1010", "AutoScalingGroup", "Properties", "MaxSize", "MaxSize"),
+    ]
+    assert not [m for m in matches if "Exception" in m.message]
+    assert "E3706" not in [m.rule.id for m in matches]
 
 
 _sam_template = {

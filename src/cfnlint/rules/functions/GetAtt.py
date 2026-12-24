@@ -203,6 +203,29 @@ class GetAtt(BaseFn):
 
         if errs:
             if any(getattr(e, "unknown", False) for e in errs):
+                # The value of a GetAtt isn't known in composite validation,
+                # but a wrong resource or attribute name fails every branch.
+                # Rules with their own schema (validate_dynamic_references is
+                # False) leave this to the validation of the resource schema.
+                if (
+                    validator.function_filter.validate_dynamic_references
+                    and validator.is_type(value, "array")
+                    and all(validator.is_type(v, "string") for v in value)
+                ):
+                    name_errs = list(
+                        self._resolve_getatt(
+                            self.validator(validator, schema),
+                            key,
+                            value,
+                            instance,
+                            {},
+                            paths,
+                        )
+                    )
+                    if name_errs:
+                        yield from iter(name_errs)
+                        return
+
                 format_errs = list(self._run_format_rule(validator, s, value))
                 if format_errs:
                     yield from iter(format_errs)

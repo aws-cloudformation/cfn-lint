@@ -168,6 +168,12 @@ def template():
             [],
         ),
         (
+            "Valid GetAtt to an attribute that does not exist",
+            ["MyBucket", "Nope"],
+            {"format": "AWS::EC2::VPC.Id"},
+            [],
+        ),
+        (
             "Valid GetAtt with a non-string attribute name",
             ["MyBucket", {"Ref": "Attr"}],
             {"type": "string"},
