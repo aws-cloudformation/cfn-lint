@@ -204,6 +204,7 @@ Optional parameters:
 | -m, --mandatory-checks     |                      |                                                | Rules to check regardless of ignore configuration                                                                                                                                                                                                     |
 | --non-zero-exit-code       |                      | informational (default), warning, error, none] | Exit code will be non zero from the specified rule class and higher                                                                                                                                                                                   |
 | -x, --configure-rule       |                      | CONFIGURE_RULES [CONFIGURE_RULES ...]          | Provide configuration for a rule. Format RuleId:key=value. Example: E3012:strict=true                                                                                                                                                                 |
+| --merge-configs            |                      |                                                | Combine the lists from the cfnlintrc, template Metadata and command line instead of replacing them. See [Precedence](#precedence)                                                                                                                     |
 | -D, --debug                |                      |                                                | Specify to enable debug logging. Debug logging outputs detailed information about rules processing, useful for debugging rules.                                                                                                                       |
 | -I, --info                 |                      |                                                | Specify to enable logging. Outputs additional information about the template processing.                                                                                                                                                              |
 | -u, --update-specs         |                      |                                                | Update the [CloudFormation resource provider schemas](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/resource-type-schemas.html). You may need sudo to run this. You will need internet access when running this command              |
@@ -254,11 +255,23 @@ Resources:
 
 ### Precedence
 
-cfn-lint applies configurations from several sources. The rules at lower levels are overridden by those at higher levels.
+cfn-lint applies configurations from several sources, listed here from lowest to highest priority:
 
 1. cfnlintrc configurations
 2. Template Metadata configurations
 3. CLI parameters
+
+When more than one source lists values for the same option, such as `ignore_checks`, `include_checks` or `regions`, only the list from the highest of those sources is used. `configure_rules` is replaced in the same way. To combine them instead, use `--merge-configs` or set `merge_configs: true` in your cfnlintrc. `configure_rules` is then combined rule by rule: the settings for one rule come from the highest source that configures it.
+
+For example, for a template that has an `E3012` error and ignores `E3012` in its `Metadata`:
+
+```bash
+cfn-lint -- template.yaml                       # E3012 is ignored
+cfn-lint -i W -- template.yaml                  # only W is ignored, so E3012 is reported
+cfn-lint -i W --merge-configs -- template.yaml  # E3012 and W are ignored
+```
+
+`ignore_checks` in a resource's `Metadata` is not part of this order: it filters the results for that resource afterwards, so `-i` does not replace it.
 
 ### Configure Rules
 
