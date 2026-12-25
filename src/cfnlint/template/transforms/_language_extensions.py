@@ -178,6 +178,10 @@ class _Transform:
                     del obj[k]
                 elif k == "Fn::ToJsonString":
                     # extra special handing for this as {} could be a valid value
+                    if params:
+                        # CloudFormation replaces the Fn::ForEach identifier
+                        # before it converts the value to a JSON string
+                        obj[k] = self._walk(v, params, cfn)
                     return obj
                 elif k == "Fn::GetAtt":
                     if isinstance(v, (list, str)):
