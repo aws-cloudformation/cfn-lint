@@ -5,7 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 import pytest
 
-from cfnlint.api import lint
+from cfnlint.api import ManualArgs, lint
 from cfnlint.jsonschema import ValidationError
 from cfnlint.rules.resources.lmbd.FunctionEnvironmentSize import FunctionEnvironmentSize
 
@@ -670,4 +670,202 @@ Resources:
             "Lambda environment variables total size (5901) "
             "exceeds the 4 KB (4096 bytes) limit"
         ),
+    ]
+
+
+def _lambda_template(
+    env_vars: dict,
+    *,
+    parameters: dict | None = None,
+    conditions: dict | None = None,
+    mappings: dict | None = None,
+) -> str:
+    import json
+
+    tmpl: dict = {
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Resources": {
+            "Role": {
+                "Type": "AWS::IAM::Role",
+                "Properties": {
+                    "AssumeRolePolicyDocument": {
+                        "Version": "2012-10-17",
+                        "Statement": [
+                            {
+                                "Effect": "Allow",
+                                "Principal": {"Service": "lambda.amazonaws.com"},
+                                "Action": "sts:AssumeRole",
+                            }
+                        ],
+                    }
+                },
+            },
+            "Fn": {
+                "Type": "AWS::Lambda::Function",
+                "Properties": {
+                    "Role": {"Fn::GetAtt": ["Role", "Arn"]},
+                    "Code": {"ZipFile": "x"},
+                    "Handler": "index.handler",
+                    "Runtime": "python3.12",
+                    "Environment": {"Variables": env_vars},
+                },
+            },
+        },
+    }
+    if parameters:
+        tmpl["Parameters"] = parameters
+    if conditions:
+        tmpl["Conditions"] = conditions
+    if mappings:
+        tmpl["Mappings"] = mappings
+    return json.dumps(tmpl)
+
+
+def _e3697_messages(template_str: str, regions: list[str] | None = None) -> list[str]:
+    cfg = ManualArgs(regions=regions) if regions else None
+    return [m.message for m in lint(template_str, config=cfg) if m.rule.id == "E3697"]
+
+
+def test_numeric_and_boolean_values_counted():
+    env_vars = {f"VARIABLE_NUMBER_{i:04d}": 12345678 for i in range(1, 151)}
+    assert _e3697_messages(_lambda_template(env_vars)) == [
+        "Lambda environment variables total size (5101) "
+        "exceeds the 4 KB (4096 bytes) limit"
+    ]
+
+    # Boolean values serialize as lowercase "true"/"false" (4/5 chars),
+    # not Python's "True"/"False".
+    bool_vars = {"FILLER": "a" * 4070, "FLAG_F": False, "FLAG_T": True}
+    # {"FILLER":"a*4070","FLAG_F":"false","FLAG_T":"true"} -> 4116 bytes
+    assert _e3697_messages(_lambda_template(bool_vars)) == [
+        "Lambda environment variables total size (4116) "
+        "exceeds the 4 KB (4096 bytes) limit"
+    ]
+
+
+@pytest.mark.parametrize(
+    "regions,expected",
+    [
+        (["us-east-1"], []),
+        (
+            ["eu-west-1"],
+            [
+                "Lambda environment variables total size (4208) "
+                "exceeds the 4 KB (4096 bytes) limit"
+            ],
+        ),
+        (
+            ["us-east-1", "eu-west-1"],
+            [
+                "Lambda environment variables total size (4208) "
+                "exceeds the 4 KB (4096 bytes) limit"
+            ],
+        ),
+    ],
+)
+def test_find_in_map_scoped_to_configured_regions(regions, expected):
+    tmpl = _lambda_template(
+        {"X": {"Fn::FindInMap": ["M", {"Ref": "AWS::Region"}, "v"]}},
+        mappings={
+            "M": {
+                "us-east-1": {"v": "s"},
+                "eu-west-1": {"v": "x" * 4200},
+            }
+        },
+    )
+    assert _e3697_messages(tmpl, regions=regions) == expected
+
+
+def test_region_condition_prunes_unsatisfiable_branch():
+    tmpl = _lambda_template(
+        {
+            "X": {
+                "Fn::If": [
+                    "IsUsEast1",
+                    {"Fn::FindInMap": ["M", {"Ref": "AWS::Region"}, "v"]},
+                    "s",
+                ]
+            }
+        },
+        conditions={"IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]}},
+        mappings={
+            "M": {
+                "us-east-1": {"v": "s"},
+                "eu-west-1": {"v": "x" * 4200},
+            }
+        },
+    )
+    assert _e3697_messages(tmpl, regions=["us-east-1"]) == []
+    assert _e3697_messages(tmpl, regions=["eu-west-1"]) == []
+
+
+@pytest.mark.parametrize(
+    "param_def,env_vars,expected",
+    [
+        (
+            {"Type": "String", "Default": "x" * 4200},
+            {"X": {"Ref": "Cfg"}},
+            [],
+        ),
+        (
+            {"Type": "String", "Default": "x" * 4200},
+            {"X": {"Fn::Sub": "${Cfg}"}},
+            [],
+        ),
+        (
+            {
+                "Type": "String",
+                "Default": "x" * 4200,
+                "AllowedValues": ["ok", "x" * 4200],
+            },
+            {"X": {"Ref": "Cfg"}},
+            [],
+        ),
+        (
+            {"Type": "String", "AllowedValues": ["x" * 4200, "y" * 4300]},
+            {"X": {"Ref": "Cfg"}},
+            [
+                "Lambda environment variables total size (4208) "
+                "exceeds the 4 KB (4096 bytes) limit"
+            ],
+        ),
+    ],
+)
+def test_parameter_defaults_and_allowed_values(param_def, env_vars, expected):
+    tmpl = _lambda_template(env_vars, parameters={"Cfg": param_def})
+    assert _e3697_messages(tmpl) == expected
+
+
+def test_many_conditions_fast_path_and_capped_determinism():
+    parameters = {f"P{i}": {"Type": "String"} for i in range(10)}
+    conditions = {
+        f"Cond{i}": {"Fn::Equals": [{"Ref": f"P{i}"}, "yes"]} for i in range(10)
+    }
+
+    # All branches well under 4096: fast path skips enumeration completely.
+    small_vars = {
+        f"V{i}": {
+            "Fn::Join": [
+                "",
+                [{"Fn::If": [f"Cond{i}", {"Fn::Sub": "${AWS::Region}-x"}, "y"]}],
+            ]
+        }
+        for i in range(10)
+    }
+    assert (
+        _e3697_messages(
+            _lambda_template(small_vars, parameters=parameters, conditions=conditions)
+        )
+        == []
+    )
+
+    # 10 conditions with oversized False branch on Cond9: sorted enumeration
+    # deterministically reaches Cond9=False within the 128-scenario cap.
+    big_vars = {f"V{i}": {"Fn::If": [f"Cond{i}", "a", "b"]} for i in range(9)}
+    big_vars["BIG"] = {"Fn::Join": ["", [{"Fn::If": ["Cond9", "s", "x" * 4200]}]]}
+    assert _e3697_messages(
+        _lambda_template(big_vars, parameters=parameters, conditions=conditions)
+    ) == [
+        "Lambda environment variables total size (4291) "
+        "exceeds the 4 KB (4096 bytes) limit"
     ]
