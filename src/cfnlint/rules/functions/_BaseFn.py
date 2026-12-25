@@ -240,15 +240,7 @@ class BaseFn(CfnLintJsonSchema):
         instance: Any,
         schema: Any,
     ) -> ValidationResult:
-        # If in unresolvable mode, return unknown error immediately
-        if validator.context.unresolvable_function_mode:
-            yield ValidationError(
-                f"Cannot resolve {self.fn.name} in composite validation",
-                unknown=True,
-            )
-            return
-
-        # validate this function will return the correct type
+        # Validate this function will return the correct type
         errs = list(
             self.fix_errors(self.validate_fn_output_types(validator, s, instance))
         )
@@ -276,7 +268,28 @@ class BaseFn(CfnLintJsonSchema):
             if type(self).message is not CfnLintJsonSchema.message:
                 for err in errs:
                     err.message = self.message(instance, err)
-            yield from iter(errs)
+            if validator.context.unresolvable_function_mode:
+                # Inside composite keywords (anyOf/oneOf/allOf/if) the
+                # resolved value cannot be checked, but errors about the
+                # function's argument itself are determinate: a Ref to a
+                # name that does not exist is wrong no matter which branch
+                # is taken. Surface those instead of hiding them behind
+                # an unknown result, which would make the whole branch
+                # unreadable and drop the finding entirely.
+                known_errs = [err for err in errs if not getattr(err, "unknown", False)]
+                if known_errs:
+                    yield from iter(known_errs)
+                    return
+            else:
+                yield from iter(errs)
+                return
+
+        # If in unresolvable mode, return unknown error immediately
+        if validator.context.unresolvable_function_mode:
+            yield ValidationError(
+                f"Cannot resolve {self.fn.name} in composite validation",
+                unknown=True,
+            )
             return
 
         yield from self.resolve(validator, s, instance, schema)

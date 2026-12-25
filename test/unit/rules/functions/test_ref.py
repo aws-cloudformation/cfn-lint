@@ -228,3 +228,55 @@ def test_validate(name, instance, schema, context_evolve, expected, rule, contex
     )(context=context, cfn=cfn)
     errs = list(rule.ref(validator, schema, instance, {}))
     assert errs == expected, f"Test {name!r} got {errs!r}"
+
+
+@pytest.mark.parametrize(
+    "name,instance,expected",
+    [
+        (
+            # A Ref to a name that does not exist is wrong no matter
+            # which composite branch is taken, so it is reported even
+            # in unresolvable mode (issue #5108: Refs inside SAM
+            # policy expansions were silently dropped).
+            "Unknown ref is reported in unresolvable mode",
+            {"Ref": "Foo"},
+            [
+                ValidationError(
+                    "'Foo' is not one of ['MyParameter', 'MyArrayParameter', "
+                    "'MyVolume', 'MyInstance', 'AWS::AccountId', "
+                    "'AWS::NoValue', 'AWS::NotificationARNs', "
+                    "'AWS::Partition', 'AWS::Region', "
+                    "'AWS::StackId', 'AWS::StackName', 'AWS::URLSuffix']",
+                    path=deque(["Ref"]),
+                    schema_path=deque(
+                        ["else", "cfnContext", "schema", "dynamicValidation", "enum"]
+                    ),
+                    validator="ref",
+                ),
+            ],
+        ),
+        (
+            # A Ref to a name that does exist cannot be checked
+            # further without resolving it, so it stays unknown.
+            "Known ref stays unknown in unresolvable mode",
+            {"Ref": "MyVolume"},
+            [
+                ValidationError(
+                    "Cannot resolve Ref in composite validation",
+                    unknown=True,
+                ),
+            ],
+        ),
+    ],
+)
+def test_validate_unresolvable_function_mode(
+    name, instance, expected, rule, context, cfn
+):
+    context = context.evolve(unresolvable_function_mode=True)
+    validator = CfnTemplateValidator({}).extend(
+        validators={
+            "ref": Ref().ref,
+        }
+    )(context=context, cfn=cfn)
+    errs = list(rule.ref(validator, {"type": "string"}, instance, {}))
+    assert errs == expected, f"Test {name!r} got {errs!r}"
