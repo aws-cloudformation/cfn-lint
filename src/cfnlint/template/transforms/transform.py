@@ -43,15 +43,15 @@ class Transform:
         if not transform_type:
             return matches
 
-        # Merge SAM Globals into resources before validation.
-        # This replaces the full SAM transform — we validate the
-        # SAM template directly using SAM schemas instead.
-        if TRANSFORM_SAM in transform_type:
-            merge_globals(cfn.template)
-
         cfn.transform_pre["Globals"] = cfn.template.get("Globals", {})
         for name in transform_type:
             if not isinstance(name, str):
+                continue
+            if name == TRANSFORM_SAM:
+                # Merge SAM Globals into resources before validation.
+                # This replaces the full SAM transform — we validate the
+                # SAM template directly using SAM schemas instead.
+                merge_globals(cfn.template)
                 continue
             transform = self.transforms.get(name)
             if not transform:

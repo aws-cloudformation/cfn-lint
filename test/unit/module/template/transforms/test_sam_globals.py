@@ -207,3 +207,31 @@ class TestMerge:
         props = template["Resources"]["MyApi"]["Properties"]
         assert props["TracingEnabled"] is True
         assert props["StageName"] == "prod"
+
+    def test_unhashable_resource_type_skipped(self):
+        template = {
+            "Globals": {"Function": {"Runtime": "python3.12"}},
+            "Resources": {
+                "ListType": {"Type": ["AWS::Serverless::Function"]},
+                "DictType": {"Type": {"Ref": "SomeParam"}},
+            },
+        }
+        merge_globals(template)
+        assert "Properties" not in template["Resources"]["ListType"]
+        assert "Properties" not in template["Resources"]["DictType"]
+
+    def test_unhashable_ignore_globals_entry_skipped(self):
+        template = {
+            "Globals": {"Function": {"Runtime": "python3.12", "Timeout": 30}},
+            "Resources": {
+                "Fn": {
+                    "Type": "AWS::Serverless::Function",
+                    "IgnoreGlobals": [{"Ref": "Key"}, ["nested"], "Runtime"],
+                    "Properties": {},
+                }
+            },
+        }
+        merge_globals(template)
+        props = template["Resources"]["Fn"]["Properties"]
+        assert "Runtime" not in props
+        assert props["Timeout"] == 30
