@@ -624,22 +624,35 @@ class _ForEachValueRef(_ForEachValue):
         if v == "AWS::URLSuffix":
             return get_url_suffix(region)
 
-        p = cfn.template.get("Parameters", {}).get(v)
-        if not p:
+        parameters = cfn.template.get("Parameters")
+        if not isinstance(parameters, dict):
+            raise _ResolveError("Can't resolve Fn::Ref", self._obj)
+        p = parameters.get(v)
+        if not p or not isinstance(p, dict):
             raise _ResolveError("Can't resolve Fn::Ref", self._obj)
         t = p.get("Type", "String")
-        if t.startswith("AWS::SSM::Parameter"):
+        if not isinstance(t, str) or t.startswith("AWS::SSM::Parameter"):
             raise _ResolveError("Can't resolve Fn::Ref", self._obj)
         default = p.get("Default")
-        if default:
+        if default is not None:
             if "List" in t:
-                return [x.strip() for x in default.split(",")]
+                if isinstance(default, (str, int, float)) and not isinstance(
+                    default, bool
+                ):
+                    return [x.strip() for x in str(default).split(",")]
+                raise _ResolveError("Can't resolve Fn::Ref", self._obj)
             return default
         allowed_values = p.get("AllowedValues", [])
-        if len(allowed_values) > 0:
-            if "List" in t:
-                return [x.strip() for x in allowed_values[0].split(",")]
-            return allowed_values[0]
+        if isinstance(allowed_values, list) and len(allowed_values) > 0:
+            first = allowed_values[0]
+            if first is not None:
+                if "List" in t:
+                    if isinstance(first, (str, int, float)) and not isinstance(
+                        first, bool
+                    ):
+                        return [x.strip() for x in str(first).split(",")]
+                    raise _ResolveError("Can't resolve Fn::Ref", self._obj)
+                return first
 
         if "List" in t:
             return [{"Fn::Select": [0, {"Ref": v}]}, {"Fn::Select": [1, {"Ref": v}]}]

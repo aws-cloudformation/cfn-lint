@@ -1808,3 +1808,78 @@ class TestFnJoinSplit(TestCase):
         ]:
             with self.assertRaises(_ResolveError):
                 _ForEachValue.create(obj).value(cfn)
+
+
+class TestForEachValueRefParameterDefaults(TestCase):
+    @staticmethod
+    def _template(parameters):
+        return Template(
+            "",
+            {
+                "Transform": "AWS::LanguageExtensions",
+                "Parameters": parameters,
+                "Resources": {},
+            },
+            regions=["us-east-1"],
+        )
+
+    def test_falsy_default_not_skipped(self):
+        cfn = self._template(
+            {
+                "ZeroParam": {"Type": "Number", "Default": 0, "AllowedValues": [1, 2]},
+                "EmptyParam": {
+                    "Type": "String",
+                    "Default": "",
+                    "AllowedValues": ["fallback"],
+                },
+            }
+        )
+        for name, expected in [("ZeroParam", 0), ("EmptyParam", "")]:
+            with self.subTest(param=name):
+                self.assertEqual(
+                    _ForEachValue.create({"Ref": name}).value(cfn), expected
+                )
+
+    def test_non_string_list_default_and_allowed_values(self):
+        cfn = self._template(
+            {
+                "NumListFalsyDefault": {"Type": "List<Number>", "Default": 0},
+                "NumListTruthyDefault": {"Type": "List<Number>", "Default": 80},
+                "CommaListAllowed": {
+                    "Type": "CommaDelimitedList",
+                    "AllowedValues": [42, 99],
+                },
+            }
+        )
+        for name, expected in [
+            ("NumListFalsyDefault", ["0"]),
+            ("NumListTruthyDefault", ["80"]),
+            ("CommaListAllowed", ["42"]),
+        ]:
+            with self.subTest(param=name):
+                self.assertEqual(
+                    _ForEachValue.create({"Ref": name}).value(cfn), expected
+                )
+
+    def test_malformed_parameters_raise_resolve_error(self):
+        for parameters in [
+            None,
+            ["not-a-dict"],
+            {"BadParam": "not-a-dict"},
+            {"BadType": {"Type": 123, "Default": "a"}},
+            {"BadAllowed": {"Type": "String", "AllowedValues": "not-a-list"}},
+            {"BoolListDefault": {"Type": "List<Number>", "Default": True}},
+            {"ListListDefault": {"Type": "CommaDelimitedList", "Default": [1, 2]}},
+            {"BoolListAllowed": {"Type": "List<Number>", "AllowedValues": [True]}},
+            {
+                "ListListAllowed": {
+                    "Type": "CommaDelimitedList",
+                    "AllowedValues": [[1, 2]],
+                }
+            },
+        ]:
+            with self.subTest(parameters=parameters):
+                cfn = self._template(parameters)
+                name = next(iter(parameters)) if isinstance(parameters, dict) else "P"
+                with self.assertRaises(_ResolveError):
+                    _ForEachValue.create({"Ref": name}).value(cfn)
