@@ -1,0 +1,41 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Resources:
+  MissingEnabled:
+    Type: AWS::ECR::ReplicationConfiguration
+    Properties:
+      ReplicationConfiguration:
+        Rules:
+          - DeleteReplication: {}
+            Destinations:
+              - Region: us-east-1
+                RegistryId: "123456789012"
+  EnabledWrongType:
+    Type: AWS::ECR::ReplicationConfiguration
+    Properties:
+      ReplicationConfiguration:
+        Rules:
+          - DeleteReplication:
+              Enabled: "yes"
+            Destinations:
+              - Region: us-east-1
+                RegistryId: "123456789012"
+  DeleteReplicationExtraProperty:
+    Type: AWS::ECR::ReplicationConfiguration
+    Properties:
+      ReplicationConfiguration:
+        Rules:
+          - DeleteReplication:
+              Enabled: true
+              Extra: true
+            Destinations:
+              - Region: us-east-1
+                RegistryId: "123456789012"
+  DeleteReplicationWrongType:
+    Type: AWS::ECR::ReplicationConfiguration
+    Properties:
+      ReplicationConfiguration:
+        Rules:
+          - DeleteReplication: true
+            Destinations:
+              - Region: us-east-1
+                RegistryId: "123456789012"
