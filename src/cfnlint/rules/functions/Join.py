@@ -42,6 +42,7 @@ class Join(BaseFn):
         errs = list(super().validate(validator, s, instance, schema))
         if errs:
             yield from iter(errs)
+            return
 
         for rule in self.child_rules.values():
             if rule is None or not hasattr(rule, "validate"):
