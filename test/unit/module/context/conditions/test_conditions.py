@@ -1233,3 +1233,34 @@ def test_resolve_scenarios_sorted_deterministic():
     assert all(s.status["Cond2"] is True for _, s in scenarios)
     assert scenarios[0][1].status["Cond9"] is True
     assert scenarios[1][1].status["Cond9"] is False
+
+
+def test_resolve_scenarios_reports_truncation():
+    """truncated is set only when the scenario cap cuts off enumeration."""
+    cond_names = [f"C{i}" for i in range(10)]
+    tmpl = {
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Parameters": {f"P{i}": {"Type": "String"} for i in range(10)},
+        "Conditions": {
+            name: {"Fn::Equals": [{"Ref": f"P{i}"}, "yes"]}
+            for i, name in enumerate(cond_names)
+        },
+    }
+    cfn = Template(None, tmpl)
+    context = create_context_for_template(cfn)
+
+    trunc_large: list[bool] = []
+    list(
+        context.conditions.resolve_scenarios(
+            {"K": "v"}, context, set(cond_names), truncated=trunc_large
+        )
+    )
+    assert trunc_large == [True]
+
+    trunc_small: list[bool] = []
+    list(
+        context.conditions.resolve_scenarios(
+            {"K": "v"}, context, {"C0", "C1"}, truncated=trunc_small
+        )
+    )
+    assert trunc_small == []

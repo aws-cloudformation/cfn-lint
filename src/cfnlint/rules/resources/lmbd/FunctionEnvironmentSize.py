@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 from typing import Any, Callable
@@ -47,6 +48,16 @@ def _collect_condition_names(value: Any) -> set[str]:
             for item in value.values():
                 names.update(_collect_condition_names(item))
     return names
+
+
+def _is_unbound_param_without_allowed(validator: Validator, expr: Any) -> bool:
+    fn_k, fn_v = is_function(expr)
+    if fn_k != "Ref" or not isinstance(fn_v, str):
+        return False
+    if fn_v in validator.context.ref_values or validator.context.parameter_sets:
+        return False
+    param = validator.context.parameters.get(fn_v)
+    return param is not None and not param.allowed_values
 
 
 def _resolve_variable_stack_pseudo(
@@ -95,30 +106,41 @@ def _resolve_param_ref(
     return ""
 
 
-def _resolve_region_find_in_map(
+def _resolve_find_in_map(
     validator: Validator, fn_v: Any, pick_fn: Callable[..., str]
 ) -> str | None:
     if not isinstance(fn_v, list) or len(fn_v) not in (3, 4):
         return None
-    if (
-        not validator.context.regions
-        or not validator.context.resolve_pseudo_parameters
-        or "AWS::Region" not in validator.context.pseudo_parameters
-    ):
-        return None
 
     top_k, top_v = is_function(fn_v[1])
     sec_k, sec_v = is_function(fn_v[2])
-    top_is_region = top_k == "Ref" and top_v == "AWS::Region"
-    sec_is_region = sec_k == "Ref" and sec_v == "AWS::Region"
-    if not (top_is_region or sec_is_region):
+    region_enabled = bool(
+        validator.context.regions
+        and validator.context.resolve_pseudo_parameters
+        and "AWS::Region" in validator.context.pseudo_parameters
+    )
+    top_is_region = region_enabled and top_k == "Ref" and top_v == "AWS::Region"
+    sec_is_region = region_enabled and sec_k == "Ref" and sec_v == "AWS::Region"
+    map_unconstrained = _is_unbound_param_without_allowed(validator, fn_v[0])
+    top_unconstrained = _is_unbound_param_without_allowed(validator, fn_v[1])
+    sec_unconstrained = _is_unbound_param_without_allowed(validator, fn_v[2])
+    if not (
+        top_is_region
+        or sec_is_region
+        or map_unconstrained
+        or top_unconstrained
+        or sec_unconstrained
+    ):
         return None
 
-    map_names = [
-        r_val
-        for r_val, _, r_err in validator.resolve_value(fn_v[0])
-        if r_err is None and isinstance(r_val, str)
-    ]
+    if map_unconstrained:
+        map_names = list(validator.context.mappings.maps.keys())
+    else:
+        map_names = [
+            r_val
+            for r_val, _, r_err in validator.resolve_value(fn_v[0])
+            if r_err is None and isinstance(r_val, str)
+        ]
     if not map_names:
         return ""
 
@@ -130,37 +152,46 @@ def _resolve_region_find_in_map(
         elif is_function(dv)[0] is not None:
             default_val = _resolve_string(validator, dv, pick_fn)
 
+    regions: list[str | None] = (
+        list(validator.context.regions) if (top_is_region or sec_is_region) else [None]
+    )
     candidates: list[str] = []
-    for region in validator.context.regions:
-        top_keys = (
-            [region]
-            if top_is_region
-            else [
+    for region in regions:
+        if top_is_region and region is not None:
+            top_keys: list[str] | None = [region]
+        elif top_unconstrained:
+            top_keys = None
+        else:
+            top_keys = [
                 _format_scalar(r_val)
                 for r_val, _, r_err in validator.resolve_value(fn_v[1])
                 if r_err is None and isinstance(r_val, _SCALAR_TYPES)
             ]
-        )
-        sec_keys = (
-            [region]
-            if sec_is_region
-            else [
+        if sec_is_region and region is not None:
+            sec_keys: list[str] | None = [region]
+        elif sec_unconstrained:
+            sec_keys = None
+        else:
+            sec_keys = [
                 _format_scalar(r_val)
                 for r_val, _, r_err in validator.resolve_value(fn_v[2])
                 if r_err is None and isinstance(r_val, _SCALAR_TYPES)
             ]
-        )
         for map_name in map_names:
             mapping = validator.context.mappings.maps.get(map_name)
             if mapping is None or mapping.is_transform:
                 continue
-            for tk in top_keys:
+            iter_top_keys = list(mapping.keys.keys()) if top_keys is None else top_keys
+            for tk in iter_top_keys:
                 top_node = mapping.keys.get(tk)
                 if top_node is None or top_node.is_transform:
                     if default_val is not None:
                         candidates.append(default_val)
                     continue
-                for sk in sec_keys:
+                iter_sec_keys = (
+                    list(top_node.keys.keys()) if sec_keys is None else sec_keys
+                )
+                for sk in iter_sec_keys:
                     if sk not in top_node.keys:
                         if default_val is not None:
                             candidates.append(default_val)
@@ -171,6 +202,71 @@ def _resolve_region_find_in_map(
     if candidates:
         return pick_fn(candidates, key=_json_str_len)
     return default_val if default_val is not None else ""
+
+
+def _resolve_list(
+    validator: Validator, expr: Any, pick_fn: Callable[..., str]
+) -> list[str] | None:
+    if isinstance(expr, list):
+        return [_resolve_item_string(validator, item, pick_fn) for item in expr]
+    fn_k, fn_v = is_function(expr)
+    if fn_k == "Fn::Split" and isinstance(fn_v, list) and len(fn_v) == 2:
+        delim = _resolve_item_string(validator, fn_v[0], pick_fn)
+        source = _resolve_item_string(validator, fn_v[1], pick_fn)
+        if not delim:
+            return [source]
+        return source.split(delim)
+    return None
+
+
+def _resolve_select_string(
+    validator: Validator, fn_v: Any, pick_fn: Callable[..., str]
+) -> str | None:
+    if not isinstance(fn_v, list) or len(fn_v) != 2:
+        return ""
+    idx_raw = _resolve_item_string(validator, fn_v[0], pick_fn)
+    try:
+        idx = int(idx_raw)
+    except ValueError:
+        return ""
+
+    list_expr = fn_v[1]
+    list_k, list_v = is_function(list_expr)
+    if list_k == "Fn::If" and isinstance(list_v, list) and len(list_v) == 3:
+        return _resolve_if_string(
+            validator,
+            [
+                list_v[0],
+                {"Fn::Select": [fn_v[0], list_v[1]]},
+                {"Fn::Select": [fn_v[0], list_v[2]]},
+            ],
+            pick_fn,
+        )
+    if (
+        list_k == "Ref"
+        and isinstance(list_v, str)
+        and list_v not in validator.context.ref_values
+        and not validator.context.parameter_sets
+        and list_v in validator.context.parameters
+    ):
+        param = validator.context.parameters[list_v]
+        if param.type == "CommaDelimitedList" or param.type.startswith("List<"):
+            if param.allowed_values:
+                candidates: list[str] = []
+                for allowed in param.allowed_values:
+                    if isinstance(allowed, list) and 0 <= idx < len(allowed):
+                        item = allowed[idx]
+                        if isinstance(item, _SCALAR_TYPES):
+                            candidates.append(_format_scalar(item))
+                if candidates:
+                    return pick_fn(candidates, key=_json_str_len)
+            # Treat unconstrained list parameter defaults as potentially empty.
+            return ""
+
+    items = _resolve_list(validator, list_expr, pick_fn)
+    if items is not None:
+        return items[idx] if 0 <= idx < len(items) else ""
+    return None
 
 
 def _resolve_item_string(
@@ -275,9 +371,16 @@ def _resolve_string(
         if param_val is not None:
             return param_val
     elif fn_k == "Fn::FindInMap":
-        map_val = _resolve_region_find_in_map(validator, fn_v, pick_fn)
+        map_val = _resolve_find_in_map(validator, fn_v, pick_fn)
         if map_val is not None:
             return map_val
+    elif fn_k == "Fn::Select":
+        sel_val = _resolve_select_string(validator, fn_v, pick_fn)
+        if sel_val is not None:
+            return sel_val
+    elif fn_k == "Fn::Base64":
+        inner = _resolve_item_string(validator, fn_v, pick_fn)
+        return base64.b64encode(inner.encode("utf-8")).decode("ascii")
     elif fn_k == "Fn::Join":
         return _resolve_join_string(validator, fn_v, pick_fn)
     elif fn_k == "Fn::Sub":
@@ -318,6 +421,38 @@ def _estimate_max_env_size(validator: Validator, instance: Any) -> int:
     return 1 + entry_bytes if entry_bytes else 2
 
 
+def _estimate_branch_max_bytes(validator: Validator, branch: Any) -> int:
+    fn_k, fn_v = is_function(branch)
+    if fn_k == "Ref" and fn_v == "AWS::NoValue":
+        return 0
+    if isinstance(branch, dict) and fn_k is None:
+        return _estimate_max_env_size(validator, branch)
+    if isinstance(branch, _SCALAR_TYPES) or fn_k is not None:
+        return _json_str_len(_resolve_string(validator, branch, max))
+    return 0
+
+
+def _collect_condition_bias(
+    validator: Validator, value: Any, scores: dict[str, int]
+) -> None:
+    if isinstance(value, list):
+        for item in value:
+            _collect_condition_bias(validator, item, scores)
+    elif isinstance(value, dict):
+        fn_k, fn_v = is_function(value)
+        if fn_k == "Fn::If" and isinstance(fn_v, list) and len(fn_v) == 3:
+            cond_name, t_branch, f_branch = fn_v
+            if isinstance(cond_name, str):
+                t_bytes = _estimate_branch_max_bytes(validator, t_branch)
+                f_bytes = _estimate_branch_max_bytes(validator, f_branch)
+                scores[cond_name] = scores.get(cond_name, 0) + (t_bytes - f_bytes)
+            _collect_condition_bias(validator, t_branch, scores)
+            _collect_condition_bias(validator, f_branch, scores)
+        else:
+            for item in value.values():
+                _collect_condition_bias(validator, item, scores)
+
+
 class FunctionEnvironmentSize(CfnLintKeyword):
     """Check Lambda environment variables total size does not exceed 4 KB"""
 
@@ -340,9 +475,75 @@ class FunctionEnvironmentSize(CfnLintKeyword):
             ["Resources/AWS::Lambda::Function/Properties/Environment/Variables"]
         )
 
-    def _max_size_for_region(self, validator: Validator, instance: Any) -> int:
-        if _estimate_max_env_size(validator, instance) <= _MAX_ENV_SIZE:
-            return 0
+    def _measure_resolved_scenario(
+        self, validator: Validator, scenario: dict[str, Any], evolved_conds: Any
+    ) -> int | None:
+        base_ctx = validator.context
+        if evolved_conds.status and base_ctx.ref_values:
+            try:
+                if not validator.cfn.conditions.satisfiable(
+                    evolved_conds.status, base_ctx.ref_values
+                ):
+                    return None
+            except UnknownSatisfisfaction:
+                pass
+
+        ctx = base_ctx.evolve(conditions=evolved_conds)
+        if (
+            ctx.resolve_pseudo_parameters
+            and "AWS::StackName" in ctx.pseudo_parameters
+            and "AWS::StackName" not in ctx.ref_values
+        ):
+            ctx = ctx.evolve(ref_values={"AWS::StackName": "a"})
+        scenario_validator = validator.evolve(context=ctx)
+        variables: dict[str, str] = {}
+        for key, value in scenario.items():
+            if not isinstance(key, str):
+                continue
+            if isinstance(value, _SCALAR_TYPES):
+                variables[key] = _format_scalar(value)
+            elif is_function(value)[0] is not None:
+                variables[key] = _resolve_string(scenario_validator, value, min)
+
+        # Lambda measures the variables as compact JSON, so the structural
+        # characters (quotes, colons, commas and braces) count toward the
+        # limit. Measure the UTF-8 byte length of the compact encoding
+        # instead of summing key and value lengths.
+        return len(
+            json.dumps(variables, ensure_ascii=False, separators=(",", ":")).encode(
+                "utf-8"
+            )
+        )
+
+    def _build_worst_case_conditions(
+        self, validator: Validator, instance: Any, all_names: list[str]
+    ) -> Any | None:
+        if not all_names:
+            return None
+        scores: dict[str, int] = {}
+        _collect_condition_bias(validator, instance, scores)
+        preferred = {name: (scores.get(name, 0) >= 0) for name in all_names}
+        base_conds = validator.context.conditions
+        try:
+            return base_conds.evolve(preferred, assumed=True)
+        except Unsatisfiable:
+            worst = base_conds
+            for name in sorted(all_names, key=lambda n: (-abs(scores.get(n, 0)), n)):
+                want = preferred[name]
+                for val in (want, not want):
+                    try:
+                        worst = worst.evolve({name: val}, assumed=True)
+                        break
+                    except Unsatisfiable:
+                        continue
+            return worst
+
+    def _evaluate_region(
+        self, validator: Validator, instance: Any
+    ) -> tuple[int, int, bool]:
+        estimate = _estimate_max_env_size(validator, instance)
+        if estimate <= _MAX_ENV_SIZE:
+            return 0, estimate, False
 
         base_ctx = validator.context
         all_names = sorted(
@@ -351,53 +552,31 @@ class FunctionEnvironmentSize(CfnLintKeyword):
             if name in base_ctx.conditions.conditions
             and base_ctx.conditions.conditions[name].status is None
         )
-        cond_scenarios = base_ctx.conditions.resolve_scenarios(
-            instance, base_ctx, all_names
-        )
 
         max_total_size = 0
-        for scenario, evolved_conds in cond_scenarios:
+        worst_conds = self._build_worst_case_conditions(validator, instance, all_names)
+        if worst_conds is not None:
+            for scenario, _ in worst_conds.resolve_scenarios(instance, base_ctx, ()):
+                if isinstance(scenario, dict):
+                    size = self._measure_resolved_scenario(
+                        validator, scenario, worst_conds
+                    )
+                    if size is not None:
+                        max_total_size = max(max_total_size, size)
+
+        truncated: list[bool] = []
+        for scenario, evolved_conds in base_ctx.conditions.resolve_scenarios(
+            instance, base_ctx, all_names, truncated=truncated
+        ):
             if not isinstance(scenario, dict):
                 continue
-
-            if evolved_conds.status and base_ctx.ref_values:
-                try:
-                    if not validator.cfn.conditions.satisfiable(
-                        evolved_conds.status, base_ctx.ref_values
-                    ):
-                        continue
-                except UnknownSatisfisfaction:
-                    pass
-
-            ctx = base_ctx.evolve(conditions=evolved_conds)
-            if (
-                ctx.resolve_pseudo_parameters
-                and "AWS::StackName" in ctx.pseudo_parameters
-                and "AWS::StackName" not in ctx.ref_values
-            ):
-                ctx = ctx.evolve(ref_values={"AWS::StackName": "a"})
-            scenario_validator = validator.evolve(context=ctx)
-            variables: dict[str, str] = {}
-            for key, value in scenario.items():
-                if not isinstance(key, str):
-                    continue
-                if isinstance(value, _SCALAR_TYPES):
-                    variables[key] = _format_scalar(value)
-                elif is_function(value)[0] is not None:
-                    variables[key] = _resolve_string(scenario_validator, value, min)
-
-            # Lambda measures the variables as compact JSON, so the structural
-            # characters (quotes, colons, commas and braces) count toward the
-            # limit. Measure the UTF-8 byte length of the compact encoding
-            # instead of summing key and value lengths.
-            total_size = len(
-                json.dumps(variables, ensure_ascii=False, separators=(",", ":")).encode(
-                    "utf-8"
-                )
+            total_size = self._measure_resolved_scenario(
+                validator, scenario, evolved_conds
             )
-            max_total_size = max(max_total_size, total_size)
+            if total_size is not None:
+                max_total_size = max(max_total_size, total_size)
 
-        return max_total_size
+        return max_total_size, estimate, bool(truncated)
 
     def validate(
         self,
@@ -413,6 +592,7 @@ class FunctionEnvironmentSize(CfnLintKeyword):
             list(validator.context.regions) if validator.context.regions else [None]
         )
         max_total_size = 0
+        max_truncated_estimate = 0
         for region in regions:
             if region is not None:
                 ctx = validator.context.evolve(regions=[region])
@@ -426,14 +606,23 @@ class FunctionEnvironmentSize(CfnLintKeyword):
             else:
                 region_validator = validator
 
-            max_total_size = max(
-                max_total_size,
-                self._max_size_for_region(region_validator, instance),
+            total, estimate, was_truncated = self._evaluate_region(
+                region_validator, instance
             )
+            max_total_size = max(max_total_size, total)
+            if was_truncated and total <= _MAX_ENV_SIZE and estimate > _MAX_ENV_SIZE:
+                max_truncated_estimate = max(max_truncated_estimate, estimate)
 
         if max_total_size > _MAX_ENV_SIZE:
             yield ValidationError(
                 f"Lambda environment variables total size ({max_total_size}) "
                 f"exceeds the 4 KB ({_MAX_ENV_SIZE} bytes) limit",
+                rule=self,
+            )
+        elif max_truncated_estimate > _MAX_ENV_SIZE:
+            yield ValidationError(
+                "Lambda environment variables total size may exceed the 4 KB "
+                f"({_MAX_ENV_SIZE} bytes) limit (worst-case estimate "
+                f"{max_truncated_estimate} bytes; condition enumeration cap reached)",
                 rule=self,
             )

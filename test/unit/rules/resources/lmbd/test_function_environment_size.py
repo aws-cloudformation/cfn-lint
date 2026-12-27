@@ -837,20 +837,18 @@ def test_parameter_defaults_and_allowed_values(param_def, env_vars, expected):
 
 
 def test_many_conditions_fast_path_and_capped_determinism():
-    parameters = {f"P{i}": {"Type": "String"} for i in range(10)}
-    conditions = {
-        f"Cond{i}": {"Fn::Equals": [{"Ref": f"P{i}"}, "yes"]} for i in range(10)
-    }
+    parameters = {f"P{i}": {"Type": "String"} for i in range(12)}
+    conditions = {f"C{i}": {"Fn::Equals": [{"Ref": f"P{i}"}, "yes"]} for i in range(12)}
 
     # All branches well under 4096: fast path skips enumeration completely.
     small_vars = {
         f"V{i}": {
             "Fn::Join": [
                 "",
-                [{"Fn::If": [f"Cond{i}", {"Fn::Sub": "${AWS::Region}-x"}, "y"]}],
+                [{"Fn::If": [f"C{i}", {"Fn::Sub": "${AWS::Region}-x"}, "y"]}],
             ]
         }
-        for i in range(10)
+        for i in range(12)
     }
     assert (
         _e3697_messages(
@@ -859,13 +857,161 @@ def test_many_conditions_fast_path_and_capped_determinism():
         == []
     )
 
-    # 10 conditions with oversized False branch on Cond9: sorted enumeration
-    # deterministically reaches Cond9=False within the 128-scenario cap.
-    big_vars = {f"V{i}": {"Fn::If": [f"Cond{i}", "a", "b"]} for i in range(9)}
-    big_vars["BIG"] = {"Fn::Join": ["", [{"Fn::If": ["Cond9", "s", "x" * 4200]}]]}
+    # All 12 values are nested Fn::Ifs with the oversized False branch on C11.
+    # C10/C11 sort before C2, so plain True-first DFS capped at 128 keeps C11
+    # pinned True and misses the excess; the worst-case pre-check catches it.
+    big_vars = {
+        f"V{i}": {"Fn::Join": ["", [{"Fn::If": [f"C{i}", "a", "b"]}]]}
+        for i in range(11)
+    }
+    big_vars["BIG"] = {"Fn::Join": ["", [{"Fn::If": ["C11", "s", "x" * 4200]}]]}
+    # 1 + 10*(len('"V0":"a",')) + 1*(len('"V10":"a",')) + len('"BIG":"x*4200"}')
+    # = 1 + 90 + 10 + 4209 = 4310 bytes.
     assert _e3697_messages(
         _lambda_template(big_vars, parameters=parameters, conditions=conditions)
     ) == [
-        "Lambda environment variables total size (4291) "
+        "Lambda environment variables total size (4310) "
         "exceeds the 4 KB (4096 bytes) limit"
     ]
+
+    # 11 independent nested Fn::Ifs that are 400 B only when False.
+    multi_false_vars = {
+        f"V{i}": {"Fn::Join": ["", [{"Fn::If": [f"C{i}", "", "x" * 400]}]]}
+        for i in range(11)
+    }
+    # 1 + 11 * (len('"V0":') + len('"x"*400') + 1) -> 10 single-digit + 1 two-digit
+    # keys = 1 + 10*(4+1+402+1) + 1*(5+1+402+1) = 4490 bytes.
+    assert _e3697_messages(
+        _lambda_template(multi_false_vars, parameters=parameters, conditions=conditions)
+    ) == [
+        "Lambda environment variables total size (4490) "
+        "exceeds the 4 KB (4096 bytes) limit"
+    ]
+
+
+@pytest.mark.parametrize(
+    "name,instance,template,expected_substr",
+    [
+        (
+            "128-cap truncation emits may-exceed when worst-case is skipped",
+            {
+                **{
+                    f"V{i}": {"Fn::Join": ["", [{"Fn::If": [f"C{i}", "a", "b"]}]]}
+                    for i in range(11)
+                },
+                "BIG": {"Fn::Join": ["", [{"Fn::If": ["C11", "s", "x" * 4200]}]]},
+            },
+            {
+                "Parameters": {f"P{i}": {"Type": "String"} for i in range(12)},
+                "Conditions": {
+                    f"C{i}": {"Fn::Equals": [{"Ref": f"P{i}"}, "yes"]}
+                    for i in range(12)
+                },
+            },
+            "may exceed the 4 KB (4096 bytes) limit",
+        ),
+    ],
+)
+def test_capped_enumeration_emits_may_exceed_when_estimate_over_limit(
+    name, instance, template, expected_substr, rule, validator, monkeypatch
+):
+    monkeypatch.setattr(
+        rule,
+        "_build_worst_case_conditions",
+        lambda _validator, _instance, _all_names: None,
+    )
+    errs = list(rule.validate(validator, "LambdaRuntime", instance, {}))
+    assert len(errs) == 1, f"{name}: got {errs}"
+    assert expected_substr in errs[0].message
+    assert "condition enumeration cap reached" in errs[0].message
+
+
+@pytest.mark.parametrize(
+    "env_vars,parameters,expected",
+    [
+        (
+            {"X": {"Fn::Base64": "a" * 3100}},
+            None,
+            [
+                "Lambda environment variables total size (4144) "
+                "exceeds the 4 KB (4096 bytes) limit"
+            ],
+        ),
+        (
+            {"X": {"Fn::Base64": "a" * 100}},
+            None,
+            [],
+        ),
+        (
+            {"X": {"Fn::Base64": {"Fn::Sub": "${AWS::Region}-${P}"}}},
+            {"P": {"Type": "String", "Default": "a" * 3100}},
+            [],
+        ),
+    ],
+)
+def test_base64_encoded_length_counted(env_vars, parameters, expected):
+    assert (
+        _e3697_messages(_lambda_template(env_vars, parameters=parameters)) == expected
+    )
+
+
+@pytest.mark.parametrize(
+    "env_vars,parameters,mappings,expected",
+    [
+        (
+            {"X": {"Fn::FindInMap": ["M", {"Ref": "Env"}, "v"]}},
+            {"Env": {"Type": "String", "Default": "prod"}},
+            {"M": {"dev": {"v": "s"}, "prod": {"v": "x" * 4200}}},
+            [],
+        ),
+        (
+            {"X": {"Fn::FindInMap": ["M", {"Ref": "Env"}, "v"]}},
+            {"Env": {"Type": "String", "Default": "prod"}},
+            {"M": {"dev": {"v": "x" * 4200}, "prod": {"v": "y" * 4300}}},
+            [
+                "Lambda environment variables total size (4208) "
+                "exceeds the 4 KB (4096 bytes) limit"
+            ],
+        ),
+        (
+            {"X": {"Fn::Select": [0, {"Fn::Split": [",", {"Ref": "Cfg"}]}]}},
+            {"Cfg": {"Type": "String", "Default": f"{'x' * 4200},b"}},
+            None,
+            [],
+        ),
+        (
+            {"X": {"Fn::Select": [0, {"Ref": "ListParam"}]}},
+            {"ListParam": {"Type": "CommaDelimitedList", "Default": f"{'x' * 4200},b"}},
+            None,
+            [],
+        ),
+        (
+            {"X": {"Fn::Select": [0, {"Ref": "ListParam"}]}},
+            {
+                "ListParam": {
+                    "Type": "CommaDelimitedList",
+                    "AllowedValues": [f"{'x' * 4200},a", f"{'y' * 4300},b"],
+                }
+            },
+            None,
+            [
+                "Lambda environment variables total size (4208) "
+                "exceeds the 4 KB (4096 bytes) limit"
+            ],
+        ),
+        (
+            {"X": {"Fn::Select": [0, {"Fn::Split": [",", f"{'x' * 4200},b"]}]}},
+            None,
+            None,
+            [
+                "Lambda environment variables total size (4208) "
+                "exceeds the 4 KB (4096 bytes) limit"
+            ],
+        ),
+    ],
+)
+def test_parameter_defaults_ignored_in_nested_intrinsics(
+    env_vars, parameters, mappings, expected
+):
+    tmpl = _lambda_template(env_vars, parameters=parameters, mappings=mappings)
+    assert _e3697_messages(tmpl) == expected
