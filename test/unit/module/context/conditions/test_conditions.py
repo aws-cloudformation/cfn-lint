@@ -1409,8 +1409,10 @@ def test_region_check_with_a_condition_cycle():
 
 
 def test_region_check_with_a_tied_condition():
-    """A condition tied to the region through another Fn::Equals is solved
-    with the region clauses, built once for a set of regions"""
+    """A boolean literal compared to a region lookup is read through the
+    lookup (#5260), so Cb is a region condition of its own rather than one
+    tied to N's Fn::Equals, and the region decides it without building the
+    region clauses"""
     base = create_context_for_template(Template(None, _tied_template())).conditions
 
     with patch.object(
@@ -1425,7 +1427,7 @@ def test_region_check_with_a_tied_condition():
             east.evolve({"Cb": False, "N": False})
         east.is_reachable("Cb", False, regional=True)
 
-    assert built.call_count == 1
+    assert built.call_count == 0
 
 
 @pytest.mark.parametrize(
@@ -1636,8 +1638,8 @@ def _queues():
 
 
 def _tied_template():
-    """Cb compares a boolean and N a string with one region lookup, so the
-    value constraints tie Cb to the region.  In us-east-1 Cb is true; the
+    """Cb compares a boolean and N a string with one region lookup; both
+    are read through the lookup.  In us-east-1 Cb is true; the
     AWS::NoValue branch is never used."""
     large = {"Fn::FindInMap": ["Regions", {"Ref": "AWS::Region"}, "Large"]}
     return {
