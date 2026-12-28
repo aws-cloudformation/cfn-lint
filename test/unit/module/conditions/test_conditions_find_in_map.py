@@ -97,6 +97,118 @@ class TestFindInMapConditions(TestCase):
         )
 
 
+_INCLUDE = (
+    "{Name: AWS::Include, "
+    'Parameters: {Location: "s3://amzn-s3-demo-bucket/snippet.yaml"}}'
+)
+
+_TRANSFORM_TEMPLATE = """
+AWSTemplateFormatVersion: "2010-09-09"
+Mappings:
+{mappings}
+Conditions:
+  IsGamma: !Equals [gamma, !FindInMap [Domains, Prod, Name]]
+Resources:
+  GammaOnly:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Condition: IsGamma
+  Dependent:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    DependsOn: GammaOnly
+"""
+
+_NO_TRANSFORM = """
+  Domains:
+    Prod:
+      Name: gamma
+"""
+
+# Fn::Transform at each level the lookup [Domains, Prod, Name] reads.
+_TRANSFORM_ON_LOOKUP_PATH = {
+    "map entry": f"""
+  Domains:
+    Prod:
+      Name: gamma
+      Fn::Transform: {_INCLUDE}
+""",
+    "map": f"""
+  Domains:
+    Prod:
+      Name: gamma
+    Fn::Transform: {_INCLUDE}
+""",
+    "Mappings section": f"""
+  Domains:
+    Prod:
+      Name: gamma
+  Fn::Transform: {_INCLUDE}
+""",
+}
+
+# Fn::Transform at levels the lookup [Domains, Prod, Name] does not read.
+_TRANSFORM_OFF_LOOKUP_PATH = {
+    "another map entry": f"""
+  Domains:
+    Prod:
+      Name: gamma
+    Other:
+      Fn::Transform: {_INCLUDE}
+""",
+    "another map": f"""
+  Domains:
+    Prod:
+      Name: gamma
+  Others:
+    Fn::Transform: {_INCLUDE}
+""",
+}
+
+
+class TestFindInMapTransform(TestCase):
+    """A Fn::Transform can set any key of the level it sits in, so a
+    Fn::FindInMap with literal keys is resolved only when no level it
+    reads holds one."""
+
+    def _is_gamma(self, mappings):
+        template = _TRANSFORM_TEMPLATE.format(mappings=mappings)
+        conditions = Template("", loads(template), ["us-east-1"]).conditions
+        return list(conditions.build_scenarios({"IsGamma": {True, False}}))
+
+    def test_transform_on_the_lookup_path_stays_unknown(self):
+        for level, mappings in _TRANSFORM_ON_LOOKUP_PATH.items():
+            with self.subTest(level=level):
+                self.assertEqual(
+                    self._is_gamma(mappings),
+                    [{"IsGamma": True}, {"IsGamma": False}],
+                )
+
+    def test_transform_off_the_lookup_path_is_resolved(self):
+        for level, mappings in {
+            "none": _NO_TRANSFORM,
+            **_TRANSFORM_OFF_LOOKUP_PATH,
+        }.items():
+            with self.subTest(level=level):
+                self.assertEqual(self._is_gamma(mappings), [{"IsGamma": True}])
+
+    def test_e3005_when_transform_is_on_the_lookup_path(self):
+        for level, mappings in _TRANSFORM_ON_LOOKUP_PATH.items():
+            with self.subTest(level=level):
+                matches = lint(_TRANSFORM_TEMPLATE.format(mappings=mappings))
+                self.assertEqual(
+                    [match.message for match in matches if match.rule.id == "E3005"],
+                    ["'GammaOnly' will not exist when condition 'IsGamma' is False"],
+                )
+
+    def test_no_e3005_when_the_lookup_is_resolved(self):
+        for level, mappings in {
+            "none": _NO_TRANSFORM,
+            **_TRANSFORM_OFF_LOOKUP_PATH,
+        }.items():
+            with self.subTest(level=level):
+                matches = lint(_TRANSFORM_TEMPLATE.format(mappings=mappings))
+                self.assertNotIn("E3005", [match.rule.id for match in matches])
+
+
 _ALARM = """
   {name}:
     Type: AWS::CloudWatch::Alarm
