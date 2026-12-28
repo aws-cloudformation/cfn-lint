@@ -77,11 +77,16 @@ def _find_in_map_true_values(
     else:
         return None
 
-    if not all(isinstance(v, str) for v in lookups.values()):
+    # CloudFormation compares Fn::Equals operands as strings, so a boolean
+    # or numeric mapping value is read through equals_string: true matches
+    # the literal "true" (and a boolean true literal, which _init_parameter
+    # has already normalised the same way).  A list or dict value cannot be
+    # compared that way, so such a mapping stays unreadable.
+    if not all(isinstance(v, (str, int, float, bool)) for v in lookups.values()):
         return None
 
     return get_hash({"Ref": ref}), frozenset(
-        k for k, v in lookups.items() if v == value
+        k for k, v in lookups.items() if equals_string(v) == value
     )
 
 
@@ -169,7 +174,12 @@ class Conditions:
             ):
                 found = mappings
                 for key in keys:
-                    found = found.get(key) if isinstance(found, dict) else None
+                    # A transform can set any key of the level it sits in,
+                    # so a level holding Fn::Transform is not read.
+                    if not isinstance(found, dict) or "Fn::Transform" in found:
+                        found = None
+                        break
+                    found = found.get(key)
                 if isinstance(found, (str, int, float, bool)):
                     return found
             return value

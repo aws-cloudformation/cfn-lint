@@ -97,6 +97,118 @@ class TestFindInMapConditions(TestCase):
         )
 
 
+_INCLUDE = (
+    "{Name: AWS::Include, "
+    'Parameters: {Location: "s3://amzn-s3-demo-bucket/snippet.yaml"}}'
+)
+
+_TRANSFORM_TEMPLATE = """
+AWSTemplateFormatVersion: "2010-09-09"
+Mappings:
+{mappings}
+Conditions:
+  IsGamma: !Equals [gamma, !FindInMap [Domains, Prod, Name]]
+Resources:
+  GammaOnly:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Condition: IsGamma
+  Dependent:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    DependsOn: GammaOnly
+"""
+
+_NO_TRANSFORM = """
+  Domains:
+    Prod:
+      Name: gamma
+"""
+
+# Fn::Transform at each level the lookup [Domains, Prod, Name] reads.
+_TRANSFORM_ON_LOOKUP_PATH = {
+    "map entry": f"""
+  Domains:
+    Prod:
+      Name: gamma
+      Fn::Transform: {_INCLUDE}
+""",
+    "map": f"""
+  Domains:
+    Prod:
+      Name: gamma
+    Fn::Transform: {_INCLUDE}
+""",
+    "Mappings section": f"""
+  Domains:
+    Prod:
+      Name: gamma
+  Fn::Transform: {_INCLUDE}
+""",
+}
+
+# Fn::Transform at levels the lookup [Domains, Prod, Name] does not read.
+_TRANSFORM_OFF_LOOKUP_PATH = {
+    "another map entry": f"""
+  Domains:
+    Prod:
+      Name: gamma
+    Other:
+      Fn::Transform: {_INCLUDE}
+""",
+    "another map": f"""
+  Domains:
+    Prod:
+      Name: gamma
+  Others:
+    Fn::Transform: {_INCLUDE}
+""",
+}
+
+
+class TestFindInMapTransform(TestCase):
+    """A Fn::Transform can set any key of the level it sits in, so a
+    Fn::FindInMap with literal keys is resolved only when no level it
+    reads holds one."""
+
+    def _is_gamma(self, mappings):
+        template = _TRANSFORM_TEMPLATE.format(mappings=mappings)
+        conditions = Template("", loads(template), ["us-east-1"]).conditions
+        return list(conditions.build_scenarios({"IsGamma": {True, False}}))
+
+    def test_transform_on_the_lookup_path_stays_unknown(self):
+        for level, mappings in _TRANSFORM_ON_LOOKUP_PATH.items():
+            with self.subTest(level=level):
+                self.assertEqual(
+                    self._is_gamma(mappings),
+                    [{"IsGamma": True}, {"IsGamma": False}],
+                )
+
+    def test_transform_off_the_lookup_path_is_resolved(self):
+        for level, mappings in {
+            "none": _NO_TRANSFORM,
+            **_TRANSFORM_OFF_LOOKUP_PATH,
+        }.items():
+            with self.subTest(level=level):
+                self.assertEqual(self._is_gamma(mappings), [{"IsGamma": True}])
+
+    def test_e3005_when_transform_is_on_the_lookup_path(self):
+        for level, mappings in _TRANSFORM_ON_LOOKUP_PATH.items():
+            with self.subTest(level=level):
+                matches = lint(_TRANSFORM_TEMPLATE.format(mappings=mappings))
+                self.assertEqual(
+                    [match.message for match in matches if match.rule.id == "E3005"],
+                    ["'GammaOnly' will not exist when condition 'IsGamma' is False"],
+                )
+
+    def test_no_e3005_when_the_lookup_is_resolved(self):
+        for level, mappings in {
+            "none": _NO_TRANSFORM,
+            **_TRANSFORM_OFF_LOOKUP_PATH,
+        }.items():
+            with self.subTest(level=level):
+                matches = lint(_TRANSFORM_TEMPLATE.format(mappings=mappings))
+                self.assertNotIn("E3005", [match.rule.id for match in matches])
+
+
 _ALARM = """
   {name}:
     Type: AWS::CloudWatch::Alarm
@@ -198,14 +310,101 @@ class TestFindInMapRefConditions(TestCase):
             [],
         )
 
+    def test_boolean_mapping_values_are_related(self):
+        # Issue #5259: CloudFormation accepts boolean mapping values and
+        # Fn::Equals compares them as the strings "true"/"false", so a
+        # Ref-keyed lookup returning booleans relates to a direct Ref
+        # comparison exactly like the string form.  The literal may be
+        # written either way, and mapping values may mix the two forms.
+        for dev_value, prod_value, literal in (
+            ("true", "false", "true"),
+            ("true", "false", '"true"'),
+            ('"true"', "false", "true"),
+            ("true", '"false"', "true"),
+        ):
+            template = f"""
+            Parameters:
+              Environment:
+                Type: String
+                AllowedValues: [dev, prod]
+            Mappings:
+              Settings:
+                dev:
+                  UseShared: {dev_value}
+                prod:
+                  UseShared: {prod_value}
+            Conditions:
+              UseShared: !Equals
+                - !FindInMap [Settings, !Ref Environment, UseShared]
+                - {literal}
+              IsProd: !Equals [!Ref Environment, prod]
+            """
+            conditions = Template("", loads(template), ["us-east-1"]).conditions
+            self.assertEqual(
+                list(
+                    conditions.build_scenarios({"UseShared": {True}, "IsProd": {True}})
+                ),
+                [],
+                (dev_value, prod_value, literal),
+            )
+            self.assertTrue(
+                list(
+                    conditions.build_scenarios({"UseShared": {True}, "IsProd": {False}})
+                ),
+                (dev_value, prod_value, literal),
+            )
+
+    def test_numeric_mapping_values_are_related(self):
+        template = """
+        Parameters:
+          Environment:
+            Type: String
+            AllowedValues: [dev, prod]
+        Mappings:
+          Settings:
+            dev:
+              Level: 1
+            prod:
+              Level: 0
+        Conditions:
+          IsLevelOne: !Equals [!FindInMap [Settings, !Ref Environment, Level], "1"]
+          IsProd: !Equals [!Ref Environment, prod]
+        """
+        conditions = Template("", loads(template), ["us-east-1"]).conditions
+        self.assertEqual(
+            list(conditions.build_scenarios({"IsLevelOne": {True}, "IsProd": {True}})),
+            [],
+        )
+
+    def test_second_key_ref_boolean_values(self):
+        template = """
+        Parameters:
+          Stage:
+            Type: String
+        Mappings:
+          Flags:
+            Feature:
+              Dev: true
+              Prod: false
+        Conditions:
+          IsDev: !Equals [!FindInMap [Flags, Feature, !Ref Stage], true]
+          IsProdStage: !Equals [!Ref Stage, Prod]
+        """
+        conditions = Template("", loads(template), ["us-east-1"]).conditions
+        self.assertEqual(
+            list(conditions.build_scenarios({"IsDev": {True}, "IsProdStage": {True}})),
+            [],
+        )
+
     def test_unreadable_mapping_stays_unknown(self):
-        # A non-string mapping value cannot be read as written, so the
-        # solver must not relate the two conditions.
+        # A list mapping value cannot be compared as a string, so the
+        # solver must not relate the two conditions.  (Boolean values
+        # used to be treated this way too, until issue #5259.)
         template = """
         Mappings:
           RegionSettings:
             us-east-1:
-              Primary: true
+              Primary: [true]
               Secondary: "false"
             us-west-2:
               Primary: "false"
@@ -297,6 +496,100 @@ Resources:
             '      SecondaryAlarm: "false"', '      SecondaryAlarm: "true"', 1
         )
         self.assertIn("E3019", [match.rule.id for match in lint(overlapping)])
+
+    def test_e3019_boolean_mapping_values(self):
+        # Issue #5259 template A: boolean mapping values with a boolean
+        # literal.  UseShared is true for dev only and IsProd for prod
+        # only, so the shared LogGroupName is used once.
+        template = """
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [dev, prod]
+Mappings:
+  Settings:
+    dev:
+      UseShared: true
+    prod:
+      UseShared: false
+Conditions:
+  UseShared: !Equals [!FindInMap [Settings, !Ref Environment, UseShared], true]
+  IsProd: !Equals [!Ref Environment, prod]
+Resources:
+  SharedLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: UseShared
+    Properties:
+      LogGroupName: !Sub "${AWS::StackName}-logs"
+  OwnLogGroup:
+    Type: AWS::Logs::LogGroup
+    Condition: IsProd
+    Properties:
+      LogGroupName: !Sub "${AWS::StackName}-logs"
+"""
+        self.assertNotIn("E3019", [match.rule.id for match in lint(template)])
+
+        # When the mapping makes UseShared true for prod as well, both
+        # resources can be created together and the duplicate is real.
+        overlapping = template.replace("UseShared: false", "UseShared: true", 1)
+        self.assertIn("E3019", [match.rule.id for match in lint(overlapping)])
+
+
+class TestFindInMapMutuallyExclusiveProperties(TestCase):
+    def test_e3020_boolean_mapping_values_and_literal(self):
+        # Issue #5259 templates B and C: mutually exclusive properties
+        # set through Fn::If on conditions that cannot both be true,
+        # whether the boolean is in the mapping, the Fn::Equals literal,
+        # or both.
+        template = """
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Environment:
+    Type: String
+    AllowedValues: [dev, prod]
+Mappings:
+  Settings:
+    dev:
+      UseShared: {dev_value}
+    prod:
+      UseShared: {prod_value}
+Conditions:
+  UseShared: !Equals [!FindInMap [Settings, !Ref Environment, UseShared], {literal}]
+  IsProd: !Equals [!Ref Environment, prod]
+Resources:
+  Alarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      ComparisonOperator: GreaterThanThreshold
+      EvaluationPeriods: 1
+      Period: 300
+      Threshold: 10
+      Statistic: !If [UseShared, Maximum, !Ref "AWS::NoValue"]
+      ExtendedStatistic: !If [IsProd, p90, !Ref "AWS::NoValue"]
+"""
+        for dev_value, prod_value, literal in (
+            ("true", "false", "true"),  # template B
+            ('"true"', '"false"', "true"),  # template C
+            ("true", "false", '"true"'),
+        ):
+            rendered = template.format(
+                dev_value=dev_value, prod_value=prod_value, literal=literal
+            )
+            self.assertNotIn(
+                "E3020",
+                [match.rule.id for match in lint(rendered)],
+                (dev_value, prod_value, literal),
+            )
+
+        # When the mapping makes UseShared true for prod as well, both
+        # properties can be set together and E3020 is real.
+        overlapping = template.format(
+            dev_value="true", prod_value="true", literal="true"
+        )
+        self.assertIn("E3020", [match.rule.id for match in lint(overlapping)])
 
 
 _LOOKUP = "!Equals [extended, !FindInMap [Settings, Current, Mode]]"
