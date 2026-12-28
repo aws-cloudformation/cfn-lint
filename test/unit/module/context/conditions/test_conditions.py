@@ -413,7 +413,10 @@ def _find_in_map_equals(*keys, value="true"):
             False,
         ),
         (
-            "Mapping values that are not strings",
+            # Issue #5259: CloudFormation compares Fn::Equals operands
+            # as strings, so boolean mapping values relate like "true"
+            # and "false" do.
+            "Boolean mapping values",
             {
                 "Flags": {
                     "us-east-1": {"A": True, "B": False},
@@ -422,11 +425,80 @@ def _find_in_map_equals(*keys, value="true"):
             },
             _find_in_map_equals({"Ref": "AWS::Region"}, "A"),
             _find_in_map_equals({"Ref": "AWS::Region"}, "B"),
+            True,
+        ),
+        (
+            "Boolean mapping values compared to a boolean literal",
+            {
+                "Flags": {
+                    "us-east-1": {"A": True, "B": False},
+                    "us-west-2": {"A": False, "B": True},
+                }
+            },
+            _find_in_map_equals({"Ref": "AWS::Region"}, "A", value=True),
+            _find_in_map_equals({"Ref": "AWS::Region"}, "B", value=True),
+            True,
+        ),
+        (
+            "Mixed boolean and string mapping values",
+            {
+                "Flags": {
+                    "us-east-1": {"A": True, "B": "false"},
+                    "us-west-2": {"A": "false", "B": True},
+                }
+            },
+            _find_in_map_equals({"Ref": "AWS::Region"}, "A", value=True),
+            _find_in_map_equals({"Ref": "AWS::Region"}, "B", value=True),
+            True,
+        ),
+        (
+            "Numeric mapping values",
+            {
+                "Flags": {
+                    "us-east-1": {"A": 1, "B": 0},
+                    "us-west-2": {"A": 0, "B": 1},
+                }
+            },
+            _find_in_map_equals({"Ref": "AWS::Region"}, "A", value="1"),
+            _find_in_map_equals({"Ref": "AWS::Region"}, "B", value="1"),
+            True,
+        ),
+        (
+            "Boolean values at the second level",
+            {"Flags": {"A": {"dev": True, "prod": False}, "B": {"prod": True}}},
+            _find_in_map_equals("A", {"Ref": "Env"}, value=True),
+            _find_in_map_equals("B", {"Ref": "Env"}, value=True),
+            True,
+        ),
+        (
+            # Issue #5259 template C: string mapping values with a
+            # boolean Fn::Equals literal.
+            "Boolean literal compared to string mapping values",
+            {"Flags": _REGION_FLAGS},
+            _find_in_map_equals({"Ref": "AWS::Region"}, "A", value=True),
+            _find_in_map_equals({"Ref": "AWS::Region"}, "B", value=True),
+            True,
+        ),
+        (
+            "List mapping value stays unreadable",
+            {
+                "Flags": {
+                    "us-east-1": {"A": [True], "B": False},
+                    "us-west-2": {"A": False, "B": True},
+                }
+            },
+            _find_in_map_equals({"Ref": "AWS::Region"}, "A", value=True),
+            _find_in_map_equals({"Ref": "AWS::Region"}, "B", value=True),
             False,
         ),
         (
-            "Compared to a value that is not a string",
-            {"Flags": _REGION_FLAGS},
+            "Dict mapping value stays unreadable",
+            {
+                "Flags": {
+                    "us-east-1": {"A": {"Nested": True}, "B": False},
+                    "us-west-2": {"A": False, "B": True},
+                }
+            },
             _find_in_map_equals({"Ref": "AWS::Region"}, "A", value=True),
             _find_in_map_equals({"Ref": "AWS::Region"}, "B", value=True),
             False,

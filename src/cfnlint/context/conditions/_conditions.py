@@ -13,7 +13,7 @@ from sympy import Not, Or, Symbol, false, true
 from sympy.assumptions.cnf import EncodedCNF
 from sympy.logic.inference import satisfiable
 
-from cfnlint.conditions._utils import add_equivalence, get_hash
+from cfnlint.conditions._utils import add_equivalence, equals_string, get_hash
 from cfnlint.context.conditions._condition import Condition
 from cfnlint.context.conditions._equals import REF_PARTITION, REF_REGION, Equal
 from cfnlint.context.conditions._utils import (
@@ -77,12 +77,19 @@ def _find_in_map_true_values(
     else:
         return None
 
-    if not all(isinstance(v, str) for v in lookups.values()):
+    # CloudFormation compares Fn::Equals operands as strings, so a boolean
+    # or numeric mapping value is read through equals_string: true matches
+    # the literal "true" (and a boolean true literal, which
+    # EqualParameter.create_from_instance has already normalised the same
+    # way).  A list or dict value cannot be compared that way, so such a
+    # mapping stays unreadable.  This mirrors the conditions solver, which
+    # relates the same Fn::FindInMap lookups for the rules that use it.
+    if not all(isinstance(v, (str, int, float, bool)) for v in lookups.values()):
         return None
 
     return (
         get_hash({"Ref": ref}),
-        frozenset(k for k, v in lookups.items() if v == value),
+        frozenset(k for k, v in lookups.items() if equals_string(v) == value),
         frozenset(lookups),
     )
 
@@ -90,7 +97,7 @@ def _find_in_map_true_values(
 def _true_values(
     equal: Equal, mappings: dict[str, Any]
 ) -> list[tuple[str, frozenset[str], frozenset[str] | None]]:
-    """Return, for each expression an Fn::Equals compares to a string, the
+    """Return, for each expression an Fn::Equals compares to a literal, the
     hash of the expression, the values of it that make the Fn::Equals true,
     and the values it can be decided for (None for every value).  A
     Fn::FindInMap keyed by a Ref also yields the Ref, decided only for the
@@ -103,9 +110,10 @@ def _true_values(
         (equal.right.hash, frozenset([equal.left.instance]), None)
     ]
     fn_k, fn_v = is_function(equal.right.instance)
-    # equal.instance[0] is the operand as written; left.instance is the
-    # string form, which turns a YAML true into "True".
-    if fn_k == "Fn::FindInMap" and isinstance(equal.instance[0], str):
+    # left.instance is the literal in the string form CloudFormation
+    # compares (equals_string, so a YAML true is "true"), whether the
+    # literal was written as a string, a boolean, or a number.
+    if fn_k == "Fn::FindInMap":
         found = _find_in_map_true_values(fn_v, mappings, equal.left.instance)
         if found is not None:
             results.append(found)
