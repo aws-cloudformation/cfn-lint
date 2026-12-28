@@ -2035,6 +2035,8 @@ def test_region_conditions(name, template, regions, expected):
     every linted region are not validated (issue #4746)."""
     matches = lint(json.dumps(template), config=ManualArgs(regions=regions))
 
-    assert [(m.rule.id, list(m.path)[:4]) for m in matches] == expected, (
-        f"{name}: {matches!r}"
-    )
+    # The template is one JSON line, so matches tie on line number and their
+    # order between rules is not fixed; compare them as a sorted list.
+    assert sorted([(m.rule.id, list(m.path)[:4]) for m in matches]) == sorted(
+        expected
+    ), f"{name}: {matches!r}"
