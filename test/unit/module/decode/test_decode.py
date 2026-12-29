@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import tempfile
+import unittest
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import patch
 
@@ -197,3 +198,84 @@ class TestDecodeRawControlCharacters(BaseTestCase):
                 template, matches = cfnlint.decode.decode_str(self.json_template % char)
                 self.assertIsNone(template)
                 self.assertEqual(matches[0].rule.id, "E0000")
+
+
+@unittest.skipIf(
+    cfnlint.decode.cfn_yaml.FastLoader is yaml.SafeLoader,
+    "the pure Python YAML scanner accepts surrogate escapes",
+)
+class TestDecodeSurrogateEscapes(BaseTestCase):
+    """JSON writes characters above U+FFFF as a pair of \\uXXXX escapes"""
+
+    json_template = (
+        '{"Resources": {"Topic": {"Type": "AWS::SNS::Topic",'
+        ' "Properties": {"DisplayName": "orders%salerts"}}}}'
+    )
+    yaml_template = (
+        "Resources:\n  Topic:\n    Type: AWS::SNS::Topic\n"
+        '    Properties:\n      DisplayName: "orders%salerts"\n'
+    )
+
+    def test_json_surrogate_pair_escapes(self):
+        for escape, char in [
+            ("\\ud800\\udc00", "\U00010000"),
+            ("\\uD83D\\uDE00", "\U0001f600"),
+            ("\\udbff\\udfff", "\U0010ffff"),
+        ]:
+            with self.subTest(escape=escape):
+                template, matches = cfnlint.decode.decode_str(
+                    self.json_template % escape
+                )
+                self.assertEqual(matches, [])
+                self.assertEqual(
+                    template["Resources"]["Topic"]["Properties"]["DisplayName"],
+                    f"orders{char}alerts",
+                )
+
+    def test_json_surrogate_pair_escape_file(self):
+        with tempfile.NamedTemporaryFile(
+            "w", suffix=".json", encoding="utf-8", delete=False
+        ) as f:
+            f.write(self.json_template % "\\ud83d\\ude00")
+        try:
+            template, matches = cfnlint.decode.decode(f.name)
+        finally:
+            os.remove(f.name)
+        self.assertEqual(matches, [])
+        self.assertEqual(
+            template["Resources"]["Topic"]["Properties"]["DisplayName"],
+            "orders\U0001f600alerts",
+        )
+
+    def test_json_lone_surrogate_escape(self):
+        for escape in ["\\ud800", "\\udfff", "\\ude00\\ud83d"]:
+            with self.subTest(escape=escape):
+                template, matches = cfnlint.decode.decode_str(
+                    self.json_template % escape
+                )
+                self.assertIsNone(template)
+                self.assertEqual(len(matches), 1)
+                self.assertEqual(matches[0].rule.id, "E0000")
+                self.assertEqual(
+                    matches[0].message, "found invalid Unicode character escape code"
+                )
+
+    def test_yaml_surrogate_escape(self):
+        for template_string, linenumber in [
+            (self.yaml_template % "\\ud83d\\ude00", 5),
+            # Starts like JSON, so the JSON decoder reports an error too
+            (
+                '"Resources":\n  "Topic":\n    "Type": "AWS::SNS::Topic"\n'
+                '    "Properties":\n      "DisplayName": "orders\\ud800alerts"\n',
+                5,
+            ),
+        ]:
+            with self.subTest(template=template_string):
+                template, matches = cfnlint.decode.decode_str(template_string)
+                self.assertIsNone(template)
+                self.assertEqual(len(matches), 1)
+                self.assertEqual(matches[0].rule.id, "E0000")
+                self.assertEqual(
+                    matches[0].message, "found invalid Unicode character escape code"
+                )
+                self.assertEqual(matches[0].linenumber, linenumber)
