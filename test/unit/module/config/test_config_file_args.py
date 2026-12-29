@@ -41,9 +41,7 @@ class TestConfigFileArgs(BaseTestCase):
             cfnlint.config.ConfigFileArgs(
                 config_file=Path("test/fixtures/configs/does-not-exist.yaml")
             )
-        self.assertIn(
-            "Config file not found", str(context.exception)
-        )
+        self.assertIn("Config file not found", str(context.exception))
 
     def test_config_parser_read_config_parameters(self):
         """Testing one file successful"""
