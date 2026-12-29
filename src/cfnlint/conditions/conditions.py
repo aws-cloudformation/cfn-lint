@@ -638,7 +638,7 @@ class Conditions:
         direct = [eql for eql in used.values() if self._compares_pseudo_ref(eql)]
         indirect = [eql for eql in used.values() if not self._compares_pseudo_ref(eql)]
         # build_scenerios_on_region decides a resource's own Condition.  Its
-        # answers follow from the Fn::Equals compared above today; keeping
+        # answers follow from the Fn::Equals compared above; keeping
         # them in the key keeps the groups right if that function changes
         # (test_mapping_condition fails if they stop agreeing and this is
         # dropped).
