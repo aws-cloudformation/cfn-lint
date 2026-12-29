@@ -388,6 +388,22 @@ class TestInjectSamImplicitResources:
         assert "ServerlessDeploymentApplication" not in resources
         assert "FnDeploymentGroup" not in resources
 
+    def test_no_codedeploy_without_deployment_preference(self):
+        """No CodeDeploy resources unless DeploymentPreference is specified."""
+        template_resources = {
+            "Fn": {
+                "Type": "AWS::Serverless::Function",
+                "Properties": {"Handler": "index.handler", "Runtime": "python3.12"},
+            }
+        }
+        resources: dict[str, Resource] = {}
+        _inject_sam_implicit_resources(template_resources, resources)
+        assert "ServerlessDeploymentApplication" not in resources
+        assert "FnDeploymentGroup" not in resources
+        assert "CodeDeployServiceRole" not in resources
+        # the implicit execution role is still generated
+        assert "FnRole" in resources
+
     def test_event_permissions(self):
         """Each event generates a Permission resource."""
         template_resources = {
@@ -484,3 +500,23 @@ class TestInjectSamImplicitResources:
         assert "ServerlessRestApiStage" in resources
         assert "ServerlessHttpApi" in resources
         assert "ServerlessHttpApiStage" in resources
+
+    def test_state_machine_implicit_rest_api_stage(self):
+        """StateMachine Api events also generate an implicit RestApi and Stage."""
+        template_resources = {
+            "SM": {
+                "Type": "AWS::Serverless::StateMachine",
+                "Properties": {
+                    "Events": {
+                        "A": {
+                            "Type": "Api",
+                            "Properties": {"Path": "/", "Method": "GET"},
+                        },
+                    }
+                },
+            }
+        }
+        resources: dict[str, Resource] = {}
+        _inject_sam_implicit_resources(template_resources, resources)
+        assert "ServerlessRestApi" in resources
+        assert "ServerlessRestApiStage" in resources

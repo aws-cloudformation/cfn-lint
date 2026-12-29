@@ -17,6 +17,22 @@ _keyword = "format"
 LOGGER = logging.getLogger(__name__)
 
 
+# A strict network value is also a valid non-strict network value, so
+# it can flow into a property that canonicalises host bits. The reverse
+# does not hold: a non-strict value may carry host bits a strict
+# property rejects.
+_COMPATIBLE_FORMATS: dict[str, str] = {
+    "ipv4-network": "ipv4-network-non-strict",
+    "ipv6-network": "ipv6-network-non-strict",
+}
+
+
+def _formats_match(source: str, destination: Any) -> bool:
+    if destination is None:
+        return False
+    return bool(source == destination or _COMPATIBLE_FORMATS.get(source) == destination)
+
+
 def _any_of(
     source: str,
     any_ofs: list[dict[str, Any]],
@@ -35,7 +51,7 @@ def _any_of(
     formats = []
     for subschema in any_ofs:
         if _keyword in subschema:
-            if source == subschema[_keyword]:
+            if _formats_match(source, subschema[_keyword]):
                 return True, []
 
             formats.append(subschema[_keyword])
@@ -72,7 +88,7 @@ def _compare_schemas(
     """
 
     dest_f = _backwards_compatibility(destination.get(_keyword))
-    if dest_f == source:
+    if _formats_match(source, dest_f):
         return True, [dest_f]  # Nothing else matters to be on the safe side
 
     all_formats = [dest_f] if dest_f else []
@@ -105,7 +121,36 @@ def compare_schemas(
     f = _backwards_compatibility(source.get(_keyword))
 
     if f is None:
-        return None
+        # A property may accept any of several formats (anyOf). It is
+        # compatible when the destination matches ANY of them; only report
+        # when none match.
+        source_formats = [
+            _backwards_compatibility(subschema.get(_keyword))
+            for subschema in source.get("anyOf", [])
+            if subschema.get(_keyword) is not None
+        ]
+        if not source_formats:
+            return None
+
+        dest_formats: list[str] = []
+        for source_format in source_formats:
+            match, dest_formats = _compare_schemas(source_format, destination)
+            if match:
+                return None
+
+        if dest_formats:
+            return ValidationError(
+                f"{source_formats!r} format is incompatible with "
+                f"formats {dest_formats!r}",
+                schema={"format": source_formats},
+                instance=dest_formats,
+            )
+
+        return ValidationError(
+            f"{source_formats!r} format is incompatible",
+            schema={"format": source_formats},
+            instance=None,
+        )
 
     match, formats = _compare_schemas(f, destination)
     if match:

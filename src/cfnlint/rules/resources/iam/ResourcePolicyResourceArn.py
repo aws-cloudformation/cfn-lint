@@ -40,7 +40,7 @@ class ResourcePolicyResourceArn(CfnLintKeyword):
             return
 
         patrn: str = (
-            "^(arn:aws[A-Za-z\\-]*?:[^:]+:[^:]*(:(?:\\d{12}|\\*|aws)?:.+|)|\\*)$"
+            "^(arn:(aws[A-Za-z\\-]*?|\\*):[^:]+:[^:]*(:(?:\\d{12}|\\*|aws)?:.+|)|\\*)$"
         )
         if validator.context.path.cfn_path[1] == "AWS::S3::BucketPolicy":
             patrn = "^arn:aws[A-Za-z\\-]*?:[^:]+:[^:]*(:(?:\\d{12}|\\*|aws)?:.+|)$"
