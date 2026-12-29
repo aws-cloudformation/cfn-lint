@@ -268,4 +268,6 @@ archs = ["x86_64", "arm64"]
 environment = { MACOSX_DEPLOYMENT_TARGET = "10.12" }
 
 [tool.cibuildwheel.windows]
-archs = ["AMD64"]
+# native only: windows-latest is AMD64 and windows-11-arm is ARM64, so each
+# runner builds its own architecture and the ARM64 wheel is also tested
+archs = ["native"]

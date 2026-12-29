@@ -46,7 +46,13 @@ jobs:
     strategy:
       fail-fast: true
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-latest
+          - windows-latest
+          # native Windows ARM64 runner: builds and tests the win_arm64 wheel
+          - windows-11-arm
     steps:
       - uses: actions/checkout@v7
         with:
@@ -159,6 +165,8 @@ jobs:
             echo "no sdist to publish" >&2; exit 1; }
           test "$(find dist -name '*.whl' | wc -l)" -ge 4 || {
             echo "expected a wheel per platform" >&2; exit 1; }
+          test -n "$(find dist -name '*win_arm64.whl' -print -quit)" || {
+            echo "no Windows ARM64 wheel to publish" >&2; exit 1; }
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
       - name: Upload stable source distribution to GitHub release

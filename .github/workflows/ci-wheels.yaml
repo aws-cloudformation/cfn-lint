@@ -73,7 +73,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest]
+        os:
+          - ubuntu-latest
+          - ubuntu-24.04-arm
+          - macos-latest
+          - windows-latest
+          # native Windows ARM64 runner: builds and tests the win_arm64 wheel
+          - windows-11-arm
     steps:
       - uses: actions/checkout@v7
         with:
