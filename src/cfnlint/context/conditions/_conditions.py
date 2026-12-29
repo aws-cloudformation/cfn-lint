@@ -439,9 +439,8 @@ class Conditions:
         region reduces to an expression in the other symbols.  The pins hold
         under that entry when they hold without the restriction and each
         reduced expression has its condition's pin.  A condition the value
-        constraints tie to the region through another Fn::Equals (a boolean
-        literal and a string compared with one region lookup, for example)
-        has no known expression, so the solver answers for it."""
+        constraints tie to the region through another Fn::Equals has no
+        known expression, so the solver answers for it."""
         region_pins = [(n, v) for n, v in pins if n in self._region_conditions]
         if not region_pins:
             return self._is_satisfiable(pins, regional=False)
