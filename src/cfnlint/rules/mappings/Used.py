@@ -23,6 +23,9 @@ class Used(CloudFormationLintRule):
         findinmap_mappings = []
 
         mappings = cfn.template.get("Mappings", {})
+        if not isinstance(mappings, dict):
+            return matches
+
         k, _ = is_function(mappings)
         if k == "Fn::Transform":
             self.logger.debug(
@@ -35,6 +38,8 @@ class Used(CloudFormationLintRule):
             maptrees = cfn.transform_pre["Fn::FindInMap"]
             for maptree in maptrees:
                 if isinstance(maptree[-1], list):
+                    if not maptree[-1]:
+                        continue
                     map_name = maptree[-1][0]
                     if isinstance(map_name, dict):
                         self.logger.debug(
