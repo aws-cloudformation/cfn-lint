@@ -377,8 +377,12 @@ def test_region_rule(rule_condition, conditions, regions, expected):
     ],
 )
 def test_mapping_condition(regions):
-    """The mapping makes IsBig true in us-east-1 only, so the two roles
-    share a name there whichever region is linted first"""
+    """Guard: IsBig reads the region through Fn::FindInMap and the template
+    has no Fn::Equals that compares Ref AWS::Region with a region name, so
+    IsBig is not decided for a region. RoleBig is kept in the comparison,
+    not dropped, and the name it shares with RoleAlways in us-east-1, where
+    the mapping makes IsBig true, is reported whichever region is linted
+    first"""
     template = {
         "AWSTemplateFormatVersion": "2010-09-09",
         "Mappings": {
@@ -400,7 +404,7 @@ def test_mapping_condition(regions):
         if m.rule.id == "E3019"
     ]
 
-    assert len(matches) == 2, matches
+    assert sorted(m.path[1] for m in matches) == ["RoleAlways", "RoleBig"], matches
 
 
 @pytest.mark.parametrize(
