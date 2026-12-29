@@ -24,12 +24,14 @@ class Document(CfnLintJsonSchema):
     source_url = "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements.html"
     tags = ["properties", "ssm", "document"]
 
-    # Document types that hold AppConfig configuration data or a JSON Schema.
-    # Neither content format carries an SSM schemaVersion key, so the
-    # Automation document schema does not apply to them.
-    _APPCONFIG_DOCUMENT_TYPES = (
+    # Document types whose Content is not an SSM document, so the
+    # Automation document schema does not apply to them. AppConfig
+    # types hold configuration data or a JSON Schema, and ChangeCalendar
+    # documents hold iCalendar text.
+    _EXCLUDED_DOCUMENT_TYPES = (
         "ApplicationConfiguration",
         "ApplicationConfigurationSchema",
+        "ChangeCalendar",
     )
 
     def __init__(self):
@@ -58,7 +60,7 @@ class Document(CfnLintJsonSchema):
         # First time child rules are configured against the rule
         # so we can run this now
 
-        # An AppConfig DocumentType makes the Automation schema inapplicable
+        # An excluded DocumentType makes the Automation schema inapplicable
         for document_type, _ in validator.cfn.get_cfn_path(
             [
                 "Resources",
@@ -68,7 +70,7 @@ class Document(CfnLintJsonSchema):
             ],
             validator.context,
         ):
-            if document_type in self._APPCONFIG_DOCUMENT_TYPES:
+            if document_type in self._EXCLUDED_DOCUMENT_TYPES:
                 return
 
         if validator.is_type(instance, "string"):
