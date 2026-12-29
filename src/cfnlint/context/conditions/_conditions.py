@@ -113,6 +113,45 @@ def _true_values(
     return results
 
 
+def _resolve_find_in_maps(value: Any, mappings: Any) -> Any:
+    """Replace Fn::FindInMap with literal keys by the value from Mappings,
+    in the string form CloudFormation compares.  This mirrors the
+    conditions solver, which resolves the same lookups for the rules that
+    use it.  A value holding no such lookup is returned as it is, not as
+    a copy, because Equal sorts the operands of the template's own
+    Fn::Equals in place."""
+    if isinstance(value, list):
+        items = [_resolve_find_in_maps(v, mappings) for v in value]
+        if all(item is v for item, v in zip(items, value)):
+            return value
+        return items
+    if not isinstance(value, dict):
+        return value
+
+    if len(value) == 1 and "Fn::FindInMap" in value:
+        keys = value["Fn::FindInMap"]
+        if (
+            isinstance(keys, list)
+            and len(keys) == 3
+            and all(isinstance(key, str) for key in keys)
+        ):
+            found = mappings
+            for key in keys:
+                # A transform can set any key of the level it sits in,
+                # so a level holding Fn::Transform is not read.
+                if not isinstance(found, dict) or "Fn::Transform" in found:
+                    return value
+                found = found.get(key)
+            if isinstance(found, (str, int, float, bool)):
+                return equals_string(found)
+        return value
+
+    entries = {k: _resolve_find_in_maps(v, mappings) for k, v in value.items()}
+    if all(entries[k] is v for k, v in value.items()):
+        return value
+    return entries
+
+
 def _allowed_values_by_ref(
     parameters: dict[str, "Parameter"],
 ) -> dict[str, frozenset[str]]:
@@ -257,6 +296,7 @@ class Conditions:
         obj: dict[str, Condition] = {}
         if not isinstance(conditions, dict):
             raise ValueError("Conditions must be a object")
+        conditions = _resolve_find_in_maps(conditions, mappings)
         for k, v in conditions.items():
             if not isinstance(k, str):
                 # Condition logical IDs must be strings (rule E8001 reports

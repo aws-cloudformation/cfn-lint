@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Values in resources and an output that CloudFormation does not create
+  because a condition on an Fn::FindInMap with literal keys is false.
+Mappings:
+  Settings:
+    Current:
+      Mode: standard
+  IntervalByRegion:
+    us-east-1:
+      extended: 300
+    us-west-2:
+      extended: 120
+  IntervalByPartition:
+    aws:
+      extended: 300
+Conditions:
+  UseExtended: !Equals [extended, !FindInMap [Settings, Current, Mode]]
+Resources:
+  Anchor:
+    Type: AWS::CloudFormation::WaitConditionHandle
+  # A value out of range in a resource that is not created
+  OutOfRange:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: UseExtended
+    Properties:
+      HealthCheckIntervalSeconds: 9999
+  # Lookups keyed by a pseudo parameter in a resource that is not created
+  RegionKey:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: UseExtended
+    Properties:
+      HealthCheckIntervalSeconds: !FindInMap [IntervalByRegion, !Ref AWS::Region, standard]
+  PartitionKey:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: UseExtended
+    Properties:
+      HealthCheckIntervalSeconds: !FindInMap [IntervalByPartition, !Ref AWS::Partition, standard]
+  RegionKeyOnBranch:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: UseExtended
+    Properties:
+      HealthCheckIntervalSeconds: !If
+        - UseExtended
+        - !FindInMap [IntervalByRegion, !Ref AWS::Region, standard]
+        - 30
+Outputs:
+  # A lookup keyed by a pseudo parameter in an output that is not created
+  RegionKey:
+    Condition: UseExtended
+    Value: !FindInMap [IntervalByRegion, !Ref AWS::Region, standard]

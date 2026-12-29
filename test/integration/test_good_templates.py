@@ -190,6 +190,13 @@ class TestQuickStartTemplates(BaseCliTestCase):
             "results": [],
             "exit_code": 0,
         },
+        {
+            "filename": (
+                "test/fixtures/templates/good/functions/findinmap_unreachable.yaml"
+            ),
+            "results": [],
+            "exit_code": 0,
+        },
     ]
 
     def test_templates(self):

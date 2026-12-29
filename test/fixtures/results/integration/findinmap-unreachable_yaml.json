@@ -1,0 +1,462 @@
+[
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "ad1f251f-ebc0-111b-d7f7-323c5578dab5",
+        "Level": "Informational",
+        "Location": {
+            "End": {
+                "ColumnNumber": 2,
+                "LineNumber": 1
+            },
+            "Path": [
+                "Metadata"
+            ],
+            "Start": {
+                "ColumnNumber": 1,
+                "LineNumber": 1
+            }
+        },
+        "Message": "This template is missing a top-level Metadata.com.aws.cloudformation.Context block describing its architecture. Add top-level Metadata.com.aws.cloudformation.Context and set 'arch' to a concise summary of the template's high-level resource and data flow. Add 'must' as a list only for known cross-cutting constraints; otherwise omit it. Do not guess or invent constraints.",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Check for a machine-readable Metadata.com.aws.cloudformation.Context block on the template and on architecture-relevant resources. Incidental framework resources, subordinate types such as AWS::Logs::LogGroup, and resource policies (AWS::IAM::Policy, BucketPolicy, TopicPolicy, QueuePolicy, Lambda::Permission) are not expected to carry one.",
+            "Id": "I4010",
+            "ShortDescription": "Template or architecture-relevant resource has no Context block",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-metadata.html#aws-attribute-metadata-context-schema"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "41c324b0-4f1c-b7b0-bcbd-052a184d78cb",
+        "Level": "Warning",
+        "Location": {
+            "End": {
+                "ColumnNumber": 14,
+                "LineNumber": 20
+            },
+            "Path": [
+                "Conditions",
+                "UseStandard"
+            ],
+            "Start": {
+                "ColumnNumber": 3,
+                "LineNumber": 20
+            }
+        },
+        "Message": "['extended', 'standard'] will always return False",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Validate Fn::Equals to see if its comparing two strings or two equal items. While this works it may not be intended.",
+            "Id": "W8003",
+            "ShortDescription": "Fn::Equals will always return true or false",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-conditions.html#intrinsic-function-reference-conditions-equals"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "187b88a0-acce-7b5b-f6bf-a3d94b3e9f1f",
+        "Level": "Informational",
+        "Location": {
+            "End": {
+                "ColumnNumber": 9,
+                "LineNumber": 23
+            },
+            "Path": [
+                "Resources",
+                "Values"
+            ],
+            "Start": {
+                "ColumnNumber": 3,
+                "LineNumber": 23
+            }
+        },
+        "Message": "These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: Values (AWS::ElasticLoadBalancingV2::TargetGroup), LiteralKeys (AWS::ElasticLoadBalancingV2::TargetGroup), LiteralKeysInJoin (AWS::ElasticLoadBalancingV2::TargetGroup), RegionKeyOnBranch (AWS::ElasticLoadBalancingV2::TargetGroup), RegionKeyOnBranchOfLiterals (AWS::ElasticLoadBalancingV2::TargetGroup), LiteralKeysOnBranchInMetadata (AWS::ElasticLoadBalancingV2::TargetGroup). For each listed resource, add Metadata.com.aws.cloudformation.Context. Set 'why' to the resource's purpose or design rationale. If the rationale is not documented, set trust to {src: infer, conf: low, note: \"rationale not documented\"} instead of guessing. Add 'must' as a list only for known constraints whose violation would break the system; otherwise omit it. Leave unlisted resources unchanged.",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Check for a machine-readable Metadata.com.aws.cloudformation.Context block on the template and on architecture-relevant resources. Incidental framework resources, subordinate types such as AWS::Logs::LogGroup, and resource policies (AWS::IAM::Policy, BucketPolicy, TopicPolicy, QueuePolicy, Lambda::Permission) are not expected to carry one.",
+            "Id": "I4010",
+            "ShortDescription": "Template or architecture-relevant resource has no Context block",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-metadata.html#aws-attribute-metadata-context-schema"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "04e739a5-2fcd-d046-d3bc-fa4257b0dc01",
+        "Level": "Warning",
+        "Location": {
+            "End": {
+                "ColumnNumber": 33,
+                "LineNumber": 26
+            },
+            "Path": [
+                "Resources",
+                "Values",
+                "Properties",
+                "HealthCheckIntervalSeconds",
+                "Fn::If",
+                1
+            ],
+            "Start": {
+                "ColumnNumber": 7,
+                "LineNumber": 26
+            }
+        },
+        "Message": "['Fn::If', 1] is not reachable. When setting condition 'UseExtended' to True",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Check Fn::If path can be reached",
+            "Id": "W1028",
+            "ShortDescription": "Check Fn::If has a path that cannot be reached",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-conditions.html#intrinsic-function-reference-conditions-if"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "abf16bf4-4646-f861-4e4f-9ef7a5db17dd",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 32,
+                "LineNumber": 27
+            },
+            "Path": [
+                "Resources",
+                "Values",
+                "Properties",
+                "HealthCheckTimeoutSeconds",
+                "Fn::If",
+                2
+            ],
+            "Start": {
+                "ColumnNumber": 7,
+                "LineNumber": 27
+            }
+        },
+        "Message": "9999 is greater than the maximum of 120",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Check numbers (integers and floats) for its value being between the minimum and maximum",
+            "Id": "E3034",
+            "ShortDescription": "Check if a number is between min and max",
+            "Source": "https://github.com/aws-cloudformation/cfn-lint/blob/main/docs/cfn-schema-specification.md#number-range"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "b1c56b22-5b32-d845-5818-5a1049558ed0",
+        "Level": "Warning",
+        "Location": {
+            "End": {
+                "ColumnNumber": 32,
+                "LineNumber": 27
+            },
+            "Path": [
+                "Resources",
+                "Values",
+                "Properties",
+                "HealthCheckTimeoutSeconds",
+                "Fn::If",
+                1
+            ],
+            "Start": {
+                "ColumnNumber": 7,
+                "LineNumber": 27
+            }
+        },
+        "Message": "['Fn::If', 1] is not reachable. When setting condition 'UseExtended' to True",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Check Fn::If path can be reached",
+            "Id": "W1028",
+            "ShortDescription": "Check Fn::If has a path that cannot be reached",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-conditions.html#intrinsic-function-reference-conditions-if"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "776c79c6-a57e-0e9f-7dd2-1613c7c22acd",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 71,
+                "LineNumber": 33
+            },
+            "Path": [
+                "Resources",
+                "LiteralKeys",
+                "Properties",
+                "HealthCheckIntervalSeconds",
+                "Fn::FindInMap",
+                1
+            ],
+            "Start": {
+                "ColumnNumber": 63,
+                "LineNumber": 33
+            }
+        },
+        "Message": "'standard' is not one of ['extended'] for mapping 'IntervalByMode'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Making sure the function is a list of appropriate config",
+            "Id": "E1011",
+            "ShortDescription": "FindInMap validation of configuration",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-findinmap.html"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "a21fb823-506e-0cbf-65e6-215bb2f7ab52",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 49,
+                "LineNumber": 40
+            },
+            "Path": [
+                "Resources",
+                "LiteralKeysInJoin",
+                "Properties",
+                "HealthCheckIntervalSeconds",
+                "Fn::Join",
+                1,
+                0,
+                "Fn::FindInMap",
+                1
+            ],
+            "Start": {
+                "ColumnNumber": 41,
+                "LineNumber": 40
+            }
+        },
+        "Message": "'standard' is not one of ['extended'] for mapping 'IntervalByMode'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Making sure the join function is properly configured",
+            "Id": "E1022",
+            "ShortDescription": "Join validation of parameters",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-join.html"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "41df82a1-cf13-5839-e949-134b5e6841ae",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 67,
+                "LineNumber": 47
+            },
+            "Path": [
+                "Resources",
+                "RegionKeyOnBranch",
+                "Properties",
+                "HealthCheckIntervalSeconds",
+                "Fn::If",
+                1,
+                "Fn::FindInMap",
+                2
+            ],
+            "Start": {
+                "ColumnNumber": 59,
+                "LineNumber": 47
+            }
+        },
+        "Message": "'standard' is not a second level key when {'Ref': 'AWS::Region'} is resolved for mapping 'IntervalByRegion'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Making sure the function is a list of appropriate config",
+            "Id": "E1011",
+            "ShortDescription": "FindInMap validation of configuration",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-findinmap.html"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "bfe571f5-6102-bc89-2636-ac774b4bf175",
+        "Level": "Warning",
+        "Location": {
+            "End": {
+                "ColumnNumber": 68,
+                "LineNumber": 47
+            },
+            "Path": [
+                "Resources",
+                "RegionKeyOnBranch",
+                "Properties",
+                "HealthCheckIntervalSeconds",
+                "Fn::If",
+                1
+            ],
+            "Start": {
+                "ColumnNumber": 11,
+                "LineNumber": 47
+            }
+        },
+        "Message": "['Fn::If', 1] is not reachable. When setting condition 'UseExtended' to True",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Check Fn::If path can be reached",
+            "Id": "W1028",
+            "ShortDescription": "Check Fn::If has a path that cannot be reached",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-conditions.html#intrinsic-function-reference-conditions-if"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "91d73f0e-cd4c-a142-8ad6-07b9bc7f322e",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 67,
+                "LineNumber": 54
+            },
+            "Path": [
+                "Resources",
+                "RegionKeyOnBranchOfLiterals",
+                "Properties",
+                "HealthCheckIntervalSeconds",
+                "Fn::If",
+                1,
+                "Fn::FindInMap",
+                2
+            ],
+            "Start": {
+                "ColumnNumber": 59,
+                "LineNumber": 54
+            }
+        },
+        "Message": "'standard' is not a second level key when {'Ref': 'AWS::Region'} is resolved for mapping 'IntervalByRegion'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Making sure the function is a list of appropriate config",
+            "Id": "E1011",
+            "ShortDescription": "FindInMap validation of configuration",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-findinmap.html"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "e8c091d8-a407-7d56-0ea3-2f85ea26b267",
+        "Level": "Warning",
+        "Location": {
+            "End": {
+                "ColumnNumber": 68,
+                "LineNumber": 54
+            },
+            "Path": [
+                "Resources",
+                "RegionKeyOnBranchOfLiterals",
+                "Properties",
+                "HealthCheckIntervalSeconds",
+                "Fn::If",
+                1
+            ],
+            "Start": {
+                "ColumnNumber": 11,
+                "LineNumber": 54
+            }
+        },
+        "Message": "['Fn::If', 1] is not reachable. When setting condition 'UseStandard' to True",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Check Fn::If path can be reached",
+            "Id": "W1028",
+            "ShortDescription": "Check Fn::If has a path that cannot be reached",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-conditions.html#intrinsic-function-reference-conditions-if"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "65594cf4-348b-4264-a5ec-671ec3b771a6",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 47,
+                "LineNumber": 61
+            },
+            "Path": [
+                "Resources",
+                "LiteralKeysOnBranchInMetadata",
+                "Metadata",
+                "Interval",
+                "Fn::If",
+                1,
+                "Fn::FindInMap",
+                1
+            ],
+            "Start": {
+                "ColumnNumber": 39,
+                "LineNumber": 61
+            }
+        },
+        "Message": "'standard' is not one of ['extended'] for mapping 'IntervalByMode'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Making sure the function is a list of appropriate config",
+            "Id": "E1011",
+            "ShortDescription": "FindInMap validation of configuration",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-findinmap.html"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "1b98d424-812a-186e-8bf7-8e10a599bdef",
+        "Level": "Warning",
+        "Location": {
+            "End": {
+                "ColumnNumber": 57,
+                "LineNumber": 61
+            },
+            "Path": [
+                "Resources",
+                "LiteralKeysOnBranchInMetadata",
+                "Metadata",
+                "Interval",
+                "Fn::If",
+                1
+            ],
+            "Start": {
+                "ColumnNumber": 11,
+                "LineNumber": 61
+            }
+        },
+        "Message": "['Fn::If', 1] is not reachable. When setting condition 'UseExtended' to True",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Check Fn::If path can be reached",
+            "Id": "W1028",
+            "ShortDescription": "Check Fn::If has a path that cannot be reached",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-conditions.html#intrinsic-function-reference-conditions-if"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/findinmap-unreachable.yaml",
+        "Id": "128daaa3-c444-3225-c96a-0a47215edd2d",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 48,
+                "LineNumber": 66
+            },
+            "Path": [
+                "Outputs",
+                "LiteralKeys",
+                "Value",
+                "Fn::FindInMap",
+                1
+            ],
+            "Start": {
+                "ColumnNumber": 40,
+                "LineNumber": 66
+            }
+        },
+        "Message": "'standard' is not one of ['extended'] for mapping 'IntervalByMode'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Make sure that output values have a type of string",
+            "Id": "E6101",
+            "ShortDescription": "Validate that outputs values are a string",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/outputs-section-structure.html"
+        }
+    }
+]

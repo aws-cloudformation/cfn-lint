@@ -10,6 +10,7 @@ from typing import Any
 from cfnlint.context.conditions.exceptions import Unsatisfiable
 from cfnlint.helpers import FUNCTIONS
 from cfnlint.jsonschema import Validator
+from cfnlint.rules.helpers import validate_unreachable_find_in_maps
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema
 
 
@@ -45,11 +46,16 @@ class Value(CfnLintJsonSchema):
             # The output's own condition can never be true (for example
             # `X and not X` over two identical conditions, or a constant
             # Fn::Equals of two unequal literals).  CloudFormation ignores
-            # entities associated with a false condition and never evaluates
-            # their values, so skip validation instead of surfacing an
-            # E6001 exception or reporting findings on an output that
-            # cannot be created.  The condition itself is still reported
-            # by W8003 where it is statically false.
+            # entities associated with a false condition, so skip validation
+            # instead of surfacing an E6001 exception or reporting findings
+            # on an output that cannot be created.  The condition itself
+            # is still reported by W8003 where it is statically false.
+            # The Fn::FindInMap lookups in the value of such an output are
+            # validated; see validate_unreachable_find_in_maps.
+            for err in validate_unreachable_find_in_maps(validator, value, key):
+                if err.rule is None:
+                    err.rule = self
+                yield err
             return
 
         validator = validator.evolve(

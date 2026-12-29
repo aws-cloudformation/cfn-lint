@@ -10,6 +10,7 @@ from typing import Any
 from cfnlint.context.conditions.exceptions import Unsatisfiable
 from cfnlint.helpers import FUNCTIONS, is_function
 from cfnlint.jsonschema import ValidationError, ValidationResult, Validator
+from cfnlint.rules.helpers import validate_unreachable_find_in_maps
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema
 from cfnlint.schema.manager import PROVIDER_SCHEMA_MANAGER
 
@@ -78,11 +79,15 @@ class Properties(CfnLintJsonSchema):
             # The resource's own condition can never be true (for example
             # `X and not X` over two identical conditions, or a constant
             # Fn::Equals of two unequal literals).  CloudFormation ignores
-            # entities associated with a false condition and never evaluates
-            # their properties, so skip validation instead of surfacing an
-            # E3001 exception or reporting findings on a resource that
-            # cannot be created.  The condition itself is still reported
-            # by W8003 where it is statically false.
+            # entities associated with a false condition, so skip validation
+            # instead of surfacing an E3001 exception or reporting findings
+            # on a resource that cannot be created.  The condition itself
+            # is still reported by W8003 where it is statically false.
+            # The Fn::FindInMap lookups in the properties of such a
+            # resource are validated; see validate_unreachable_find_in_maps.
+            yield from validate_unreachable_find_in_maps(
+                validator, instance.get("Properties"), "Properties"
+            )
             return
 
         validator = validator.evolve(

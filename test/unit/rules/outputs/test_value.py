@@ -11,8 +11,10 @@ from cfnlint.context import Path
 from cfnlint.helpers import load_resource
 from cfnlint.jsonschema import CfnTemplateValidator, ValidationError
 from cfnlint.rules.functions.Cidr import Cidr
+from cfnlint.rules.functions.FindInMap import FindInMap
 from cfnlint.rules.functions.ImportValue import ImportValue
 from cfnlint.rules.functions.Join import Join
+from cfnlint.rules.functions.RawPseudoParameter import RawPseudoParameter
 from cfnlint.rules.functions.Ref import Ref
 from cfnlint.rules.functions.RefResolved import RefResolved
 from cfnlint.rules.outputs.ImportValue import ImportValue as OutputsImportValue
@@ -87,6 +89,8 @@ def validator(cfn, context):
             "fn_join": Join().fn_join,
             "ref": ref.ref,
             "fn_cidr": Cidr().fn_cidr,
+            "fn_findinmap": FindInMap().fn_findinmap,
+            "rawPseudoParameter": RawPseudoParameter().rawPseudoParameter,
             "fn_importvalue": importvalue.fn_importvalue,
         }
     )(
@@ -249,7 +253,7 @@ def test_output_value_with_unsatisfiable_condition(validator):
     # over two identical conditions) must not raise Unsatisfiable
     # (previously surfaced as an E6001 exception).  It is not validated
     # either: CloudFormation ignores entities associated with a false
-    # condition and never evaluates their values.
+    # condition.
     rule = Value()
     instance = {
         "Condition": "AAndNotB",
@@ -261,3 +265,84 @@ def test_output_value_with_unsatisfiable_condition(validator):
     assert not any("raised while validating" in message for message in messages), (
         f"crash surfaced: {messages!r}"
     )
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        {
+            "Mappings": {
+                "DelayByMode": {"extended": {"Seconds": 600}},
+                "DelayByRegion": {"us-east-1": {"extended": 600}},
+            },
+            "Conditions": {"NeverTrue": {"Fn::Equals": ["a", "b"]}},
+        }
+    ],
+    indirect=True,
+)
+@pytest.mark.parametrize(
+    "value,expected,rule_id",
+    [
+        (
+            {"Fn::FindInMap": ["DelayByMode", "standard", "Seconds"]},
+            [
+                (
+                    "'standard' is not one of ['extended'] for mapping 'DelayByMode'",
+                    ["Value", "Fn::FindInMap", 1],
+                )
+            ],
+            "E6101",
+        ),
+        (
+            {
+                "Fn::Join": [
+                    "",
+                    [{"Fn::FindInMap": ["DelayByMode", "standard", "Seconds"]}],
+                ]
+            },
+            [
+                (
+                    "'standard' is not one of ['extended'] for mapping 'DelayByMode'",
+                    ["Value", "Fn::Join", 1, 0, "Fn::FindInMap", 1],
+                )
+            ],
+            "E6101",
+        ),
+        (
+            {"Fn::FindInMap": ["DelayByRegion", {"Ref": "AWS::Region"}, "standard"]},
+            [],
+            "E6101",
+        ),
+        (
+            {"Fn::FindInMap": ["DelayByRegion", "AWS::Region", "extended"]},
+            [
+                (
+                    "'AWS::Region' is a pseudo-parameter and should probably be "
+                    "used as 'Ref: AWS::Region' instead of a plain string",
+                    ["Value", "Fn::FindInMap", 1],
+                )
+            ],
+            "W1054",
+        ),
+    ],
+    ids=[
+        "string keys",
+        "string keys inside Fn::Join",
+        "a Region key",
+        "a key written as the name of a pseudo parameter",
+    ],
+)
+def test_output_value_lookups_with_unsatisfiable_condition(
+    value, expected, rule_id, validator
+):
+    # CloudFormation resolves a Fn::FindInMap whose map name and keys are
+    # strings in an output whose condition can never be true, also inside
+    # another function, and not one whose top level key is a pseudo
+    # parameter.  A finding that has a rule keeps it, as in a value that
+    # is validated.
+    rule = Value()
+    instance = {"Condition": "NeverTrue", "Value": value}
+    errs = list(rule.validate(validator, {}, instance, {}))
+
+    assert [(err.message, list(err.path)) for err in errs] == expected
+    assert all(err.rule.id == rule_id for err in errs)

@@ -6,11 +6,29 @@ SPDX-License-Identifier: MIT-0
 from __future__ import annotations
 
 from collections import deque
-from typing import Any
+from typing import Any, Sequence
 
 from cfnlint.context.conditions.exceptions import Unsatisfiable
 from cfnlint.jsonschema import ValidationError, ValidationResult, Validator
 from cfnlint.rules.functions._BaseFn import BaseFn, all_types
+from cfnlint.rules.helpers import validate_unreachable_find_in_maps
+
+
+def _can_be_created(validator: Validator) -> bool:
+    """Whether CloudFormation can create the resource or the output the
+    validator is in: it has no Condition, or one that can be true."""
+    path: Sequence[Any] = validator.context.path.path
+    if len(path) < 2 or path[0] not in ("Resources", "Outputs"):
+        return True
+    entity = validator.cfn.template.get(path[0], {}).get(path[1])
+    condition = entity.get("Condition") if isinstance(entity, dict) else None
+    if not isinstance(condition, str):
+        return True
+    try:
+        validator.cfn.context.conditions.evolve({condition: True})
+    except Unsatisfiable:
+        return False
+    return True
 
 
 class If(BaseFn):
@@ -103,6 +121,21 @@ class If(BaseFn):
                     # into it.  When the branch is merely pinned by
                     # condition-scenario enumeration it stays reachable in
                     # its own scenario, so it is still validated below.
+                    # The Fn::FindInMap lookups on a branch that can never
+                    # be chosen are validated; see
+                    # validate_unreachable_find_in_maps.
+                    for err in validate_unreachable_find_in_maps(
+                        validator.evolve(
+                            context=validator.context.evolve(
+                                path=validator.context.path.descend(path=key),
+                            ),
+                        ),
+                        value[i],
+                        i,
+                        pseudo_parameter_keys=_can_be_created(validator),
+                    ):
+                        err.path.appendleft(key)
+                        yield err
                     continue
                 element_validator = validator.evolve(
                     context=validator.context.evolve(
