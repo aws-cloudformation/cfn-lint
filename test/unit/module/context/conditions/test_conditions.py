@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 import itertools
 import json
+from dataclasses import replace
 from unittest.mock import patch
 
 import pytest
@@ -13,6 +14,7 @@ from sympy.logic.inference import satisfiable
 
 from cfnlint.api import ManualArgs, lint
 from cfnlint.context import create_context_for_template
+from cfnlint.context.conditions import _conditions
 from cfnlint.context.conditions._conditions import Conditions
 from cfnlint.context.conditions.exceptions import Unsatisfiable
 from cfnlint.template import Template
@@ -1428,6 +1430,84 @@ def test_region_check_with_a_tied_condition():
         east.is_reachable("Cb", False, regional=True)
 
     assert built.call_count == 0
+
+
+def test_region_check_with_an_equals_tied_to_the_region():
+    """A condition that reads an Fn::Equals tied to a region one, directly
+    or through another condition, has no known expression, so its pins are
+    solved with the region clauses, built once for a set of regions. No
+    well-formed template ties an Fn::Equals to a region one, so the tied
+    set is passed in"""
+    template = _mixed_conditions()
+    del template["Conditions"]["Loop1"], template["Conditions"]["Loop2"]
+    base = create_context_for_template(Template(None, template)).conditions
+    is_prod = base.conditions["IsProd"].cnf
+
+    region_conditions = _conditions._expand_region_conditions(
+        base.conditions,
+        base._condition_symbols,
+        list(base._region_equals),
+        {equal for equal, _, _, _ in base._region_equals},
+        {is_prod},
+    )
+
+    assert region_conditions["IsProd"] is None
+    assert region_conditions["IsProdInUsEast1"] is None
+    for name in ("IsUsEast1", "IsChina"):
+        assert region_conditions[name] == base._region_conditions[name]
+
+    tied = replace(base, _region_conditions=region_conditions)
+    with patch.object(
+        Conditions,
+        "_add_region_facts",
+        autospec=True,
+        side_effect=Conditions._add_region_facts,
+    ) as built:
+        north = tied.evolve_regions(["eu-north-1"])
+        north.evolve({"IsProd": True})
+        north.evolve({"IsProdInUsEast1": False})
+        with pytest.raises(Unsatisfiable):
+            north.evolve({"IsProdInUsEast1": True})
+
+    assert built.call_count == 1
+
+
+@pytest.mark.parametrize("regions", [["us-east-1"], ["us-east-1", "us-west-2"]])
+def test_region_check_with_pins_that_contradict_each_other(regions):
+    """Pins that a linted region allows one by one are unsatisfiable when
+    they contradict each other in every region"""
+    template = _region_conditions()
+    template["Conditions"]["IsDev"] = {"Fn::Equals": [{"Ref": "Env"}, "dev"]}
+    base = create_context_for_template(Template(None, template)).conditions
+
+    pinned = base.evolve_regions(regions).evolve({"IsUsEast1": True, "IsProd": True})
+
+    assert pinned.is_reachable("IsDev", False, regional=True) is True
+    assert pinned.is_reachable("IsDev", True, regional=True) is False
+    with pytest.raises(Unsatisfiable):
+        pinned.evolve({"IsDev": True})
+
+
+def test_reduced_region_check_is_solved_once():
+    """Two sets of regions that reduce a pinned condition to the same
+    expression share one solver call"""
+    template = _mixed_conditions()
+    del template["Conditions"]["Loop1"], template["Conditions"]["Loop2"]
+    base = create_context_for_template(Template(None, template)).conditions
+
+    with patch(
+        "cfnlint.context.conditions._conditions.satisfiable", wraps=satisfiable
+    ) as solver:
+        # In us-east-1 IsProdInUsEast1 is what IsProd is.
+        base.evolve_regions(["us-east-1"]).evolve({"IsProdInUsEast1": True})
+        calls = solver.call_count
+        assert calls > 0
+
+        both = base.evolve_regions(["us-east-1", "eu-north-1"])
+        assert both.evolve({"IsProdInUsEast1": True}).status == {
+            "IsProdInUsEast1": True
+        }
+        assert solver.call_count == calls
 
 
 @pytest.mark.parametrize(
