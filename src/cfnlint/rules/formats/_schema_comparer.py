@@ -17,6 +17,22 @@ _keyword = "format"
 LOGGER = logging.getLogger(__name__)
 
 
+# A strict network value is also a valid non-strict network value, so
+# it can flow into a property that canonicalises host bits. The reverse
+# does not hold: a non-strict value may carry host bits a strict
+# property rejects.
+_COMPATIBLE_FORMATS: dict[str, str] = {
+    "ipv4-network": "ipv4-network-non-strict",
+    "ipv6-network": "ipv6-network-non-strict",
+}
+
+
+def _formats_match(source: str, destination: Any) -> bool:
+    if destination is None:
+        return False
+    return bool(source == destination or _COMPATIBLE_FORMATS.get(source) == destination)
+
+
 def _any_of(
     source: str,
     any_ofs: list[dict[str, Any]],
@@ -35,7 +51,7 @@ def _any_of(
     formats = []
     for subschema in any_ofs:
         if _keyword in subschema:
-            if source == subschema[_keyword]:
+            if _formats_match(source, subschema[_keyword]):
                 return True, []
 
             formats.append(subschema[_keyword])
@@ -72,7 +88,7 @@ def _compare_schemas(
     """
 
     dest_f = _backwards_compatibility(destination.get(_keyword))
-    if dest_f == source:
+    if _formats_match(source, dest_f):
         return True, [dest_f]  # Nothing else matters to be on the safe side
 
     all_formats = [dest_f] if dest_f else []

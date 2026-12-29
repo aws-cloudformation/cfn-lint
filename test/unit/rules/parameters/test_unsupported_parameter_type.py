@@ -103,6 +103,36 @@ def rule():
                 )
             ],
         ),
+        (
+            # E2002 reports this with an error, so W2002 stays silent:
+            # its "may accept" wording would be wrong here.
+            "List of SSM parameter type is covered by E2002",
+            "List<AWS::SSM::Parameter::Value<String>>",
+            [],
+        ),
+        (
+            # E2002 reports this with an error, so W2002 stays silent:
+            # its "may accept" wording would be wrong here.
+            "List of bare SSM parameter value type is covered by E2002",
+            "List<AWS::SSM::Parameter::Value>",
+            [],
+        ),
+        (
+            # List<AWS::SSM::Parameter::Name> deploys, so E2002 does
+            # not report it (see test_types.py), but it is still not
+            # a documented type, so W2002 warns.
+            "List of SSM parameter names is unsupported",
+            "List<AWS::SSM::Parameter::Name>",
+            [
+                ValidationError(
+                    "'List<AWS::SSM::Parameter::Name>' is not an "
+                    "officially documented CloudFormation parameter type. "
+                    "While CloudFormation may accept this type, it will not "
+                    "validate the parameter value.",
+                    rule=UnsupportedParameterType(),
+                )
+            ],
+        ),
     ],
 )
 def test_validate(name, instance, expected, rule, validator):

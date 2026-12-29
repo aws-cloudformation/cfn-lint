@@ -1,0 +1,31 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  QueueA sits in two cycles at once: a region-gated cycle with QueueB
+  (through the Fn::If branch on IsUsEast1) and an unconditional cycle
+  with QueueC. Outside us-east-1 the gated cycle cannot occur, but the
+  QueueA/QueueC cycle is real in every region and must still be
+  reported. In us-east-1 both cycles are reported.
+Conditions:
+  IsUsEast1: !Equals [!Ref "AWS::Region", us-east-1]
+Resources:
+  QueueA:
+    Type: AWS::SQS::Queue
+    Properties:
+      RedrivePolicy: !If
+        - IsUsEast1
+        - deadLetterTargetArn: !GetAtt QueueB.Arn
+          maxReceiveCount: 3
+        - !Ref "AWS::NoValue"
+      Tags:
+        - Key: peer
+          Value: !GetAtt QueueC.QueueName
+  QueueB:
+    Type: AWS::SQS::Queue
+    Condition: IsUsEast1
+    Properties:
+      QueueName: !Sub "${QueueA.QueueName}-dlq"
+  QueueC:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${QueueA.QueueName}-c"
