@@ -64,6 +64,9 @@ class Validator(Protocol):
     def __init__(
         self,
         schema: Mapping | bool,
+        resolver: RefResolver | None = None,
+        cfn: Template | None = None,
+        context: Context | None = None,
     ) -> None: ...
 
     @classmethod
