@@ -14,9 +14,16 @@ maintainer's latest APPROVED or CHANGES_REQUESTED review:
 
 * CHANGES_REQUESTED, no author activity since: ``response-requested`` on,
   ``needs-triage`` off.
-* CHANGES_REQUESTED, author pushed or commented since: ``needs-triage`` on,
-  ``response-requested`` off.
-* APPROVED, no author activity since: ``needs-triage`` off.
+* CHANGES_REQUESTED, author responded since: ``needs-triage`` on,
+  ``response-requested`` and ``closing-soon`` off.
+* APPROVED, nothing since: ``needs-triage`` off.
+
+"Responded since" means, after that review: the author pushed, force-pushed,
+commented, reviewed or reopened the PR, or anyone removed
+``response-requested`` or added ``needs-triage``. The label events cover pushes
+whose commit date is older than the review or whose commit email has no GitHub
+account (the workflow's push job already swapped the labels), and they keep
+manual label edits from being undone.
 * No such review (none, or only COMMENTED ones): ``needs-triage`` on, unless
   the PR is a draft. This also backfills PRs opened before this workflow.
 
@@ -36,6 +43,7 @@ MAINTAINER = "kddejong"
 BOTS = {"dependabot", "dependabot[bot]", "github-actions", "github-actions[bot]"}
 NEEDS_TRIAGE = "needs-triage"
 RESPONSE_REQUESTED = "response-requested"
+CLOSING_SOON = "closing-soon"
 
 # shortcut: only the last 100 reviews and timeline items per PR are read,
 # which covers every open PR today; paginate them if a PR ever exceeds that.
@@ -59,6 +67,9 @@ query($owner: String!, $name: String!, $cursor: String) {
             HEAD_REF_FORCE_PUSHED_EVENT
             ISSUE_COMMENT
             PULL_REQUEST_REVIEW
+            REOPENED_EVENT
+            LABELED_EVENT
+            UNLABELED_EVENT
           ]
         ) {
           nodes {
@@ -73,6 +84,9 @@ query($owner: String!, $name: String!, $cursor: String) {
             ... on HeadRefForcePushedEvent { createdAt actor { login } }
             ... on IssueComment { createdAt author { login } }
             ... on PullRequestReview { submittedAt author { login } }
+            ... on ReopenedEvent { createdAt actor { login } }
+            ... on LabeledEvent { createdAt label { name } }
+            ... on UnlabeledEvent { createdAt label { name } }
           }
         }
       }
@@ -108,8 +122,8 @@ def fetch_open_prs(repo: str) -> list[dict[str, Any]]:
         cursor = page["pageInfo"]["endCursor"]
 
 
-def author_activity(pr: dict[str, Any], author: str) -> list[str]:
-    """Timestamps of pushes and comments made by the PR author."""
+def response_times(pr: dict[str, Any], author: str) -> list[str]:
+    """Timestamps of events that mean the PR is back with the maintainer."""
     times: list[str] = []
     for item in pr["timelineItems"]["nodes"]:
         kind = item["__typename"]
@@ -121,7 +135,7 @@ def author_activity(pr: dict[str, Any], author: str) -> list[str]:
             }
             if author in users:
                 times.append(commit["committedDate"])
-        elif kind == "HeadRefForcePushedEvent":
+        elif kind in ("HeadRefForcePushedEvent", "ReopenedEvent"):
             if _login(item.get("actor")) == author:
                 times.append(item["createdAt"])
         elif kind == "IssueComment":
@@ -130,6 +144,12 @@ def author_activity(pr: dict[str, Any], author: str) -> list[str]:
         elif kind == "PullRequestReview":
             if _login(item.get("author")) == author and item.get("submittedAt"):
                 times.append(item["submittedAt"])
+        elif kind == "LabeledEvent":
+            if (item.get("label") or {}).get("name") == NEEDS_TRIAGE:
+                times.append(item["createdAt"])
+        elif kind == "UnlabeledEvent":
+            if (item.get("label") or {}).get("name") == RESPONSE_REQUESTED:
+                times.append(item["createdAt"])
     return times
 
 
@@ -155,17 +175,17 @@ def plan(pr: dict[str, Any]) -> tuple[set[str], set[str], str]:
         return {NEEDS_TRIAGE} - labels, set(), "no maintainer verdict"
     latest = max(reviews, key=lambda r: r["submittedAt"])
     # ISO 8601 UTC timestamps from the API sort correctly as strings.
-    since = any(t > latest["submittedAt"] for t in author_activity(pr, author))
+    since = any(t > latest["submittedAt"] for t in response_times(pr, author))
 
     if latest["state"] == "CHANGES_REQUESTED":
         if since:
-            want_on, want_off = {NEEDS_TRIAGE}, {RESPONSE_REQUESTED}
+            want_on, want_off = {NEEDS_TRIAGE}, {RESPONSE_REQUESTED, CLOSING_SOON}
             reason = "changes requested, author responded"
         else:
             want_on, want_off = {RESPONSE_REQUESTED}, {NEEDS_TRIAGE}
             reason = "changes requested, waiting on author"
     elif since:
-        return set(), set(), "approved, author active since"
+        return set(), set(), "approved, activity since"
     else:
         want_on, want_off = set(), {NEEDS_TRIAGE}
         reason = "approved"
@@ -178,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--apply", action="store_true", help="change labels")
     args = parser.parse_args(argv)
 
-    changed = 0
+    changed = failed = 0
     prs = fetch_open_prs(args.repo)
     for pr in sorted(prs, key=lambda p: p["number"]):
         add, remove, reason = plan(pr)
@@ -189,13 +209,19 @@ def main(argv: list[str] | None = None) -> int:
         if not args.apply:
             continue
         issue = f"repos/{args.repo}/issues/{pr['number']}/labels"
-        for label in sorted(remove):
-            _gh(["api", "-X", "DELETE", f"{issue}/{label}", "--silent"])
-        for label in sorted(add):
-            _gh(["api", "-X", "POST", issue, "-f", f"labels[]={label}", "--silent"])
+        try:
+            for label in sorted(remove):
+                _gh(["api", "-X", "DELETE", f"{issue}/{label}", "--silent"])
+            for label in sorted(add):
+                _gh(["api", "-X", "POST", issue, "-f", f"labels[]={label}", "--silent"])
+        except subprocess.CalledProcessError as e:
+            # Keep going: one PR (e.g. a label removed meanwhile) must not
+            # stop the rest. The run still fails at the end.
+            failed += 1
+            print(f"#{pr['number']}: failed: {e.stderr.strip()}", file=sys.stderr)
     mode = "applied" if args.apply else "dry run"
     print(f"{mode}: {changed} of {len(prs)} open PRs need label changes")
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

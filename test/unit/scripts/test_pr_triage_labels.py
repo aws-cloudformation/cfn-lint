@@ -62,6 +62,21 @@ def _force_push(login, at):
     }
 
 
+def _label(kind, name, at):
+    return {"__typename": kind, "createdAt": at, "label": {"name": name}}
+
+
+def _reopened(login, at):
+    return {"__typename": "ReopenedEvent", "createdAt": at, "actor": {"login": login}}
+
+
+def _unlinked_commit(at):
+    return {
+        "__typename": "PullRequestCommit",
+        "commit": {"committedDate": at, "author": {"user": None}, "committer": None},
+    }
+
+
 CR = ("kddejong", "CHANGES_REQUESTED", "2026-01-02T00:00:00Z")
 APPROVED = ("kddejong", "APPROVED", "2026-01-03T00:00:00Z")
 BEFORE = "2026-01-01T00:00:00Z"
@@ -146,6 +161,56 @@ AFTER = "2026-01-05T00:00:00Z"
             set(),
             set(),
             id="already labeled",
+        ),
+        pytest.param(
+            _pr(
+                labels=["needs-triage"],
+                reviews=[CR],
+                timeline=[
+                    _commit("contributor", BEFORE),
+                    _label("UnlabeledEvent", "response-requested", AFTER),
+                    _label("LabeledEvent", "needs-triage", AFTER),
+                ],
+            ),
+            set(),
+            set(),
+            id="old-date commit pushed after, swapped by push job",
+        ),
+        pytest.param(
+            _pr(reviews=[CR], timeline=[_unlinked_commit(AFTER)]),
+            {"response-requested"},
+            set(),
+            id="unlinked commit alone is not counted",
+        ),
+        pytest.param(
+            _pr(
+                labels=["needs-triage"],
+                reviews=[APPROVED],
+                timeline=[_label("LabeledEvent", "needs-triage", AFTER)],
+            ),
+            set(),
+            set(),
+            id="manual needs-triage after approval kept",
+        ),
+        pytest.param(
+            _pr(
+                labels=["response-requested", "closing-soon"],
+                reviews=[CR],
+                timeline=[_reopened("contributor", AFTER)],
+            ),
+            {"needs-triage"},
+            {"response-requested", "closing-soon"},
+            id="author reopened, closing-soon removed",
+        ),
+        pytest.param(
+            _pr(
+                labels=["needs-triage"],
+                reviews=[CR],
+                timeline=[_label("LabeledEvent", "response-requested", AFTER)],
+            ),
+            {"response-requested"},
+            {"needs-triage"},
+            id="adding response-requested is not a response",
         ),
     ],
 )
