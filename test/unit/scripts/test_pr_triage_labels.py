@@ -19,9 +19,17 @@ def script():
     return module
 
 
-def _pr(author="contributor", labels=(), reviews=(), timeline=(), typename="User"):
+def _pr(
+    author="contributor",
+    labels=(),
+    reviews=(),
+    timeline=(),
+    typename="User",
+    draft=False,
+):
     return {
         "number": 1,
+        "isDraft": draft,
         "author": {"login": author, "__typename": typename},
         "labels": {"nodes": [{"name": n} for n in labels]},
         "reviews": {
@@ -63,7 +71,11 @@ AFTER = "2026-01-05T00:00:00Z"
 @pytest.mark.parametrize(
     "pr,add,remove",
     [
-        pytest.param(_pr(), set(), set(), id="no review"),
+        pytest.param(_pr(), {"needs-triage"}, set(), id="no review"),
+        pytest.param(
+            _pr(labels=["needs-triage"]), set(), set(), id="no review, labeled"
+        ),
+        pytest.param(_pr(draft=True), set(), set(), id="draft, no review"),
         pytest.param(
             _pr(author="dependabot[bot]", typename="Bot"), set(), set(), id="bot"
         ),

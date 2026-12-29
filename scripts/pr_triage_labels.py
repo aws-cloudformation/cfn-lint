@@ -17,7 +17,8 @@ maintainer's latest APPROVED or CHANGES_REQUESTED review:
 * CHANGES_REQUESTED, author pushed or commented since: ``needs-triage`` on,
   ``response-requested`` off.
 * APPROVED, no author activity since: ``needs-triage`` off.
-* No such review: no change (new PRs are labeled by the workflow event job).
+* No such review (none, or only COMMENTED ones): ``needs-triage`` on, unless
+  the PR is a draft. This also backfills PRs opened before this workflow.
 
 Dry run is the default. Pass ``--apply`` to change labels.
 Needs the ``gh`` CLI with ``GH_TOKEN`` (or a logged-in ``gh``).
@@ -45,6 +46,7 @@ query($owner: String!, $name: String!, $cursor: String) {
       pageInfo { hasNextPage endCursor }
       nodes {
         number
+        isDraft
         author { login __typename }
         labels(first: 50) { nodes { name } }
         reviews(last: 100) {
@@ -146,12 +148,14 @@ def plan(pr: dict[str, Any]) -> tuple[set[str], set[str], str]:
         and r["state"] in ("APPROVED", "CHANGES_REQUESTED")
         and r.get("submittedAt")
     ]
+    labels = {label["name"] for label in pr["labels"]["nodes"]}
     if not reviews:
-        return set(), set(), "no maintainer review"
+        if pr.get("isDraft"):
+            return set(), set(), "skip: draft without review"
+        return {NEEDS_TRIAGE} - labels, set(), "no maintainer verdict"
     latest = max(reviews, key=lambda r: r["submittedAt"])
     # ISO 8601 UTC timestamps from the API sort correctly as strings.
     since = any(t > latest["submittedAt"] for t in author_activity(pr, author))
-    labels = {label["name"] for label in pr["labels"]["nodes"]}
 
     if latest["state"] == "CHANGES_REQUESTED":
         if since:
