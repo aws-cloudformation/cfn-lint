@@ -117,6 +117,27 @@ def rule():
             0,
         ),
         (
+            # https://github.com/aws-cloudformation/cfn-lint/issues/4890
+            "Function.AutoPublishAliasAllProperties",
+            {
+                "Function": {
+                    "AutoPublishAlias": "live",
+                    "AutoPublishAliasAllProperties": True,
+                }
+            },
+            {"Transform": ["AWS::Serverless-2016-10-31"]},
+            {"cfn_path": deque(["Globals"])},
+            0,
+        ),
+        (
+            # https://github.com/aws-cloudformation/cfn-lint/issues/4890
+            "Non-intrinsic object for Function.AutoPublishAliasAllProperties",
+            {"Function": {"AutoPublishAliasAllProperties": {"Foo": "bar"}}},
+            {"Transform": ["AWS::Serverless-2016-10-31"]},
+            {"cfn_path": deque(["Globals"])},
+            1,
+        ),
+        (
             # https://github.com/aws-cloudformation/cfn-lint/issues/4985
             "Function.CodeSigningConfigArn",
             {
