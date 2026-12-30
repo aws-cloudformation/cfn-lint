@@ -6,26 +6,25 @@ SPDX-License-Identifier: MIT-0
 from collections import deque
 from typing import Any
 
-import regex as re
-
 from cfnlint.context.context import Parameter
 from cfnlint.helpers import FUNCTIONS
 from cfnlint.jsonschema import Validator
 from cfnlint.rules.jsonschema import CfnLintKeyword
 
-# A representative SSM dynamic reference. EC2 resolves a `resolve:ssm:`
-# value to an AMI at launch (see the EC2 User Guide on using an SSM
-# parameter instead of an AMI ID), so a String parameter constrained to
-# accept such values is a documented pattern, not a type mistake.
-_RESOLVE_SSM_SAMPLE = (
-    "resolve:ssm:/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64"
-)
-
 
 def _accepts_resolve_ssm(parameter: Parameter) -> bool:
     """Return True when the parameter is constrained to accept
     `resolve:ssm:` values via its Default, AllowedValues, or
-    AllowedPattern."""
+    AllowedPattern.
+
+    EC2 resolves a `resolve:ssm:` value to an AMI at launch (see the
+    EC2 User Guide on using an SSM parameter instead of an AMI ID), so
+    a String parameter constrained to accept such values is a
+    documented pattern, not a type mistake. The SSM path can live
+    anywhere (for example `/myorg/ami/...`), so the AllowedPattern
+    check looks for the `resolve:ssm:` text itself rather than
+    testing the pattern against one sample path.
+    """
     default = parameter.default
     if isinstance(default, str) and default.startswith("resolve:ssm:"):
         return True
@@ -34,12 +33,8 @@ def _accepts_resolve_ssm(parameter: Parameter) -> bool:
         if isinstance(allowed_value, str) and allowed_value.startswith("resolve:ssm:"):
             return True
 
-    if parameter.allowed_pattern:
-        try:
-            if re.fullmatch(parameter.allowed_pattern, _RESOLVE_SSM_SAMPLE):
-                return True
-        except re.error:
-            pass
+    if parameter.allowed_pattern and "resolve:ssm:" in parameter.allowed_pattern:
+        return True
 
     return False
 

@@ -51,6 +51,10 @@ def template():
                 "Type": "String",
                 "AllowedPattern": r"ami-\p{XDigit}+",
             },
+            "MyOrgSsmPattern": {
+                "Type": "String",
+                "AllowedPattern": r"^resolve:ssm:/myorg/ami/.+$",
+            },
         },
         "Resources": {},
     }
@@ -97,6 +101,12 @@ def template():
         (
             "Valid String parameter whose AllowedValues include resolve:ssm:",
             "MySsmAllowedValues",
+            [],
+        ),
+        (
+            "Valid String parameter whose AllowedPattern accepts resolve:ssm: "
+            "outside /aws/service/",
+            "MyOrgSsmPattern",
             [],
         ),
         (
