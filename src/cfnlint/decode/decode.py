@@ -66,12 +66,20 @@ def _decode(
                 )
             )
 
+        else:
+            LOGGER.error("Cannot read template file %s: %s", filename, e)
+            matches.append(
+                create_match_file_error(
+                    filename, f"Cannot read template file {filename}: {e}"
+                )
+            )
+
         if matches:
             return (None, matches)
     except UnicodeDecodeError:
         LOGGER.error("Cannot read file contents: %s", filename)
         matches.append(
-            create_match_file_error(filename, "Cannot read file contents: {filename}")
+            create_match_file_error(filename, f"Cannot read file contents: {filename}")
         )
     except cfn_yaml.CfnParseError as err:
         matches = err.matches

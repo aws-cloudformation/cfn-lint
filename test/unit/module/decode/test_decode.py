@@ -43,6 +43,18 @@ class TestDecode(BaseTestCase):
         _, matches = cfnlint.decode.decode(filename="test")
         self.assertEqual(len(matches), 1)
         self.assertEqual(matches[0].rule.id, "E0000")
+        self.assertEqual(matches[0].message, "Cannot read file contents: test")
+
+    @patch("cfnlint.decode.cfn_yaml.load")
+    def test_decode_other_os_error(self, mock_cfn_yaml):
+        # e.g. ENOTDIR when a path component is a regular file: this used to
+        # return (None, []) so the template silently produced no matches
+        mock_cfn_yaml.side_effect = OSError(20, "Not a directory")
+        template, matches = cfnlint.decode.decode(filename="test")
+        self.assertIsNone(template)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0].rule.id, "E0000")
+        self.assertIn("test", matches[0].message)
 
     @patch("cfnlint.decode.cfn_yaml.load")
     def test_decode_scanner_error_other(self, mock_cfn_yaml):
