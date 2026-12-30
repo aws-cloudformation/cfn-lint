@@ -38,6 +38,8 @@ class Used(CloudFormationLintRule):
             maptrees = cfn.transform_pre["Fn::FindInMap"]
             for maptree in maptrees:
                 if isinstance(maptree[-1], list):
+                    if not maptree[-1]:
+                        continue
                     map_name = maptree[-1][0]
                     if isinstance(map_name, dict):
                         self.logger.debug(
