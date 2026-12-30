@@ -49,6 +49,7 @@ def _template(
         for i in range(count)
     )
     tpl, _ = decode_str(f"{head}Resources:{rules}{extra}")
+    assert tpl is not None
     return Template("", tpl, ["us-east-1"])
 
 
