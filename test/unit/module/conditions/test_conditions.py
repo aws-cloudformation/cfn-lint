@@ -453,7 +453,9 @@ class TestConditions(TestCase):
         path), not against the value Ref returns, so an Equals against
         a value outside AllowedValues can still be true and must not
         be decided false.  A plain String parameter keeps the
-        AllowedValues constraint.
+        AllowedValues constraint, and so does an
+        AWS::SSM::Parameter::Name parameter, where the key is the
+        value Ref returns.
         """
         template = decode_str(
             """
@@ -467,9 +469,15 @@ class TestConditions(TestCase):
             Type: String
             AllowedValues:
               - dev
+          ParameterName:
+            Type: AWS::SSM::Parameter::Name
+            Default: /environment
+            AllowedValues:
+              - /environment
         Conditions:
           IsProd: !Equals [!Ref Environment, "prod"]
           StageIsProd: !Equals [!Ref Stage, "prod"]
+          NameIsProd: !Equals [!Ref ParameterName, "prod"]
         """
         )[0]
 
@@ -481,6 +489,7 @@ class TestConditions(TestCase):
         self.assertListEqual(scenarios("IsProd", "us-west-1"), [True, False])
         self.assertListEqual(scenarios("IsProd", "us-east-1"), [True, False])
         self.assertListEqual(scenarios("StageIsProd", "us-west-1"), [False])
+        self.assertListEqual(scenarios("NameIsProd", "us-west-1"), [False])
 
     def test_check_condition_region_find_in_map_partition_and_second_key(self):
         """FindInMap keyed by Ref AWS::Partition, and Region as second key

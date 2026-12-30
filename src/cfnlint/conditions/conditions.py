@@ -199,16 +199,17 @@ class Conditions:
         for parameter_name, parameter in parameters.items():
             if not isinstance(parameter, dict):
                 continue
-            # SSM parameter AllowedValues point to SSM paths, not to
-            # the value Ref returns: CloudFormation validates them
-            # against the parameter key, so they do not constrain the
-            # resolved value a condition compares against.  This
-            # mirrors Parameter.is_ssm_parameter in the context, which
-            # likewise leaves every AWS::SSM::Parameter::* type
-            # (Value<...>, Value<List<...>> and Name) unconstrained.
+            # For AWS::SSM::Parameter::Value<...> parameters the
+            # AllowedValues point to SSM paths, not to the value Ref
+            # returns: CloudFormation validates them against the
+            # parameter key, so they do not constrain the resolved
+            # value a condition compares against.  An
+            # AWS::SSM::Parameter::Name parameter keeps its
+            # AllowedValues, because there the key is the value Ref
+            # returns and CloudFormation enforces them on it.
             parameter_type = parameter.get("Type")
             if isinstance(parameter_type, str) and parameter_type.startswith(
-                "AWS::SSM::Parameter::"
+                "AWS::SSM::Parameter::Value<"
             ):
                 continue
             allowed_values = parameter.get("AllowedValues")
