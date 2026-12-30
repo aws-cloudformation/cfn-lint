@@ -159,9 +159,10 @@ class Graph:
 
     def _add_parameters(self, cfn: Any) -> None:
         # add all parameters in the template as nodes
-        for parameter_id, parameter_values in cfn.template.get(
-            "Parameters", {}
-        ).items():
+        parameters = cfn.template.get("Parameters", {})
+        if not isinstance(parameters, dict):
+            return
+        for parameter_id, parameter_values in parameters.items():
             if not isinstance(parameter_values, dict):
                 continue
             type_val = parameter_values.get("Type", "")
@@ -183,7 +184,10 @@ class Graph:
 
     def _add_resources(self, cfn: Any):
         # add all resources in the template as nodes
-        for resourceId, resourceVals in cfn.template.get("Resources", {}).items():
+        resources = cfn.template.get("Resources", {})
+        if not isinstance(resources, dict):
+            return
+        for resourceId, resourceVals in resources.items():
             if not isinstance(resourceVals, dict):
                 continue
             type_val = resourceVals.get("Type", "")
@@ -321,7 +325,10 @@ class Graph:
         """Check if the identifier is that of a Resource"""
         if not isinstance(identifier, str):
             return {}
-        return cfn.template.get("Resources", {}).get(identifier, {})
+        resources = cfn.template.get("Resources", {})
+        if not isinstance(resources, dict):
+            return {}
+        return resources.get(identifier, {})
 
     def _find_parameter(self, string):
         """Search string for tokenized fields"""
