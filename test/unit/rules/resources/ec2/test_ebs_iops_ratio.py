@@ -8,10 +8,7 @@ from collections import deque
 import pytest
 
 from cfnlint.jsonschema import ValidationError
-from cfnlint.rules.resources.ectwo.EbsIopsRatio import (
-    EbsIopsRatio,
-    EbsIopsRatioWarning,
-)
+from cfnlint.rules.resources.ectwo.EbsIopsRatio import EbsIopsRatio, EbsIopsRatioWarning
 
 _VOLUME = "Resources/AWS::EC2::Volume/Properties"
 _INSTANCE = "Resources/AWS::EC2::Instance/Properties/BlockDeviceMappings/*/Ebs"
