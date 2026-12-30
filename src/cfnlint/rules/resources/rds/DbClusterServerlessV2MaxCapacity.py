@@ -21,7 +21,9 @@ _MAX_CAPACITY = 384.0
 # Keys are the version line (Aurora MySQL 3.x or 8.4, Aurora PostgreSQL
 # major). Each entry is a list of (minimum version, ceiling), highest first.
 # A version below every entry is left alone, as it may not support
-# Aurora Serverless v2 at all.
+# Aurora Serverless v2 at all. The docs list no 256 ACU floor for
+# Aurora MySQL 8.4, so 8.4.0 is assumed; every 8.4 version supports
+# at least 256.
 # shortcut: update this table when Aurora raises the ceiling for a version
 _CEILINGS: dict[str, dict[tuple[int, ...], list[tuple[tuple[int, ...], float]]]] = {
     "aurora-mysql": {
@@ -33,8 +35,8 @@ _CEILINGS: dict[str, dict[tuple[int, ...], list[tuple[tuple[int, ...], float]]]]
         (14,): [((14, 23), 384.0), ((14, 10), 256.0), ((14, 3), 128.0)],
         (15,): [((15, 18), 384.0), ((15, 5), 256.0), ((15, 2), 128.0)],
         (16,): [((16, 14), 384.0), ((16, 1), 256.0)],
-        (17,): [((17, 10), 384.0), ((17, 0), 256.0)],
-        (18,): [((18, 4), 384.0), ((18, 0), 256.0)],
+        (17,): [((17, 10), 384.0), ((17, 4), 256.0)],
+        (18,): [((18, 4), 384.0), ((18, 3), 256.0)],
     },
 }
 
