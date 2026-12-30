@@ -326,3 +326,118 @@ def test_validate(template, start_path, expected, rule, validator):
     ):
         errs = list(rule.validate(instance_validator, "", instance, {}))
         assert errs == expected, f"Expected {expected} got {errs}"
+
+
+def _gather_template(sg_ids, interfaces):
+    """Two VPCs, a subnet and a security group in each, one launch template."""
+    resources = {}
+    for suffix in ("A", "B"):
+        resources[f"Vpc{suffix}"] = {
+            "Type": "AWS::EC2::VPC",
+            "Properties": {"CidrBlock": "10.0.0.0/16"},
+        }
+        resources[f"Subnet{suffix}"] = {
+            "Type": "AWS::EC2::Subnet",
+            "Properties": {
+                "VpcId": {"Ref": f"Vpc{suffix}"},
+                "CidrBlock": "10.0.1.0/24",
+            },
+        }
+        resources[f"Sg{suffix}"] = {
+            "Type": "AWS::EC2::SecurityGroup",
+            "Properties": {
+                "GroupDescription": suffix,
+                "VpcId": {"Ref": f"Vpc{suffix}"},
+            },
+        }
+    resources["LaunchTemplate"] = {
+        "Type": "AWS::EC2::LaunchTemplate",
+        "Properties": {
+            "LaunchTemplateData": {
+                "SecurityGroupIds": sg_ids,
+                "NetworkInterfaces": interfaces,
+            },
+        },
+    }
+    return {
+        "Parameters": {"Mode": {"Type": "String"}},
+        "Conditions": {"IsA": {"Fn::Equals": [{"Ref": "Mode"}, "a"]}},
+        "Resources": resources,
+    }
+
+
+def _ref_if(first, second):
+    return {"Fn::If": ["IsA", {"Ref": first}, {"Ref": second}]}
+
+
+def _interface(subnet, index=0):
+    return {"DeviceIndex": index, "SubnetId": subnet}
+
+
+@pytest.mark.parametrize(
+    "template,expected_sgs",
+    [
+        # The mismatch is only on the second Fn::If target of the subnet
+        (
+            _gather_template(
+                [{"Ref": "SgA"}],
+                [_interface(_ref_if("SubnetA", "SubnetB"))],
+            ),
+            ["SgA"],
+        ),
+        # The mismatch is only on the second Fn::If target of the security group
+        (
+            _gather_template(
+                [_ref_if("SgA", "SgB")],
+                [_interface({"Ref": "SubnetA"})],
+            ),
+            ["SgB"],
+        ),
+        # The mismatch is on the second NetworkInterfaces entry
+        (
+            _gather_template(
+                [{"Ref": "SgA"}],
+                [
+                    _interface({"Ref": "SubnetA"}),
+                    _interface({"Ref": "SubnetB"}, 1),
+                ],
+            ),
+            ["SgA"],
+        ),
+        # Every NetworkInterfaces entry uses the security group's VPC
+        (
+            _gather_template(
+                [{"Ref": "SgA"}],
+                [
+                    _interface({"Ref": "SubnetA"}),
+                    _interface({"Ref": "SubnetA"}, 1),
+                ],
+            ),
+            [],
+        ),
+        # The same condition selects matching pairs, so the mixed pairs
+        # (SgA with SubnetB, SgB with SubnetA) can never be deployed
+        (
+            _gather_template(
+                [_ref_if("SgA", "SgB")],
+                [_interface(_ref_if("SubnetA", "SubnetB"))],
+            ),
+            [],
+        ),
+    ],
+    indirect=["template"],
+)
+def test_validate_every_target(template, expected_sgs, rule, validator):
+    errs = []
+    for instance, instance_validator in get_value_from_path(
+        validator, template, deque(["Resources", "LaunchTemplate", "Properties"])
+    ):
+        errs.extend(rule.validate(instance_validator, "", instance, {}))
+
+    assert [(e.message, list(e.path_override or [])) for e in errs] == [
+        (
+            "SecurityGroup VpcId does not match Subnet VpcId in the LaunchTemplate",
+            ["Resources", sg, "Properties", "VpcId"],
+        )
+        for sg in expected_sgs
+    ]

@@ -8,6 +8,8 @@ from pathlib import Path
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import patch
 
+from botocore.exceptions import ClientError, ConnectTimeoutError
+
 _ENGINE_VERSIONS = [
     {"Engine": "mysql", "EngineVersion": "8.0.42", "Status": "available"},
     {"Engine": "mysql", "EngineVersion": "5.7.44", "Status": "deprecated"},
@@ -110,6 +112,127 @@ class TestRdsEngineVersionStatus(BaseTestCase):
         self.assertEqual(deprecated_results, {"mysql": {"5.7.44": {}}})
 
 
+class _NeptuneOrderablePaginator:
+    def __init__(self, options):
+        self._options = options
+
+    def paginate(self, Engine):
+        if Engine != "neptune":
+            raise AssertionError(f"unexpected engine {Engine!r}")
+        if isinstance(self._options, Exception):
+            raise self._options
+        return iter([{"OrderableDBInstanceOptions": self._options}])
+
+
+class _StubNeptuneRdsClient:
+    def __init__(self, options):
+        self._options = options
+
+    def get_paginator(self, operation_name):
+        if operation_name == "describe_orderable_db_instance_options":
+            return _NeptuneOrderablePaginator(self._options)
+        raise AssertionError(f"unexpected operation {operation_name!r}")
+
+
+class TestNeptuneDbInstanceClass(BaseTestCase):
+    """Neptune DBInstanceClass enums come from DescribeOrderableDBInstanceOptions."""
+
+    def test_neptune_api_writes_per_region_instance_classes(self):
+        """Each region gets only the DBInstanceClass values returned for that region."""
+        module = _load_update_schemas_from_aws_api()
+        region_options = {
+            "us-east-1": [
+                {"DBInstanceClass": "db.r6g.large"},
+                {"DBInstanceClass": "db.x2iezn.2xlarge"},
+                {"DBInstanceClass": "db.serverless"},
+            ],
+            "us-west-2": [
+                {"DBInstanceClass": "db.r6g.large"},
+                {"DBInstanceClass": "db.x2iezn.2xlarge"},
+            ],
+            "eu-west-1": [
+                {"DBInstanceClass": "db.r6g.large"},
+            ],
+            "ap-southeast-1": [
+                {"DBInstanceClass": "db.r6g.large"},
+                {"DBInstanceClass": "db.x2iedn.xlarge"},
+            ],
+            "af-south-1": ClientError(
+                {"Error": {"Code": "OptInRequired", "Message": "Opt-in required"}},
+                "DescribeOrderableDBInstanceOptions",
+            ),
+        }
+
+        with (
+            patch.object(module, "REGIONS", list(region_options.keys())),
+            patch.object(
+                module,
+                "get_rds_client",
+                side_effect=lambda region: _StubNeptuneRdsClient(
+                    region_options[region]
+                ),
+            ),
+            patch.object(module, "read_output", return_value={}),
+            patch.object(module, "write_output") as write_output,
+        ):
+            module.neptune_api()
+
+        write_output.assert_called_once_with(
+            "aws_neptune_dbinstance",
+            "dbinstanceclass_enum",
+            {
+                "ap-southeast-1": {"enum": ["db.r6g.large", "db.x2iedn.xlarge"]},
+                "eu-west-1": {"enum": ["db.r6g.large"]},
+                "us-east-1": {
+                    "enum": ["db.r6g.large", "db.serverless", "db.x2iezn.2xlarge"]
+                },
+                "us-west-2": {"enum": ["db.r6g.large", "db.x2iezn.2xlarge"]},
+            },
+        )
+
+    def test_neptune_api_keeps_existing_data_for_unreachable_region(self):
+        """A region that times out keeps its existing values and the run completes."""
+        module = _load_update_schemas_from_aws_api()
+        region_options = {
+            "us-east-1": [{"DBInstanceClass": "db.r6g.large"}],
+            "me-south-1": ConnectTimeoutError(
+                endpoint_url="https://rds.me-south-1.amazonaws.com/"
+            ),
+            "af-south-1": ClientError(
+                {"Error": {"Code": "InvalidClientTokenId", "Message": "bad token"}},
+                "DescribeOrderableDBInstanceOptions",
+            ),
+        }
+        existing = {
+            "description": "Automatically updated using aws api",
+            "us-east-1": {"enum": ["db.old"]},
+            "me-south-1": {"enum": ["db.r5.large", "db.r6g.large"]},
+        }
+
+        with (
+            patch.object(module, "REGIONS", list(region_options.keys())),
+            patch.object(
+                module,
+                "get_rds_client",
+                side_effect=lambda region: _StubNeptuneRdsClient(
+                    region_options[region]
+                ),
+            ),
+            patch.object(module, "read_output", return_value=existing),
+            patch.object(module, "write_output") as write_output,
+        ):
+            module.neptune_api()
+
+        write_output.assert_called_once_with(
+            "aws_neptune_dbinstance",
+            "dbinstanceclass_enum",
+            {
+                "me-south-1": {"enum": ["db.r5.large", "db.r6g.large"]},
+                "us-east-1": {"enum": ["db.r6g.large"]},
+            },
+        )
+
+
 class _StubShape:
     def __init__(self, enum):
         self.enum = enum
@@ -190,9 +313,158 @@ class TestSageMakerInstanceTypes(BaseTestCase):
         with (
             patch.object(module, "configure_logging"),
             patch.object(module, "rds_api"),
+            patch.object(module, "neptune_api"),
             patch.object(module, "elasticache_api"),
+            patch.object(module, "ec2_api"),
+            patch.object(module, "gamelift_api"),
             patch.object(module, "sagemaker_api") as sagemaker_api,
         ):
             module.main()
 
         sagemaker_api.assert_called_once_with()
+
+
+class TestDbInstanceEngineVersionPrefixes(BaseTestCase):
+    """RDS resolves a SQL Server major version to a recent release.
+
+    write_db_instance must derive the major-only value (such as 16.00)
+    for every sqlserver-* engine from its full versions, so E3691 does
+    not flag it (issue 5174). RDS Custom engines keep full versions only.
+    """
+
+    def test_write_db_instance_sqlserver_major_versions(self):
+        module = _load_update_schemas_from_aws_api()
+
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_instance(
+                {
+                    "sqlserver-ex": {"16.00.4305.5.v1": {}, "15.00.4500.2.v1": {}},
+                    "sqlserver-web": {"16.00.4305.5.v1": {}},
+                    "custom-sqlserver-ee": {"16.00.4305.5.v1": {}},
+                }
+            )
+
+        schema = write_output.call_args.args[2]
+        enums = {}
+        for entry in schema["allOf"]:
+            engine = entry["if"]["properties"]["Engine"].get("const")
+            if engine:
+                enums[engine] = entry["then"]["properties"]["EngineVersion"]["enum"]
+
+        self.assertEqual(
+            enums["sqlserver-ex"],
+            ["15.00", "15.00.4500.2.v1", "16.00", "16.00.4305.5.v1"],
+        )
+        self.assertEqual(enums["sqlserver-web"], ["16.00", "16.00.4305.5.v1"])
+        self.assertEqual(enums["custom-sqlserver-ee"], ["16.00.4305.5.v1"])
+
+
+def _deprecated_enums(write_output, engine):
+    """Return the deprecated EngineVersion enums written for one engine."""
+    enums = []
+    for call in write_output.call_args_list:
+        schema = call.args[2]
+        for entry in schema["allOf"]:
+            properties = entry["if"]["properties"]
+            if properties.get("Engine", {}).get("const") != engine:
+                continue
+            enums.append(properties["EngineVersion"]["enum"])
+    return enums
+
+
+class TestDeprecatedEngineVersionPrefixes(BaseTestCase):
+    """A shortened prefix is deprecated only when nothing available remains.
+
+    RDS resolves a major-only or major.minor EngineVersion to a recent
+    release, so the deprecated writers must not add the shortened prefix
+    while an available release still falls under it (issue 4840).
+    """
+
+    def test_has_available_version(self):
+        module = _load_update_schemas_from_aws_api()
+
+        cases = [
+            # An available release under the prefix keeps it usable.
+            ({"16.11": {}}, "16", True),
+            # Exact match counts as available.
+            ({"16": {}}, "16", True),
+            # The dot boundary matters: 160 is not under prefix 16.
+            ({"160.1": {}}, "16", False),
+            # No available version at all.
+            ({}, "16", False),
+            # A different major is unrelated.
+            ({"15.4": {}}, "16", False),
+        ]
+        for available_versions, prefix, expected in cases:
+            with self.subTest(available=available_versions, prefix=prefix):
+                self.assertEqual(
+                    module._has_available_version(available_versions, prefix),
+                    expected,
+                )
+
+    def test_write_db_instance_deprecated_prefixes(self):
+        module = _load_update_schemas_from_aws_api()
+
+        # postgres 16.1 is deprecated but 16.11 is still available, so the
+        # shortened prefix 16 must not be marked deprecated. postgres 15
+        # has no available release left, so prefix 15 stays deprecated.
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_instance_deprecated(
+                {"postgres": {"16.1": {}, "15.4": {}}},
+                {"postgres": {"16.11": {}}},
+            )
+
+        (enum,) = _deprecated_enums(write_output, "postgres")
+        self.assertNotIn("16", enum)
+        self.assertIn("15", enum)
+        self.assertIn("16.1", enum)
+        self.assertIn("15.4", enum)
+
+    def test_write_db_instance_deprecated_aurora_mysql_prefix(self):
+        module = _load_update_schemas_from_aws_api()
+
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_instance_deprecated(
+                {"aurora-mysql": {"8.0.36": {}}},
+                {"aurora-mysql": {"8.0.39": {}}},
+            )
+
+        (enum,) = _deprecated_enums(write_output, "aurora-mysql")
+        self.assertNotIn("8.0", enum)
+        self.assertIn("8.0.36", enum)
+
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_instance_deprecated(
+                {"aurora-mysql": {"8.0.36": {}}},
+                {"aurora-mysql": {}},
+            )
+
+        (enum,) = _deprecated_enums(write_output, "aurora-mysql")
+        self.assertIn("8.0", enum)
+        self.assertIn("8.0.36", enum)
+
+    def test_write_db_cluster_deprecated_prefixes(self):
+        module = _load_update_schemas_from_aws_api()
+
+        # aurora-postgresql 16.1 is deprecated but 16.2 is still
+        # available, so the major-only prefix 16 must not be marked
+        # deprecated.
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_cluster_deprecated(
+                {"aurora-postgresql": {"16.1": {}}},
+                {"aurora-postgresql": {"16.2": {}}},
+            )
+
+        (enum,) = _deprecated_enums(write_output, "aurora-postgresql")
+        self.assertNotIn("16", enum)
+        self.assertIn("16.1", enum)
+
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_cluster_deprecated(
+                {"aurora-postgresql": {"16.1": {}}},
+                {"aurora-postgresql": {}},
+            )
+
+        (enum,) = _deprecated_enums(write_output, "aurora-postgresql")
+        self.assertIn("16", enum)
+        self.assertIn("16.1", enum)
