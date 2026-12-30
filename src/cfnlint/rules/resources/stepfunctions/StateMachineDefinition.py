@@ -120,9 +120,6 @@ class StateMachineDefinition(CfnLintJsonSchema):
                 properties[f"{field}Path"] = False
         schema["definitions"]["map"]["properties"]["ItemsPath"] = False
         schema["definitions"]["wait"]["properties"]["TimestampPath"] = False
-        schema["definitions"]["map"]["properties"]["Items"] = {
-            "type": ["string", "array", "object"],
-        }
         schema["definitions"]["map"]["properties"]["ItemSelector"] = {
             "type": ["string", "object"],
         }

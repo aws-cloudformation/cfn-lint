@@ -1954,7 +1954,7 @@ _DISTRIBUTED_MAP = {
             [],
         ),
         (
-            "JSONata Output accepts an array and Map Items accepts an object",
+            "JSONata Output accepts an array",
             {
                 "QueryLanguage": "JSONata",
                 "StartAt": "Pass",
@@ -1970,9 +1970,7 @@ _DISTRIBUTED_MAP = {
                         "Map",
                         Output=[1],
                     ),
-                    "Map": _state(
-                        _INLINE_MAP, "Choice", Items={"a": 1, "b": 2}, Output=[1]
-                    ),
+                    "Map": _state(_INLINE_MAP, "Choice", Items=[1, 2], Output=[1]),
                     "Choice": {
                         "Type": "Choice",
                         "Choices": [
@@ -1991,8 +1989,9 @@ _DISTRIBUTED_MAP = {
             [],
         ),
         (
-            "JSONPath Map does not accept an object in Items",
+            "JSONata Map does not accept an object in Items",
             {
+                "QueryLanguage": "JSONata",
                 "StartAt": "Map",
                 "States": {"Map": _state(_INLINE_MAP, Items={"a": 1})},
             },
