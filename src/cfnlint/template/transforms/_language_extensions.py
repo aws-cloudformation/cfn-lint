@@ -438,8 +438,11 @@ class _ForEachValueFnFindInMap(_ForEachValue):
             search_top_key = False
             try:
                 top_key = t_map[1].value(cfn, params, only_params)
-                if isinstance(t_map[1], _ForEachValueRef) and (
-                    not isinstance(top_key, Hashable) or top_key not in mapping
+                if (
+                    not only_params
+                    and len(self._map) != 4
+                    and isinstance(t_map[1], _ForEachValueRef)
+                    and (not isinstance(top_key, Hashable) or top_key not in mapping)
                 ):
                     search_top_key = True
             except _ResolveError:
@@ -664,6 +667,8 @@ class _ForEachValueRef(_ForEachValue):
                 if isinstance(default, str):
                     return [x.strip() for x in default.split(",")]
                 raise _ResolveError("Can't resolve Fn::Ref", self._obj)
+            if isinstance(default, str):
+                return default
             if isinstance(default, bool):
                 return "true" if default else "false"
             if isinstance(default, _SCALAR_TYPES):
@@ -677,6 +682,8 @@ class _ForEachValueRef(_ForEachValue):
                     if isinstance(first, str):
                         return [x.strip() for x in first.split(",")]
                     raise _ResolveError("Can't resolve Fn::Ref", self._obj)
+                if isinstance(first, str):
+                    return first
                 if isinstance(first, bool):
                     return "true" if first else "false"
                 if isinstance(first, _SCALAR_TYPES):

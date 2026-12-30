@@ -1944,6 +1944,61 @@ Resources:
         matches = lint(template)
         self.assertEqual(matches, [])
 
+    def test_find_in_map_four_args_uses_default_value_when_key_missing(self):
+        for default_val in ("", "staging"):
+            with self.subTest(default=default_val):
+                cfn = Template(
+                    "",
+                    {
+                        "Transform": "AWS::LanguageExtensions",
+                        "Parameters": {
+                            "Env": {"Type": "String", "Default": default_val},
+                        },
+                        "Mappings": {
+                            "EnvMap": {
+                                "prod": {"Retention": ["7", "14"]},
+                                "dev": {"Retention": ["1"]},
+                            }
+                        },
+                        "Resources": {},
+                    },
+                    regions=["us-east-1"],
+                )
+                self.assertEqual(
+                    _ForEachValue.create(
+                        {
+                            "Fn::FindInMap": [
+                                "EnvMap",
+                                {"Ref": "Env"},
+                                "Retention",
+                                {"DefaultValue": ["30"]},
+                            ]
+                        }
+                    ).value(cfn),
+                    ["30"],
+                )
+
+    def test_find_in_map_only_params_does_not_fallback_invalid_loop_var(self):
+        from cfnlint.api import lint
+
+        template = """
+Transform: AWS::LanguageExtensions
+Mappings:
+  EnvMap:
+    prod:
+      Retention: 7
+Resources:
+  Fn::ForEach::Logs:
+    - Env
+    - [invalid]
+    - Log${Env}:
+        Type: AWS::Logs::LogGroup
+        Properties:
+          RetentionInDays: !FindInMap [EnvMap, !Ref Env, Retention]
+"""
+        matches = lint(template)
+        self.assertEqual([m.rule.id for m in matches], ["E1011"])
+
     def test_find_in_map_int_default_matches_string_key(self):
         cfn = Template(
             "",
