@@ -402,6 +402,71 @@ class TestConditions(TestCase):
         self.assertListEqual(scenarios("IsProdIso", "us-iso-east-1"), [True, False])
         self.assertListEqual(scenarios("IsProdIso", "us-east-1"), [False])
 
+    def test_region_select_split_conditions(self):
+        template = decode_str(
+            """
+        Parameters:
+          Location:
+            Type: String
+        Conditions:
+          IsEast: !Equals [east, !Select [1, !Split ["-", !Ref AWS::Region]]]
+          IsEastReversed: !Equals [!Select ["1", !Split ["-", !Ref AWS::Region]], east]
+          IsNotEast: !Not [!Condition IsEast]
+          IsEastAndUnknown: !And
+            - !Condition IsEast
+            - !Equals [prod, !Ref Location]
+          Unknown: !Equals [east, !Select [1, !Split ["-", !Ref Location]]]
+          BadIndex: !Equals [east, !Select [9, !Split ["-", !Ref AWS::Region]]]
+          NegativeIndex: !Equals [east, !Select [-1, !Split ["-", !Ref AWS::Region]]]
+          InvalidIndex: !Equals [east, !Select [abc, !Split ["-", !Ref AWS::Region]]]
+          EmptyDelimiter: !Equals [east, !Select [1, !Split ["", !Ref AWS::Region]]]
+          IsGov: !Equals [gov, !Select [2, !Split ["-", !Ref AWS::Partition]]]
+        """
+        )[0]
+        cfn = Template("", template)
+        scenarios = cfn.conditions.build_scenerios_on_region
+        for name in ("IsEast", "IsEastReversed"):
+            with self.subTest(condition=name):
+                self.assertEqual(scenarios(name, "us-east-1"), [True])
+                self.assertEqual(scenarios(name, "us-west-1"), [False])
+        self.assertEqual(scenarios("IsNotEast", "us-west-1"), [True])
+        self.assertEqual(scenarios("IsNotEast", "us-east-1"), [False])
+        self.assertEqual(scenarios("IsEastAndUnknown", "us-west-1"), [False])
+        self.assertEqual(scenarios("IsEastAndUnknown", "us-east-1"), [True, False])
+        self.assertEqual(scenarios("IsGov", "us-gov-west-1"), [True])
+        for name in (
+            "Unknown",
+            "BadIndex",
+            "NegativeIndex",
+            "InvalidIndex",
+            "EmptyDelimiter",
+        ):
+            with self.subTest(condition=name):
+                self.assertEqual(scenarios(name, "us-west-1"), [True, False])
+
+    def test_region_select_split_invalid_arguments(self):
+        split = {"Fn::Split": ["-", {"Ref": "AWS::Region"}]}
+        expressions = [
+            {"Fn::Select": [True, split]},
+            {"Fn::Select": [1.5, split]},
+            {"Fn::Select": [{"Ref": "Index"}, split]},
+            {"Fn::Select": [1]},
+            {"Fn::Select": "invalid"},
+            {"Fn::Select": [0, {"Fn::Split": ["-", 123]}]},
+            {"Fn::Select": [0, {"Fn::Split": [1, {"Ref": "AWS::Region"}]}]},
+            {"Fn::Select": [0, {"Fn::Split": ["-"]}]},
+            {"Fn::Select": [0, {"Fn::GetAZs": {"Ref": "AWS::Region"}}]},
+        ]
+        for expression in expressions:
+            with self.subTest(expression=expression):
+                cfn = Template(
+                    "", {"Conditions": {"IsEast": {"Fn::Equals": ["east", expression]}}}
+                )
+                self.assertEqual(
+                    cfn.conditions.build_scenerios_on_region("IsEast", "us-west-1"),
+                    [True, False],
+                )
+
     def test_build_scenerios_on_region_with_condition_dne(self):
         """Get condition and test"""
         template = decode_str(
