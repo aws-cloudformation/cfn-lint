@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 import logging
 import os
+import tempfile
 from pathlib import Path
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import patch
@@ -198,6 +199,43 @@ class TestConfigMixIn(BaseTestCase):
                 ),
             ],
         )
+
+    @patch("cfnlint.config.ConfigFileArgs._read_config", create=True)
+    def test_config_literal_path_with_glob_characters(self, yaml_mock):
+        """Test literal paths containing glob metacharacters."""
+        yaml_mock.side_effect = [{}, {}]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            filename = Path(temp_dir) / "template[1].yaml"
+            filename.touch()
+
+            config = cfnlint.config.ConfigMixIn(templates=[str(filename)])
+
+            self.assertEqual(config.templates, [str(filename)])
+
+    @patch("cfnlint.config.ConfigFileArgs._read_config", create=True)
+    @patch("sys.stdin.isatty", return_va=True)
+    def test_config_expand_paths_deduplicates_overlapping_globs(
+        self, isatty_mock, yaml_mock
+    ):
+        """Overlapping globs should not lint the same template twice."""
+        isatty_mock.return_value = True
+        yaml_mock.side_effect = [
+            {
+                "templates": [
+                    "test/fixtures/templates/good/generic.yaml",
+                    "test/fixtures/templates/good/*.yaml",
+                ]
+            },
+            {},
+        ]
+        config = cfnlint.config.ConfigMixIn([])
+
+        templates = config.templates
+        self.assertEqual(
+            templates.count(str(Path("test/fixtures/templates/good/generic.yaml"))),
+            1,
+        )
+        self.assertEqual(len(templates), len(set(templates)))
 
     @patch("cfnlint.config.ConfigFileArgs._read_config", create=True)
     @patch("sys.stdin.isatty", return_va=True)

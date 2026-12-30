@@ -59,6 +59,15 @@ class TestQuickStartTemplates(BaseCliTestCase):
             "exit_code": 10,
         },
         {
+            "filename": (
+                "test/fixtures/templates/integration/rules-parameter-assertions.yaml"
+            ),
+            "results_filename": (
+                "test/fixtures/results/integration/rules-parameter-assertions_yaml.json"
+            ),
+            "exit_code": 12,
+        },
+        {
             "filename": "test/fixtures/templates/integration/metdata.yaml",
             "results_filename": "test/fixtures/results/integration/metadata_yaml.json",
             "exit_code": 4,
@@ -109,6 +118,13 @@ class TestQuickStartTemplates(BaseCliTestCase):
             ),
             "results_filename": (
                 "test/fixtures/results/integration/aws-ec2-launchtemplate_yaml.json"
+            ),
+            "exit_code": 10,
+        },
+        {
+            "filename": "test/fixtures/templates/integration/network-host-bits.yaml",
+            "results_filename": (
+                "test/fixtures/results/integration/network-host-bits_yaml.json"
             ),
             "exit_code": 10,
         },

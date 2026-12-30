@@ -427,12 +427,15 @@ def _find_aliases(yaml_string: str, template: Any) -> list[YamlAlias]:
     aliases = []
     for token in scan(yaml_string, Loader=FastLoader):
         if isinstance(token, AliasToken):
+            start, end = token.start_mark, token.end_mark
+            if start is None or end is None:
+                continue
             aliases.append(
                 YamlAlias(
                     name=token.value,
-                    path=_alias_path(template, token.start_mark),
-                    start_mark=Mark(token.start_mark.line, token.start_mark.column),
-                    end_mark=Mark(token.end_mark.line, token.end_mark.column),
+                    path=_alias_path(template, start),
+                    start_mark=Mark(start.line, start.column),
+                    end_mark=Mark(end.line, end.column),
                 )
             )
     return aliases

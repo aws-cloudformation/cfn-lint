@@ -78,6 +78,71 @@ def test_sam_dependencies_and_independent_native_cycle(property_name):
     assert template == original_template
 
 
+@pytest.mark.parametrize(
+    "propagate_tags,globals_propagate_tags,ignore_globals,expected",
+    [
+        # SAM puts Serverless::Api Tags on the generated Stage unless
+        # PropagateTags copies them onto the RestApi as well.
+        (None, None, None, set()),
+        (False, None, None, set()),
+        (True, None, None, {"PingApi", "InvokeRole"}),
+        # A non-boolean value may resolve to true, so keep the edge.
+        ({"Ref": "PropagateTags"}, None, None, {"PingApi", "InvokeRole"}),
+        # Globals.Api.PropagateTags is merged into Properties, with a
+        # local value winning over the global one.
+        (None, True, None, {"PingApi", "InvokeRole"}),
+        (False, True, None, set()),
+        (True, False, None, {"PingApi", "InvokeRole"}),
+        (None, False, None, set()),
+        (None, True, ["PropagateTags"], set()),
+    ],
+)
+def test_sam_api_tags_cycle_depends_on_propagate_tags(
+    propagate_tags, globals_propagate_tags, ignore_globals, expected
+):
+    properties = {
+        "StageName": "prod",
+        "Tags": {"RoleArn": {"Fn::GetAtt": ["InvokeRole", "Arn"]}},
+    }
+    if propagate_tags is not None:
+        properties["PropagateTags"] = propagate_tags
+    api = {"Type": "AWS::Serverless::Api", "Properties": properties}
+    if ignore_globals is not None:
+        api["IgnoreGlobals"] = ignore_globals
+    template = {
+        "Transform": "AWS::Serverless-2016-10-31",
+        "Resources": {
+            "PingApi": api,
+            "InvokeRole": {
+                "Type": "AWS::IAM::Role",
+                "Properties": {
+                    "Policies": [
+                        {
+                            "PolicyDocument": {
+                                "Statement": [
+                                    {"Resource": {"Fn::Sub": "${PingApi}/*/GET/*"}}
+                                ]
+                            }
+                        }
+                    ]
+                },
+            },
+        },
+    }
+    if globals_propagate_tags is not None:
+        template["Globals"] = {"Api": {"PropagateTags": globals_propagate_tags}}
+    cfn = Template("", deepcopy(template))
+    # The runner merges Globals and rebuilds the graph before rules run.
+    cfn.transform()
+    graph_edges = list(cfn.graph.graph.edges(data=True, keys=True))
+
+    matches = CircularDependency().match(cfn)
+
+    assert {match.path[1] for match in matches} == expected
+    assert len(matches) == len(expected)
+    assert list(cfn.graph.graph.edges(data=True, keys=True)) == graph_edges
+
+
 @pytest.mark.parametrize("dependency", ["Ref", "Fn::GetAtt", "Fn::Sub", "DependsOn"])
 def test_real_sam_self_dependency(dependency):
     function = {"Type": "AWS::Serverless::Function", "Properties": {}}

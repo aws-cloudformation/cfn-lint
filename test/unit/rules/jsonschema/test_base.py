@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import deque
 from test.unit.rules import BaseRuleTestCase
+from unittest import mock
 
 from cfnlint.context import create_context_for_template
 from cfnlint.jsonschema import CfnTemplateValidator, ValidationError
@@ -76,6 +77,25 @@ class TestBaseJsonSchema(BaseRuleTestCase):
         self.assertEqual(validator.validators["foo"], _validator)
         self.assertIsNotNone(validator.validators["bar"])
         self.assertIsNone(validator.validators["foobar"])
+
+    def test_extend_validator_passes_template_context_and_resolver(self):
+        rule = BaseJsonSchema()
+        cfn = Template("", {}, regions=["us-east-1"])
+        context = create_context_for_template(cfn)
+        schema = {"type": "string"}
+
+        source = CfnTemplateValidator({}, cfn=cfn, context=context)
+        with mock.patch(
+            "cfnlint.jsonschema.validators.Template",
+            side_effect=AssertionError("default template built"),
+        ):
+            validator = rule.extend_validator(source, schema, context)
+
+        self.assertIs(validator.cfn, cfn)
+        self.assertIs(validator.context, context)
+        self.assertIs(validator.schema, schema)
+        self.assertIs(validator.resolver.referrer, schema)
+        self.assertEqual(validator.function_filter, source.function_filter)
 
     def test_json_Schema_validator(self):
         class Rule(BaseJsonSchema):

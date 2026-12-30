@@ -27,9 +27,10 @@ class JUnitFormatter(BaseFormatter):
         if not rules:
             return None
 
+        matched_rules = {match.rule.id for match in matches}
         test_cases = []
         for rule in rules.values():
-            if rule.id not in rules.used_rules:
+            if rule.id not in rules.used_rules and rule.id not in matched_rules:
                 if not rule.id:
                     continue
                 test_case = TestCase(name=f"{rule.id} {rule.shortdesc}")

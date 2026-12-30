@@ -44,7 +44,7 @@ def rule():
                     "Runtime 'python3.7' was deprecated on "
                     "'2023-12-04'. Creation was disabled on "
                     "'2024-01-09' and update on '2027-08-31'. "
-                    "Please consider updating to 'python3.14'",
+                    "Please consider updating to 'python3.15'",
                 )
             ],
         ),
@@ -59,6 +59,40 @@ def rule():
             "nodejs",
             datetime(2016, 10, 31),
             [],
+        ),
+        (
+            "nodejs26.x",
+            datetime(2029, 4, 29),
+            [],
+        ),
+        (
+            "nodejs26.x",
+            datetime(2029, 4, 30),
+            [
+                ValidationError(
+                    "Runtime 'nodejs26.x' was deprecated on "
+                    "'2029-04-30'. Creation was disabled on "
+                    "'2029-06-01' and update on '2029-07-01'. "
+                    "Please consider updating to None",
+                )
+            ],
+        ),
+        (
+            "python3.15",
+            datetime(2029, 6, 29),
+            [],
+        ),
+        (
+            "python3.15",
+            datetime(2029, 6, 30),
+            [
+                ValidationError(
+                    "Runtime 'python3.15' was deprecated on "
+                    "'2029-06-30'. Creation was disabled on "
+                    "'2029-07-31' and update on '2029-08-31'. "
+                    "Please consider updating to None",
+                )
+            ],
         ),
     ],
 )

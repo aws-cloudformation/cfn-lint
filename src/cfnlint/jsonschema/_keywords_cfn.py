@@ -437,42 +437,53 @@ def cfnGather(
         if not _matches_filter(target_type.type if target_type else None, primary_spec):
             continue
 
-        # Gather all entries
-        entry_candidates, path_maps = _gather_locals(
-            scenario_validator, instance, local_entries
-        )
-        resource_names: dict[str, str] = {}
+        # Follow every other remote reference once. An Fn::If can select
+        # several targets, so each one has to be validated.
+        other_names = [name for name in remote_entries if name != primary_name]
+        other_targets = [
+            _resolve_remote(
+                validator, scenario_validator, instance, remote_entries[name]
+            )
+            for name in other_names
+        ]
 
-        # Gather all remote entries
-        for name, spec in remote_entries.items():
-            if name == primary_name:
-                rn: str | None = resource_name
-                rtype: str | None = target_type.type if target_type else None
-            else:
-                rn, rtype = _resolve_remote(
-                    validator, scenario_validator, instance, spec
+        for combination in itertools.product(*other_targets):
+            # Gather all entries
+            entry_candidates, path_maps = _gather_locals(
+                scenario_validator, instance, local_entries
+            )
+            resource_names: dict[str, str] = {}
+            targets = dict(zip(other_names, combination))
+            targets[primary_name] = (
+                resource_name,
+                target_type.type if target_type else None,
+                scenario_validator,
+            )
+
+            # Gather all remote entries
+            for name, spec in remote_entries.items():
+                rn, rtype, target_validator = targets[name]
+                if rn is None:
+                    continue
+
+                props_spec = spec.get("properties", {})
+                entry_candidates[name] = _gather_properties(
+                    target_validator, rn, instance, props_spec, rtype
                 )
-            if rn is None:
-                continue
+                path_maps[name] = {k: _prop_path(v) for k, v in props_spec.items()}
+                resource_names[name] = rn
 
-            props_spec = spec.get("properties", {})
-            entry_candidates[name] = _gather_properties(
-                scenario_validator, rn, instance, props_spec, rtype
-            )
-            path_maps[name] = {k: _prop_path(v) for k, v in props_spec.items()}
-            resource_names[name] = rn
-
-        for gathered, branch_validator in _combine_gathered(
-            scenario_validator, entry_candidates
-        ):
-            yield from _validate_gathered(
-                branch_validator,
-                gathered,
-                path_maps,
-                resource_names,
-                local_entries,
-                validation_schema,
-            )
+            for gathered, branch_validator in _combine_gathered(
+                scenario_validator, entry_candidates
+            ):
+                yield from _validate_gathered(
+                    branch_validator,
+                    gathered,
+                    path_maps,
+                    resource_names,
+                    local_entries,
+                    validation_schema,
+                )
 
 
 def _to_path(path_str: str) -> deque[str | int]:
@@ -510,10 +521,18 @@ def _resolve_remote(
     scenario_validator: Validator,
     instance: Any,
     spec: dict[str, Any],
-) -> tuple[str | None, str | None]:
-    """Follow a remote entry's reference and return (resource_name, type)."""
+) -> list[tuple[str | None, str | None, Validator]]:
+    """Follow a remote entry's reference to every resource it can select.
+
+    Returns (resource_name, type, scenario_validator) for each match. When
+    nothing matches, a single empty target lets the other entries still be
+    validated.
+    """
     ref_path = _to_path(spec["reference"])
-    for rv, _ in get_value_from_path(scenario_validator, instance, ref_path):
+    targets: list[tuple[str | None, str | None, Validator]] = []
+    for rv, branch_validator in get_value_from_path(
+        scenario_validator, instance, ref_path
+    ):
         if rv is None:
             continue
         rn = _resolve_reference(rv)
@@ -522,8 +541,8 @@ def _resolve_remote(
         rtype = validator.context.resources[rn].type
         if not _matches_filter(rtype, spec):
             continue
-        return rn, rtype
-    return None, None
+        targets.append((rn, rtype, branch_validator))
+    return targets or [(None, None, scenario_validator)]
 
 
 def _canonicalize_reference(value: Any, attribute: str) -> Any:

@@ -94,6 +94,34 @@ def schema():
                 )
             ],
         ),
+        (
+            # RDS accepts engine names regardless of case
+            {"Engine": "Postgres", "EngineVersion": "16.11"},
+            [],
+        ),
+        (
+            {"Engine": "Postgres", "EngineVersion": "16.1"},
+            [
+                ValidationError(
+                    (
+                        "Engine version '16.1' for engine 'postgres' is "
+                        "deprecated and cannot be used to create new RDS DB instances"
+                    ),
+                    rule=DbInstanceEngineVersionDeprecated(),
+                    path=deque([]),
+                    schema_path=deque(["allOf", 0, "then"]),
+                    validator=None,
+                )
+            ],
+        ),
+        (
+            {"Engine": "Postgres"},
+            [],
+        ),
+        (
+            [],
+            [],
+        ),
     ],
 )
 def test_validate(instance, expected, rule, validator, schema):
@@ -111,9 +139,10 @@ def test_validate(instance, expected, rule, validator, schema):
         ({"Engine": "postgres", "EngineVersion": "16"}, 0),
         ({"Engine": "postgres", "EngineVersion": "17"}, 0),
         ({"Engine": "aurora-mysql", "EngineVersion": "8.0"}, 0),
+        ({"Engine": "aurora-mysql", "EngineVersion": "5.7"}, 0),
         # Genuinely deprecated versions still warn.
         ({"Engine": "postgres", "EngineVersion": "16.1"}, 1),
-        ({"Engine": "aurora-mysql", "EngineVersion": "5.7"}, 1),
+        ({"Engine": "aurora-mysql", "EngineVersion": "5.7.12"}, 1),
     ],
 )
 def test_validate_shipped_schema(instance, expected_count, validator):
