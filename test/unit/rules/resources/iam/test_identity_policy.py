@@ -217,7 +217,7 @@ class TestIdentityPolicies(TestCase):
         )
 
     def test_binary_equals_condition_operators(self):
-        """BinaryEquals accepts IfExists and the set-operator prefixes"""
+        """BinaryEquals accepts the set-operator prefixes"""
         validator = CfnTemplateValidator()
 
         policy = {
@@ -228,19 +228,13 @@ class TestIdentityPolicies(TestCase):
                     "Action": "kms:Decrypt",
                     "Resource": "*",
                     "Condition": {
-                        "BinaryEqualsIfExists": {
+                        "BinaryEquals": {
                             "kms:EncryptionContext:key": "QmluYXJ5VmFsdWVJbkJhc2U2NA=="
                         },
                         "ForAnyValue:BinaryEquals": {
                             "kms:EncryptionContext:key": "QmluYXJ5VmFsdWVJbkJhc2U2NA=="
                         },
                         "ForAllValues:BinaryEquals": {
-                            "kms:EncryptionContext:key": "QmluYXJ5VmFsdWVJbkJhc2U2NA=="
-                        },
-                        "ForAnyValue:BinaryEqualsIfExists": {
-                            "kms:EncryptionContext:key": "QmluYXJ5VmFsdWVJbkJhc2U2NA=="
-                        },
-                        "ForAllValues:BinaryEqualsIfExists": {
                             "kms:EncryptionContext:key": "QmluYXJ5VmFsdWVJbkJhc2U2NA=="
                         },
                     },
@@ -256,9 +250,15 @@ class TestIdentityPolicies(TestCase):
         self.assertListEqual(errs, [])
 
     def test_binary_equals_unknown_operator(self):
-        """A BinaryEquals name IAM does not define is still rejected"""
+        """BinaryEquals IfExists variants and unknown names are rejected"""
         validator = CfnTemplateValidator()
 
+        rejected = [
+            "BinaryNotEquals",
+            "BinaryEqualsIfExists",
+            "ForAnyValue:BinaryEqualsIfExists",
+            "ForAllValues:BinaryEqualsIfExists",
+        ]
         policy = {
             "Version": "2012-10-17",
             "Statement": [
@@ -267,9 +267,10 @@ class TestIdentityPolicies(TestCase):
                     "Action": "kms:Decrypt",
                     "Resource": "*",
                     "Condition": {
-                        "BinaryNotEquals": {
+                        op: {
                             "kms:EncryptionContext:key": "QmluYXJ5VmFsdWVJbkJhc2U2NA=="
                         }
+                        for op in rejected
                     },
                 }
             ],
@@ -280,11 +281,13 @@ class TestIdentityPolicies(TestCase):
                 validator=validator, policy=policy, schema={}, policy_type=None
             )
         )
-        self.assertEqual(len(errs), 1, errs)
-        self.assertTrue(errs[0].message.startswith("'BinaryNotEquals' does not match"))
-        self.assertListEqual(
-            list(errs[0].path), ["Statement", 0, "Condition", "BinaryNotEquals"]
-        )
+        self.assertEqual(len(errs), len(rejected), errs)
+        errs_by_op = {list(err.path)[-1]: err for err in errs}
+        self.assertEqual(set(errs_by_op), set(rejected))
+        for op in rejected:
+            err = errs_by_op[op]
+            self.assertTrue(err.message.startswith(f"'{op}' does not match"), err)
+            self.assertListEqual(list(err.path), ["Statement", 0, "Condition", op])
 
     def test_duplicate_sid(self):
         validator = CfnTemplateValidator()
