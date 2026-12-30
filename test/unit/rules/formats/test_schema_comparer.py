@@ -149,6 +149,32 @@ from cfnlint.rules.formats._schema_comparer import compare_schemas
                 "['foo', 'bar'] format is incompatible",
             ),
         ),
+        (
+            "strict ipv4 network matches non-strict destination",
+            {"format": "ipv4-network"},
+            {"format": "ipv4-network-non-strict"},
+            None,
+        ),
+        (
+            "strict ipv6 network matches non-strict anyOf destination",
+            {"format": "ipv6-network"},
+            {
+                "anyOf": [
+                    {"format": "ipv4-network-non-strict"},
+                    {"format": "ipv6-network-non-strict"},
+                ]
+            },
+            None,
+        ),
+        (
+            "non-strict ipv4 network does not match strict destination",
+            {"format": "ipv4-network-non-strict"},
+            {"format": "ipv4-network"},
+            ValidationError(
+                "'ipv4-network-non-strict' format is incompatible "
+                "with formats ['ipv4-network']",
+            ),
+        ),
     ],
 )
 def test_schema_comparer(name, source, destination, expected):

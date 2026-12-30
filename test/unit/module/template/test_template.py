@@ -136,6 +136,29 @@ ElasticLoadBalancer -> MyEC2Instance [key=0, source_paths="[\\"Properties\\", \\
             valid_ref_count, len(refs)
         )
 
+    def test_get_valid_refs_skips_non_mappings(self):
+        """Parameters, Resources and resources that are not mappings are skipped"""
+        bucket = {"Type": "AWS::S3::Bucket"}
+        templates = [
+            {"Parameters": ["Env"], "Resources": {"Bucket": bucket}},
+            {"Parameters": "Env", "Resources": {"Bucket": bucket}},
+            {"Resources": {"Foo": "bar", "Bucket": bucket}},
+            {
+                "Resources": {
+                    "Fn::ForEach::Buckets": ["Id", ["A"], {}],
+                    "Bucket": bucket,
+                }
+            },
+        ]
+        for template in templates:
+            with self.subTest(template=template):
+                refs = Template("test.yaml", template).get_valid_refs()
+                self.assertEqual(refs["Bucket"]["Type"], "AWS::S3::Bucket")
+                self.assertNotIn("Foo", refs)
+
+        refs = Template("test.yaml", {"Resources": ["Bucket"]}).get_valid_refs()
+        self.assertNotIn("Bucket", refs)
+
     def test_conditions_return_object_success(self):
         """Test condition object response and nested IFs"""
         template = [
@@ -517,6 +540,52 @@ ElasticLoadBalancer -> MyEC2Instance [key=0, source_paths="[\\"Properties\\", \\
         )
         # a condition the template does not define is not provably always true
         self.assertFalse(template.conditions.is_always_true("NoSuchCondition"))
+
+    def test_is_resource_available_empty_condition(self):
+        """CloudFormation accepts an empty string Condition and creates
+        the resource, so it is always available"""
+        temp_obj = convert_dict(
+            {
+                "Conditions": {
+                    "IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]},
+                },
+                "Resources": {
+                    "EmptyTopic": {
+                        "Condition": "",
+                        "Type": "AWS::SNS::Topic",
+                    },
+                    "RegionTopic": {
+                        "Condition": "IsUsEast1",
+                        "Type": "AWS::SNS::Topic",
+                    },
+                    "DependentTopic": {
+                        "Type": "AWS::SNS::Topic",
+                    },
+                    "EmptyDependentTopic": {
+                        "Condition": "",
+                        "Type": "AWS::SNS::Topic",
+                    },
+                },
+            }
+        )
+        template = Template("test.yaml", temp_obj)
+        # a resource with an empty string Condition is always available
+        self.assertEqual(
+            template.is_resource_available(
+                ["Resources", "DependentTopic", "DependsOn"],
+                "EmptyTopic",
+            ),
+            [],
+        )
+        # an empty string Condition on the path does not hide a real
+        # condition on the resource being referenced
+        self.assertEqual(
+            template.is_resource_available(
+                ["Resources", "EmptyDependentTopic", "DependsOn"],
+                "RegionTopic",
+            ),
+            [{"IsUsEast1": False}],
+        )
 
     def test_get_conditions_from_path(self):
         """Test is resource available"""
@@ -1332,6 +1401,44 @@ ElasticLoadBalancer -> MyEC2Instance [key=0, source_paths="[\\"Properties\\", \\
             template.template.get("Resources", {}), ["Resources"]
         )
         self.assertEqual(results, [{"Object": {}, "Scenario": None}])
+
+    def test_get_value_from_scenario_deeply_nested_list(self):
+        """Deeply nested lists resolve in linear time.
+
+        Regression test: the list branch of get_value called itself twice
+        per item (once for the None check, once for the append), so the
+        work doubled at every nesting level and a list nested 25 deep
+        took tens of seconds.
+        """
+        template = Template("test.yaml", {"Resources": {}})
+
+        nested = "leaf"
+        for _ in range(25):
+            nested = f"[{nested}]"
+        obj = cfn_yaml.loads(f"Tags: {nested}\n")
+
+        result = template.get_value_from_scenario(obj, {})
+        self.assertEqual(result, obj)
+
+        # AWS::NoValue items are still dropped from lists
+        obj = cfn_yaml.loads("Tags: [a, {Ref: AWS::NoValue}, b]\n")
+        result = template.get_value_from_scenario(obj, {})
+        self.assertEqual(result, {"Tags": ["a", "b"]})
+
+    def test_get_object_without_nested_conditions_deeply_nested(self):
+        """Deeply nested dicts and lists resolve in linear time.
+
+        Regression test: the dict and list branches of get_value called
+        itself twice per item, doubling the work at every nesting level.
+        """
+        template = Template("test.yaml", {"Resources": {}})
+
+        nested = "leaf"
+        for _ in range(25):
+            nested = {"Key": [nested]}
+
+        results = template.get_object_without_nested_conditions(nested, ["Resources"])
+        self.assertEqual(results, [{"Object": nested, "Scenario": None}])
 
     def test_get_condition_scenarios_below_path(self):
         """Test Getting condition names in an object/list"""

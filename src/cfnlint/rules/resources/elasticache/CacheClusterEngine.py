@@ -5,7 +5,11 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
+from typing import Any
+
 import cfnlint.data.schemas.extensions.aws_elasticache_cachecluster
+from cfnlint.helpers import lowercase_engine
+from cfnlint.jsonschema import ValidationResult, Validator
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema, SchemaDetails
 
 
@@ -26,4 +30,19 @@ class CacheClusterEngine(CfnLintJsonSchema):
                 filename="engine_version.json",
             ),
             all_matches=True,
+        )
+
+    def validate(
+        self, validator: Validator, keywords: Any, instance: Any, schema: dict[str, Any]
+    ) -> ValidationResult:
+        if not validator.is_type(instance, "object"):
+            return
+
+        # ElastiCache accepts engine names regardless of case (for
+        # example "Memcached") and reports them in lowercase, so
+        # normalise before comparing against the lowercase enum and
+        # the per-engine EngineVersion checks. This mirrors the RDS
+        # engine rules.
+        yield from super().validate(
+            validator, keywords, lowercase_engine(instance), schema
         )

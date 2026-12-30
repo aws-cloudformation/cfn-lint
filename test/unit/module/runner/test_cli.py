@@ -5,6 +5,10 @@ SPDX-License-Identifier: MIT-0
 
 import json
 import logging
+import os
+import subprocess
+import sys
+import tempfile
 from io import StringIO
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import patch
@@ -268,6 +272,23 @@ class TestCli(BaseTestCase):
 
     @patch("fileinput.input")
     @patch("sys.stdin.isatty")
+    def test_templates_with_stdin_dash(self, mock_isatty, mock_fileinput):
+        template = {"Resources": {"Bucket": {"Type": "AWS::S3::Bucket"}}}
+
+        mock_fileinput.return_value = StringIO(format_json_string(template))
+        mock_isatty.return_value = False
+
+        self.assertIsNone(ConfigMixIn(["-"]).templates)
+
+        runner = Runner(ConfigMixIn(["-"]))
+
+        with self.assertRaises(SystemExit) as e:
+            runner.cli()
+
+        self.assertEqual(e.exception.code, 0)
+
+    @patch("fileinput.input")
+    @patch("sys.stdin.isatty")
     def test_templates_with_stdin_with_bad_syntax(self, mock_isatty, mock_fileinput):
         template = "{"
 
@@ -295,6 +316,69 @@ class TestCli(BaseTestCase):
                 with self.assertRaises(SystemExit):
                     main()
                 mock_print.assert_called_once_with("Invalid key 'bad'")
+
+    def test_output_file_is_written_as_utf8(self):
+        # The locale encoding is ASCII on Linux and the ANSI code page on
+        # Windows here, so the output file must not depend on it.
+        with tempfile.TemporaryDirectory() as tmp:
+            template = os.path.join(tmp, "template.yaml")
+            output = os.path.join(tmp, "output.txt")
+            with open(template, "w", encoding="utf-8") as f:
+                f.write(
+                    "Resources:\n"
+                    "  Bucket:\n"
+                    "    Type: AWS::S3::Bucket\n"
+                    "    Properties:\n"
+                    "      BucketName: \u4e2d\u6587\U0001f680\n"
+                )
+            env = dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "from cfnlint.runner import main; main()",
+                    "--format",
+                    "parseable",
+                    "--output-file",
+                    output,
+                    template,
+                ],
+                capture_output=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            with open(output, encoding="utf-8") as f:
+                self.assertIn("'\u4e2d\u6587\U0001f680' does not match", f.read())
+
+    def test_output_file_created_when_no_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "output.txt")
+            config = ConfigMixIn(["--output-file", output])
+            runner = Runner(config)
+
+            with self.assertRaises(SystemExit) as e:
+                runner._cli_output([])
+
+            self.assertEqual(e.exception.code, 0)
+            self.assertTrue(os.path.exists(output))
+            with open(output, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "")
+
+    def test_output_file_truncated_when_no_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "output.txt")
+            with open(output, "w", encoding="utf-8") as f:
+                f.write("stale output\n")
+            config = ConfigMixIn(["--output-file", output])
+            runner = Runner(config)
+
+            with self.assertRaises(SystemExit) as e:
+                runner._cli_output([])
+
+            self.assertEqual(e.exception.code, 0)
+            with open(output, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "")
 
 
 class TestMainOverrideSpec(BaseTestCase):
@@ -364,6 +448,22 @@ class TestRunnerTemplatesNotFound(BaseTestCase):
         self.assertEqual(
             report[0]["Message"], f"{self.glob} could not be processed by glob.glob"
         )
+
+    def test_cli_pretty_exits_two_with_a_formatted_match(self):
+        # The pretty footer re-reads config.templates, which raises again
+        # for an unresolvable glob. That must not turn the E0003 report
+        # into an uncaught traceback (see issue #4967).
+        runner = Runner(ConfigMixIn(["--template", self.glob, "--format", "pretty"]))
+
+        with patch("sys.stdout", new_callable=StringIO) as mock_stdout:
+            with self.assertRaises(SystemExit) as e:
+                runner.cli()
+
+        self.assertEqual(e.exception.code, 2)
+        output = mock_stdout.getvalue()
+        self.assertIn("E0003", output)
+        self.assertIn(f"{self.glob} could not be processed by glob.glob", output)
+        self.assertIn("Cfn-lint scanned 0 templates", output)
 
     def test_cli_honors_non_zero_exit_code_none(self):
         runner = Runner(

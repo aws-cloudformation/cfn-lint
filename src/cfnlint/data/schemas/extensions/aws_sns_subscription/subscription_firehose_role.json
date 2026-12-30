@@ -1,0 +1,36 @@
+{
+ "allOf": [
+  {
+   "if": {
+    "properties": {
+     "Protocol": {
+      "const": "firehose"
+     }
+    },
+    "required": [
+     "Protocol"
+    ]
+   },
+   "then": {
+    "required": [
+     "SubscriptionRoleArn"
+    ]
+   }
+  },
+  {
+   "properties": {
+    "Subscription": {
+     "items": {
+      "properties": {
+       "Protocol": {
+        "not": {
+         "const": "firehose"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}

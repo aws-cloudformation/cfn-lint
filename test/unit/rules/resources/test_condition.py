@@ -51,6 +51,11 @@ def context(cfn):
             [],
         ),
         (
+            "Empty condition is accepted",
+            "",
+            [],
+        ),
+        (
             "Invalid condition",
             "IsProduction",
             [

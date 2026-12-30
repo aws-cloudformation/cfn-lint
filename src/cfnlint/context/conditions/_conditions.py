@@ -7,13 +7,13 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Iterator, TypeGuard
+from typing import TYPE_CHECKING, Any, Iterable, Iterator, TypeGuard
 
 from sympy import Not, Or, Symbol
 from sympy.assumptions.cnf import EncodedCNF
 from sympy.logic.inference import satisfiable
 
-from cfnlint.conditions._utils import add_equivalence, get_hash
+from cfnlint.conditions._utils import add_equivalence, equals_string, get_hash
 from cfnlint.context.conditions._condition import Condition
 from cfnlint.context.conditions._equals import Equal
 from cfnlint.context.conditions._utils import (
@@ -76,18 +76,25 @@ def _find_in_map_true_values(
     else:
         return None
 
-    if not all(isinstance(v, str) for v in lookups.values()):
+    # CloudFormation compares Fn::Equals operands as strings, so a boolean
+    # or numeric mapping value is read through equals_string: true matches
+    # the literal "true" (and a boolean true literal, which
+    # EqualParameter.create_from_instance has already normalised the same
+    # way).  A list or dict value cannot be compared that way, so such a
+    # mapping stays unreadable.  This mirrors the conditions solver, which
+    # relates the same Fn::FindInMap lookups for the rules that use it.
+    if not all(isinstance(v, (str, int, float, bool)) for v in lookups.values()):
         return None
 
     return get_hash({"Ref": ref}), frozenset(
-        k for k, v in lookups.items() if v == value
+        k for k, v in lookups.items() if equals_string(v) == value
     )
 
 
 def _true_values(
     equal: Equal, mappings: dict[str, Any]
 ) -> list[tuple[str, frozenset[str]]]:
-    """Return, for each expression an Fn::Equals compares to a string, the
+    """Return, for each expression an Fn::Equals compares to a literal, the
     hash of the expression and the values of it that make the Fn::Equals
     true.  A Fn::FindInMap keyed by a Ref also yields the Ref."""
     if not isinstance(equal.left.instance, str):
@@ -96,9 +103,10 @@ def _true_values(
         return []
     results = [(equal.right.hash, frozenset([equal.left.instance]))]
     fn_k, fn_v = is_function(equal.right.instance)
-    # equal.instance[0] is the operand as written; left.instance is the
-    # string form, which turns a YAML true into "True".
-    if fn_k == "Fn::FindInMap" and isinstance(equal.instance[0], str):
+    # left.instance is the literal in the string form CloudFormation
+    # compares (equals_string, so a YAML true is "true"), whether the
+    # literal was written as a string, a boolean, or a number.
+    if fn_k == "Fn::FindInMap":
         found = _find_in_map_true_values(fn_v, mappings, equal.left.instance)
         if found is not None:
             results.append(found)
@@ -153,8 +161,18 @@ def _add_value_constraints(
     one variable, which means "the reference has one of these values".  At
     most one variable is true, at least one is true when the reference is a
     parameter with AllowedValues, and each Fn::Equals is true exactly when
-    one of its values' variables is."""
-    domain = set(allowed or ()).union(*(values for _, values in members))
+    one of its values' variables is.
+
+    When the reference is a parameter with AllowedValues the domain is
+    those values only: CloudFormation rejects any other value before
+    creating anything, so a value outside AllowedValues can never make an
+    Fn::Equals true.  Including it would leave a comparison against a
+    disallowed value satisfiable, and rules would keep validating the
+    Fn::If branch or resource that only that value could reach."""
+    if allowed is not None:
+        domain = set(allowed)
+    else:
+        domain = set().union(*(values for _, values in members))
     classes: dict[tuple[int, ...], None] = {}
     for value in sorted(domain):
         signature = tuple(n for n, (_, values) in enumerate(members) if value in values)
@@ -369,7 +387,9 @@ class Conditions:
             return True
         return self._is_satisfiable(self._hard_pins | {(name, value)})
 
-    def _build_conditions(self, conditions: set[str]) -> Iterator["Conditions"]:
+    def _build_conditions(
+        self, conditions: set[str], truncated: list[bool] | None = None
+    ) -> Iterator["Conditions"]:
         """Yield up to ``_max_scenarios`` satisfiable scenarios.
 
         Conditions are pinned one at a time, True before False, so scenarios
@@ -379,7 +399,7 @@ class Conditions:
         first scenario is found within two pins per condition, and the search
         stops after ``_max_pin_attempts`` pins.
         """
-        names = list(conditions)
+        names = sorted(conditions)
         yielded = 0
         attempts = 0
 
@@ -395,6 +415,8 @@ class Conditions:
                 # this is fail safe to limit the maximum number of responses
                 # and the pins tried to find them
                 if yielded >= self._max_scenarios or attempts >= self._max_pin_attempts:
+                    if truncated is not None and not truncated:
+                        truncated.append(True)
                     return
                 attempts += 1
                 try:
@@ -409,6 +431,27 @@ class Conditions:
                 yield from scenarios(i + 1, scenario)
 
         yield from scenarios(0, self)
+
+    def resolve_scenarios(
+        self,
+        instance: Any,
+        context: "Context",
+        conditions: Iterable[str],
+        truncated: list[bool] | None = None,
+    ) -> Iterator[tuple[Any, "Conditions"]]:
+        """Yield ``(resolved_instance, scenario)`` for up to ``_max_scenarios``
+        satisfiable assignments of ``conditions``, in sorted name order.
+        """
+        for scenario in self._build_conditions(set(conditions), truncated=truncated):
+            yield (
+                build_instance_from_scenario(
+                    instance,
+                    scenario.status,
+                    is_root=True,
+                    context=context,
+                ),
+                scenario,
+            )
 
     def evolve_from_instance(
         self, instance: Any, context: "Context"
