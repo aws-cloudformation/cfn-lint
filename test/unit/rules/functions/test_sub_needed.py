@@ -5,6 +5,8 @@ SPDX-License-Identifier: MIT-0
 
 from test.unit.rules import BaseRuleTestCase
 
+import pytest
+
 from cfnlint import ConfigMixIn
 from cfnlint.rules.functions.SubNeeded import SubNeeded  # pylint: disable=E0401
 from cfnlint.template import Template
@@ -198,3 +200,46 @@ class TestSubNeeded(BaseRuleTestCase):
                 cfn,
             )
         )
+
+
+@pytest.mark.parametrize(
+    "name,template,expected",
+    [
+        (
+            "Resource is a string",
+            {
+                "Resources": {
+                    "Foo": "bar",
+                    "Bucket": {
+                        "Type": "AWS::S3::Bucket",
+                        "Properties": {"BucketName": "${Bucket}"},
+                    },
+                }
+            },
+            1,
+        ),
+        (
+            "Parameters is a list",
+            {
+                "Parameters": ["Env"],
+                "Resources": {
+                    "Bucket": {
+                        "Type": "AWS::S3::Bucket",
+                        "Properties": {"BucketName": "${Bucket}"},
+                    },
+                },
+            },
+            1,
+        ),
+        (
+            "Resources is a list",
+            {"Resources": ["Bucket"]},
+            0,
+        ),
+    ],
+    indirect=["template"],
+)
+def test_non_mapping_sections(name, template, expected, cfn):
+    errs = SubNeeded().match(cfn)
+
+    assert len(errs) == expected, f"Test {name!r} got {errs!r}"
