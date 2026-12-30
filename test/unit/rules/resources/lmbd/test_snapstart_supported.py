@@ -253,6 +253,22 @@ def rule():
             False,
             [],
         ),
+        (
+            "Non-object properties string",
+            "foo",
+            ["us-east-1"],
+            True,
+            False,
+            [],
+        ),
+        (
+            "Non-object properties None",
+            None,
+            ["us-east-1"],
+            True,
+            False,
+            [],
+        ),
     ],
 )
 def test_validate(

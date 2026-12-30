@@ -31,11 +31,16 @@ class RecordSetName(CfnLintKeyword):
     def validate(
         self, validator: Validator, keywords: Any, instance: Any, schema: dict[str, Any]
     ) -> ValidationResult:
+        if not validator.is_type(instance, "object"):
+            return
+
         property_sets = validator.cfn.get_object_without_conditions(
             instance, ["Name", "HostedZoneName"]
         )
         for property_set in property_sets:
             props = property_set.get("Object")
+            if not validator.is_type(props, "object"):
+                continue
             name = props.get("Name", None)
             hz_name = props.get("HostedZoneName", None)
             if isinstance(name, str) and isinstance(hz_name, str):

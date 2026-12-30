@@ -28,6 +28,9 @@ class ResourceType(CfnLintKeyword):
         )
 
     def validate(self, validator: Validator, keywords: Any, instance: Any, schema: Any):
+        if not validator.is_type(instance, "object"):
+            return
+
         resource_type = instance.get("Type")
         if not validator.is_type(resource_type, "string"):
             return

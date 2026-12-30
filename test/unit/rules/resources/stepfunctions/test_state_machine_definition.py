@@ -27,6 +27,72 @@ def rule():
 @pytest.mark.parametrize(
     "name,instance,expected",
     [
+        ("Non-object properties", "foo", []),
+        ("None properties", None, []),
+        (
+            "Non-object DefinitionString JSON array",
+            {"DefinitionString": "[]"},
+            [
+                ValidationError(
+                    "[] is not of type 'object'",
+                    rule=StateMachineDefinition(),
+                    validator="type",
+                    schema_path=deque(["type"]),
+                    path=deque(["DefinitionString"]),
+                ),
+            ],
+        ),
+        (
+            "Non-object Definition list",
+            {"Definition": ["foo"]},
+            [
+                ValidationError(
+                    "['foo'] is not of type 'object'",
+                    rule=StateMachineDefinition(),
+                    validator="type",
+                    schema_path=deque(["type"]),
+                    path=deque(["Definition"]),
+                ),
+            ],
+        ),
+        (
+            "Non-object Parallel branch",
+            {
+                "Definition": {
+                    "StartAt": "P",
+                    "States": {
+                        "P": {
+                            "Type": "Parallel",
+                            "Branches": ["foo"],
+                            "End": True,
+                        }
+                    },
+                }
+            },
+            [
+                ValidationError(
+                    "'foo' is not of type 'object'",
+                    rule=StateMachineDefinition(),
+                    validator="type",
+                    schema_path=deque(
+                        [
+                            "properties",
+                            "States",
+                            "patternProperties",
+                            "^.{1,80}$",
+                            "allOf",
+                            2,
+                            "then",
+                            "properties",
+                            "Branches",
+                            "items",
+                            "type",
+                        ]
+                    ),
+                    path=deque(["Definition", "States", "P", "Branches", 0]),
+                ),
+            ],
+        ),
         (
             "Valid string json",
             {

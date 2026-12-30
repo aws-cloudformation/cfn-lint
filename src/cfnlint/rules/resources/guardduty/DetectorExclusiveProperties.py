@@ -32,6 +32,9 @@ class DetectorExclusiveProperties(CfnLintJsonSchema):
     def validate(
         self, validator: Validator, _: Any, instance: Any, schema: dict[str, Any]
     ) -> ValidationResult:
+        if not validator.is_type(instance, "object"):
+            return
+
         if "DataSources" in instance and "Features" in instance:
             yield ValidationError(
                 "Both 'DataSources' and 'Features' were provided. "

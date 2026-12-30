@@ -89,11 +89,16 @@ class SnapStartSupported(CfnLintKeyword):
     def validate(
         self, validator: Validator, _, instance: Any, schema: dict[str, Any]
     ) -> ValidationResult:
+        if not validator.is_type(instance, "object"):
+            return
+
         for scenario in validator.cfn.get_object_without_conditions(
             instance,
             ["Runtime", "SnapStart"],
         ):
             props = scenario.get("Object")
+            if not validator.is_type(props, "object"):
+                continue
 
             runtime = props.get("Runtime")
             snap_start = props.get("SnapStart")

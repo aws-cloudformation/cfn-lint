@@ -48,6 +48,16 @@ def rule():
             0,
             None,
         ),
+        (
+            "foo",
+            0,
+            None,
+        ),
+        (
+            None,
+            0,
+            None,
+        ),
         # Invalid cases - should trigger the rule
         (
             {

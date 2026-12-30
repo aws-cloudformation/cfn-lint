@@ -42,6 +42,9 @@ class UpdateReplacePolicyDeletionPolicy(CfnLintJsonSchema):
     def validate(
         self, validator: Validator, keywords: Any, instance: Any, schema: dict[str, Any]
     ) -> ValidationResult:
+        if not validator.is_type(instance, "object"):
+            return
+
         resource_type = instance.get("Type")
         if resource_type in [
             "AWS::Lambda::Version",

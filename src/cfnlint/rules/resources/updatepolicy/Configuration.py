@@ -32,6 +32,9 @@ class Configuration(CfnLintJsonSchema):
         )
 
     def validate(self, validator: Validator, keywords: Any, instance: Any, schema: Any):
+        if not validator.is_type(instance, "object"):
+            return
+
         # Fn::Select declares an all_types output, so the generic output-type
         # check (see #4641) treats it as object-compatible. CloudFormation,
         # however, rejects a bare Fn::Select here ("Expected an object") unless

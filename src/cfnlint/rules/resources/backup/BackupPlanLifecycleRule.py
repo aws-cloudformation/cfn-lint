@@ -38,6 +38,9 @@ class BackupPlanLifecycleRule(CfnLintKeyword):
     def validate(
         self, validator: Validator, uI: Any, instance: Any, schema: dict[str, Any]
     ) -> ValidationResult:
+        if not validator.is_type(instance, "object"):
+            return
+
         delete_after_days = instance.get("DeleteAfterDays")
         move_to_cold_storage_after_days = instance.get("MoveToColdStorageAfterDays")
 
