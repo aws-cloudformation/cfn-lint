@@ -388,6 +388,139 @@ def _results(rule, validator, instance):
                 )
             ],
         ),
+        pytest.param(
+            {
+                "Fn::If": [
+                    "UseAction",
+                    _stages(_action({"Value": "#{missing.key}"})),
+                    {"Ref": "AWS::NoValue"},
+                ]
+            },
+            [
+                (
+                    "'missing' is not the 'Namespace' of any action in this "
+                    "pipeline (in '#{missing.key}')",
+                    _BASE_PATH
+                    + ["Fn::If", 1, 0, "Actions", 0, "Configuration", "Value"],
+                )
+            ],
+            id="absent-stages-branch-keeps-present-branch-finding",
+        ),
+        pytest.param(
+            [
+                {
+                    "Fn::If": [
+                        "UseAction",
+                        {"Ref": "AWS::NoValue"},
+                        {"Actions": [_action({"Value": "#{missing.key}"})]},
+                    ]
+                }
+            ],
+            [
+                (
+                    "'missing' is not the 'Namespace' of any action in this "
+                    "pipeline (in '#{missing.key}')",
+                    _BASE_PATH
+                    + [0, "Fn::If", 2, "Actions", 0, "Configuration", "Value"],
+                )
+            ],
+            id="absent-stage-branch-keeps-present-branch-finding",
+        ),
+        pytest.param(
+            [
+                {
+                    "Actions": {
+                        "Fn::If": [
+                            "UseAction",
+                            {"Ref": "AWS::NoValue"},
+                            [_action({"Value": "#{missing.key}"})],
+                        ]
+                    }
+                }
+            ],
+            [
+                (
+                    "'missing' is not the 'Namespace' of any action in this "
+                    "pipeline (in '#{missing.key}')",
+                    _BASE_PATH
+                    + [0, "Actions", "Fn::If", 2, 0, "Configuration", "Value"],
+                )
+            ],
+            id="absent-actions-branch-keeps-present-branch-finding",
+        ),
+        pytest.param(
+            _stages(_action({"Value": "#{missing.key}"})) + [{"Name": "Incomplete"}],
+            [],
+            id="stage-without-actions-suppresses-pipeline-finding",
+        ),
+        pytest.param(
+            _stages(_action({"Value": {"Fn::Sub": "${AWS::Region}/#{missing.key}"}})),
+            [
+                (
+                    "'missing' is not the 'Namespace' of any action in this "
+                    "pipeline (in '#{missing.key}')",
+                    _BASE_PATH + [0, "Actions", 0, "Configuration", "Value", "Fn::Sub"],
+                )
+            ],
+            id="scalar-sub-reports-missing-namespace",
+        ),
+        pytest.param(
+            _stages(
+                _action(
+                    {
+                        "Value": {
+                            "Fn::Join": [
+                                "-",
+                                [
+                                    {"Fn::Sub": "${AWS::Region}/#{hidden.key}"},
+                                    "#{missing.key}",
+                                ],
+                            ]
+                        }
+                    }
+                )
+            ),
+            [
+                (
+                    "'missing' is not the 'Namespace' of any action in this "
+                    "pipeline (in '#{missing.key}')",
+                    _BASE_PATH
+                    + [0, "Actions", 0, "Configuration", "Value", "Fn::Join", 1, 1],
+                )
+            ],
+            id="join-skips-nonliteral-part-and-checks-literal-part",
+        ),
+        pytest.param(
+            _stages(
+                _action(
+                    {
+                        "Value": {
+                            "Fn::If": [
+                                "UseAction",
+                                {"Ref": "AWS::NoValue"},
+                                "#{missing.key}",
+                            ]
+                        },
+                        "Count": 3,
+                        "Other": "#{other.key}",
+                    }
+                )
+            ),
+            [
+                (
+                    "'missing' is not the 'Namespace' of any action in this "
+                    "pipeline (in '#{missing.key}')",
+                    _BASE_PATH
+                    + [0, "Actions", 0, "Configuration", "Value", "Fn::If", 2],
+                ),
+                (
+                    "'other' is not the 'Namespace' of any action in this "
+                    "pipeline (in '#{other.key}')",
+                    _BASE_PATH + [0, "Actions", 0, "Configuration", "Other"],
+                ),
+            ],
+            id="absent-and-numeric-configuration-values-are-skipped",
+        ),
         (
             [
                 {"Actions": [_action({"Value": "#{Missing.output}"})]},
@@ -498,6 +631,32 @@ def _results(rule, validator, instance):
 )
 def test_validate(instance, expected, rule, validator):
     assert _results(rule, validator, instance) == expected
+
+
+@pytest.mark.parametrize(
+    "path",
+    [{"path": deque(_BASE_PATH)}],
+    indirect=True,
+)
+@pytest.mark.parametrize(
+    "malformed_function",
+    [
+        pytest.param({"Fn::Sub": []}, id="empty-sub-arguments"),
+        pytest.param({"Fn::Join": ["#{delimiter.key}"]}, id="join-without-parts"),
+        pytest.param({"Fn::Join": ["", "#{nonlist.key}"]}, id="nonlist-join-parts"),
+    ],
+)
+def test_malformed_function_keeps_sibling_finding(malformed_function, rule, validator):
+    instance = _stages(
+        _action({"Malformed": malformed_function, "Literal": "#{visible.key}"})
+    )
+    assert _results(rule, validator, instance) == [
+        (
+            "'visible' is not the 'Namespace' of any action in this pipeline "
+            "(in '#{visible.key}')",
+            _BASE_PATH + [0, "Actions", 0, "Configuration", "Literal"],
+        )
+    ]
 
 
 @pytest.mark.parametrize(
