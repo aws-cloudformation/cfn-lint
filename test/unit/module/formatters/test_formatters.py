@@ -290,6 +290,41 @@ class TestFormatters(BaseTestCase):
         self.assertTrue(found_w1020)
         self.assertTrue(found_e3012)
 
+    def test_junit_formatter_matches_without_used_rules(self):
+        """Test JUnit Formatter includes matches when rules.used_rules is empty"""
+        formatter = JUnitFormatter()
+
+        self.rules._used_rules = {}
+        parse_match = Match(
+            linenumber=1,
+            columnnumber=1,
+            linenumberend=1,
+            columnnumberend=1,
+            filename=self.filename,
+            rule=self.rules["E0000"],
+            message="Error parsing template",
+        )
+        s = formatter.print_matches([parse_match], self.rules, self.config)
+        root = ET.fromstring(s)
+
+        self.assertEqual(root.tag, "testsuites")
+        self.assertEqual(root[0].tag, "testsuite")
+        self.assertEqual(root[0].attrib["failures"], "1")
+
+        found_e0000 = False
+        name_e0000 = f"{parse_match.rule.id} {parse_match.rule.shortdesc}"
+        name_e1029 = "E1029 Sub is required if a variable is used in a string"
+        for child in root[0]:
+            self.assertEqual(child.tag, "testcase")
+            if child.attrib["name"] == name_e0000:
+                self.assertEqual(child[0].tag, "failure")
+                found_e0000 = True
+            if child.attrib["name"] == name_e1029:
+                self.assertEqual(child[0].tag, "skipped")
+                self.assertEqual(child[0].attrib["type"], "skipped")
+
+        self.assertTrue(found_e0000)
+
     def test_sarif_formatter(self):
         """Test the SARIF formatter"""
         formatter = SARIFFormatter()
