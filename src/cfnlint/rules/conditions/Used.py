@@ -18,7 +18,7 @@ class Used(CloudFormationLintRule):
     tags = ["conditions"]
 
     def match(self, cfn: Template) -> RuleMatches:
-        matches = []
+        matches: RuleMatches = []
         ref_conditions = []
 
         conditions = cfn.template.get("Conditions", {})
