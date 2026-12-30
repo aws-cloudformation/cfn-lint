@@ -351,6 +351,35 @@ class TestCli(BaseTestCase):
             with open(output, encoding="utf-8") as f:
                 self.assertIn("'\u4e2d\u6587\U0001f680' does not match", f.read())
 
+    def test_output_file_created_when_no_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "output.txt")
+            config = ConfigMixIn(["--output-file", output])
+            runner = Runner(config)
+
+            with self.assertRaises(SystemExit) as e:
+                runner._cli_output([])
+
+            self.assertEqual(e.exception.code, 0)
+            self.assertTrue(os.path.exists(output))
+            with open(output, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "")
+
+    def test_output_file_truncated_when_no_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "output.txt")
+            with open(output, "w", encoding="utf-8") as f:
+                f.write("stale output\n")
+            config = ConfigMixIn(["--output-file", output])
+            runner = Runner(config)
+
+            with self.assertRaises(SystemExit) as e:
+                runner._cli_output([])
+
+            self.assertEqual(e.exception.code, 0)
+            with open(output, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "")
+
 
 class TestMainOverrideSpec(BaseTestCase):
     """main() turns a bad override spec into an exit code, not a traceback"""

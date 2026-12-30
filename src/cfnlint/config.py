@@ -1082,7 +1082,7 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
 
             all_filenames.extend(add_filenames)
 
-        return sorted(list(map(str, map(Path, all_filenames))))
+        return sorted({str(Path(filename)) for filename in all_filenames})
 
     @property
     def append_rules(self):
