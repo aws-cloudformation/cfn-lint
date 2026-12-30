@@ -47,8 +47,9 @@ class DbInstanceMariadbDomain(CfnLintJsonSchema):
         ):
             if err.schema is False:
                 # RDS accepts an empty Domain on mariadb and creates the
-                # instance, so an empty string is not a finding
-                if err.instance == "":
+                # instance, so an empty string is not a finding. A function
+                # that cfn-lint can't resolve may also give an empty string.
+                if err.instance == "" or isinstance(err.instance, dict):
                     continue
                 err.message = (
                     f"{err.path[0]!r} is not supported when 'Engine' is 'mariadb'"

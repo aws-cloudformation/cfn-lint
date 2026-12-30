@@ -75,6 +75,18 @@ def _err(name):
             [],
         ),
         (
+            {"Engine": "mariadb", "Domain": {"Ref": "Domain"}},
+            [],
+        ),
+        (
+            {
+                "Engine": "mariadb",
+                "Domain": {"Fn::GetAtt": ["Directory", "Id"]},
+                "DomainDnsIps": {"Fn::Split": [",", {"Ref": "DnsIps"}]},
+            },
+            [],
+        ),
+        (
             {"Engine": "mariadb", "DomainDnsIps": []},
             [_err("DomainDnsIps")],
         ),
@@ -89,7 +101,7 @@ def _err(name):
         (
             {
                 "Engine": "MariaDB",
-                "Domain": {"Ref": "Domain"},
+                "Domain": "d-1234567890",
             },
             [_err("Domain")],
         ),
