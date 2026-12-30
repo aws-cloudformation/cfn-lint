@@ -7,7 +7,7 @@ import logging
 
 import pytest
 
-from cfnlint.schema._schema import Schema
+from cfnlint.schema._schema import _NON_STRICT_NETWORK_TYPES, Schema
 
 LOGGER = logging.getLogger("cfnlint.schema.manager")
 LOGGER.disabled = True
@@ -314,3 +314,78 @@ def test_servicecatalog_cloudformation_schema(resource_servicecatalog_schema):
         "ProvisionedProductId",
     ]
     assert schema.get_atts["Outputs.Example"] == "/properties/CfnLintStringType"
+
+
+def _cidr_schema(type_name):
+    return {
+        "definitions": {
+            "Entry": {
+                "properties": {
+                    "Cidr": {
+                        "anyOf": [
+                            {"format": "ipv4-network"},
+                            {"format": "ipv6-network"},
+                        ],
+                        "type": "string",
+                    }
+                },
+                "type": "object",
+            }
+        },
+        "properties": {
+            "CidrBlock": {"format": "ipv4-network", "type": "string"},
+            "Ipv6CidrBlock": {"format": "ipv6-network", "type": "string"},
+        },
+        "typeName": type_name,
+    }
+
+
+@pytest.mark.parametrize(
+    "type_name",
+    [
+        "AWS::EC2::ClientVpnRoute",
+        "AWS::EC2::IPAMPool",
+        "AWS::EC2::PrefixList",
+        "AWS::EC2::TransitGatewayMeteringPolicyEntry",
+        "AWS::EC2::TransitGatewayRoute",
+        "AWS::EC2::TrafficMirrorFilterRule",
+        "AWS::EC2::VPNConnectionRoute",
+        "AWS::Route53::CidrCollection",
+    ],
+)
+def test_other_types_keep_strict_formats(type_name):
+    # Only the types verified to canonicalise host bits are relaxed.
+    schema = Schema(schema=_cidr_schema(type_name))
+    entry = schema.schema["definitions"]["Entry"]["properties"]["Cidr"]
+    assert entry["anyOf"] == [
+        {"format": "ipv4-network"},
+        {"format": "ipv6-network"},
+    ]
+    assert schema.schema["properties"]["CidrBlock"]["format"] == "ipv4-network"
+
+
+def test_non_string_format_property_is_ignored():
+    schema = Schema(
+        schema={
+            "typeName": "AWS::EC2::VPC",
+            "properties": {"format": {"type": "string"}},
+        }
+    )
+    assert schema.schema["properties"]["format"] == {"type": "string"}
+
+
+@pytest.mark.parametrize("type_name", sorted(_NON_STRICT_NETWORK_TYPES))
+def test_canonicalising_types_get_non_strict_formats(type_name):
+    schema = Schema(schema=_cidr_schema(type_name))
+    assert (
+        schema.schema["properties"]["CidrBlock"]["format"] == "ipv4-network-non-strict"
+    )
+    assert (
+        schema.schema["properties"]["Ipv6CidrBlock"]["format"]
+        == "ipv6-network-non-strict"
+    )
+    entry = schema.schema["definitions"]["Entry"]["properties"]["Cidr"]
+    assert entry["anyOf"] == [
+        {"format": "ipv4-network-non-strict"},
+        {"format": "ipv6-network-non-strict"},
+    ]

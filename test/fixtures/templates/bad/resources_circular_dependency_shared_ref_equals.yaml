@@ -1,0 +1,28 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  P:
+    Type: String
+    Default: x
+  Q:
+    Type: String
+    Default: x
+  R:
+    Type: String
+    Default: x
+Conditions:
+  PEqQ: !Equals [!Ref P, !Ref Q]
+  QEqR: !Equals [!Ref Q, !Ref R]
+Resources:
+  A:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags:
+        - Key: k0
+          Value: !If [PEqQ, !Ref B, plain]
+  B:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags:
+        - Key: k0
+          Value: !If [QEqR, !GetAtt A.Arn, plain]

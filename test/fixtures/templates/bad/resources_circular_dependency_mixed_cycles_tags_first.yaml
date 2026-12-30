@@ -1,0 +1,31 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Same template as resources_circular_dependency_mixed_cycles.yaml
+  with Tags listed above RedrivePolicy. Which cycle the graph search
+  finds first depends on edge order, so both orders must report the
+  same cycles: QueueA/QueueC in every region, plus QueueA/QueueB in
+  us-east-1.
+Conditions:
+  IsUsEast1: !Equals [!Ref "AWS::Region", us-east-1]
+Resources:
+  QueueA:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags:
+        - Key: peer
+          Value: !GetAtt QueueC.QueueName
+      RedrivePolicy: !If
+        - IsUsEast1
+        - deadLetterTargetArn: !GetAtt QueueB.Arn
+          maxReceiveCount: 3
+        - !Ref "AWS::NoValue"
+  QueueB:
+    Type: AWS::SQS::Queue
+    Condition: IsUsEast1
+    Properties:
+      QueueName: !Sub "${QueueA.QueueName}-dlq"
+  QueueC:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${QueueA.QueueName}-c"

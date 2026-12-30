@@ -11,7 +11,7 @@ import pytest
 from cfnlint.context.context import Resource, _init_resources
 from cfnlint.match import Match
 from cfnlint.rules.errors.parse import ParseError
-from cfnlint.schema import AttributeDict
+from cfnlint.schema import AttributeDict, ResourceNotFoundError
 
 
 @pytest.mark.parametrize(
@@ -159,6 +159,53 @@ def test_nested_stacks(name, instance, filename, decode_results, expected_getatt
         assert expected_getatts == resource.get_atts(region), (
             f"{name!r} test got {resource.get_atts(region)}"
         )
+
+
+def test_sam_webfunction_getatts():
+    """A SAM WebFunction resolves GetAtts against the generated
+    Lambda WebFunction, which keeps the same logical ID. See
+    https://github.com/aws-cloudformation/cfn-lint/issues/5013
+    """
+    region = "us-east-1"
+    resource = Resource({"Type": "AWS::Serverless::WebFunction"})
+
+    expected = AttributeDict(
+        {
+            "FunctionArn": "/properties/FunctionArn",
+            "State": "/properties/State",
+            "StateReason": "/properties/StateReason",
+            "CreatedAt": "/properties/CreatedAt",
+            "UpdatedAt": "/properties/UpdatedAt",
+        }
+    )
+
+    assert expected == resource.get_atts(region), (
+        f"WebFunction GetAtts got {resource.get_atts(region)!r}"
+    )
+
+
+def test_sam_webfunction_getatts_missing_generated_schema():
+    """No attributes, and no error, when the generated type has no schema."""
+    resource = Resource({"Type": "AWS::Serverless::WebFunction"})
+
+    with patch(
+        "cfnlint.context.context.PROVIDER_SCHEMA_MANAGER.get_type_getatts",
+        side_effect=[
+            AttributeDict({}),
+            ResourceNotFoundError("AWS::Lambda::WebFunction", "us-east-1"),
+        ],
+    ):
+        assert resource.get_atts("us-east-1") == AttributeDict({})
+
+
+def test_attributes_type():
+    """The attributes of a SAM WebFunction come from the generated
+    Lambda WebFunction, while other types use their own schema."""
+    assert (
+        Resource({"Type": "AWS::Serverless::WebFunction"}).attributes_type
+        == "AWS::Lambda::WebFunction"
+    )
+    assert Resource({"Type": "AWS::S3::Bucket"}).attributes_type == "AWS::S3::Bucket"
 
 
 @pytest.mark.parametrize(
