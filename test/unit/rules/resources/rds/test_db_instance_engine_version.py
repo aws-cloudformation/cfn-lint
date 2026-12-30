@@ -170,3 +170,11 @@ def test_validate_shipped_schema(instance, expected_paths, validator):
     errs = list(DbInstanceEngineVersion().validate(validator, "", instance, {}))
     assert [err.path for err in errs] == expected_paths, f"Got {errs}"
     assert all(err.validator == "enum" for err in errs)
+
+
+def test_validate_does_not_change_instance(rule, validator):
+    instance = {"Engine": "MySQL"}
+    list(rule.validate(validator, "", instance, {}))
+
+    # The instance is the template, so a change would affect the rules run after
+    assert instance == {"Engine": "MySQL"}
