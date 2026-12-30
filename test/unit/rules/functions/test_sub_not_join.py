@@ -90,6 +90,36 @@ def template():
                 )
             ],
         ),
+        (
+            "Malformed Fn::Join with empty list",
+            {"Fn::Join": []},
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Malformed Fn::Join with single empty string element",
+            {"Fn::Join": [""]},
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Malformed Fn::Join with None value",
+            {"Fn::Join": None},
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Malformed Fn::Join with non-list value",
+            {"Fn::Join": 123},
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Malformed Fn::Join with empty string value",
+            {"Fn::Join": ""},
+            {"type": "string"},
+            [],
+        ),
     ],
 )
 def test_validate(name, instance, schema, expected, rule, validator):
