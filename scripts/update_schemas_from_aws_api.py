@@ -685,9 +685,7 @@ def sagemaker_api():
                     "enum": sorted(
                         value
                         for value in set(values["enum"]) | instance_types
-                        if not value.startswith(
-                            _RETIRED_SAGEMAKER_INSTANCE_PREFIXES
-                        )
+                        if not value.startswith(_RETIRED_SAGEMAKER_INSTANCE_PREFIXES)
                     )
                 }
                 for region, values in schema.items()
