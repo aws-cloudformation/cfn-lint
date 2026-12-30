@@ -191,7 +191,10 @@ def rule():
                 "Function": {
                     "FileSystemConfigs": [
                         {
-                            "Arn": "arn:aws:elasticfilesystem:us-east-1:123456789012:access-point/fsap-0123456789abcdef0",
+                            "Arn": (
+                                "arn:aws:elasticfilesystem:us-east-1:123456789012"
+                                ":access-point/fsap-0123456789abcdef0"
+                            ),
                             "LocalMountPath": "/mnt/efs",
                             "Foo": "bar",
                         }
@@ -209,7 +212,10 @@ def rule():
                 "Function": {
                     "FileSystemConfigs": [
                         {
-                            "Arn": "arn:aws:elasticfilesystem:us-east-1:123456789012:access-point/fsap-0123456789abcdef0",
+                            "Arn": (
+                                "arn:aws:elasticfilesystem:us-east-1:123456789012"
+                                ":access-point/fsap-0123456789abcdef0"
+                            ),
                         }
                     ]
                 }
