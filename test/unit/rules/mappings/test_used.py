@@ -43,3 +43,23 @@ class TestUsedMappings(BaseRuleTestCase):
                 },
             )
             self.assertEqual(rule.match(cfn), [])
+
+    def test_empty_findinmap_list(self):
+        """Test empty Fn::FindInMap list does not raise"""
+        rule = Used()
+        cfn = Template(
+            "",
+            {
+                "AWSTemplateFormatVersion": "2010-09-09",
+                "Mappings": {"MyMap": {"Key": {"SubKey": "Value"}}},
+                "Resources": {
+                    "MyResource": {
+                        "Type": "AWS::S3::Bucket",
+                        "Properties": {"BucketName": {"Fn::FindInMap": []}},
+                    }
+                },
+            },
+        )
+        matches = rule.match(cfn)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0].path, ["Mappings", "MyMap"])
