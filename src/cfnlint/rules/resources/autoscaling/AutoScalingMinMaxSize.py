@@ -14,9 +14,10 @@ from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema, Schema
 
 class AutoScalingMinMaxSize(CfnLintJsonSchema):
     id = "E3706"
-    shortdesc = "MaxSize must be greater than or equal to MinSize"
+    shortdesc = "DesiredCapacity must be between MinSize and MaxSize"
     description = (
-        "Validates that AutoScaling group MaxSize is greater than or equal to MinSize"
+        "Validates that AutoScaling group MaxSize is greater than or equal to "
+        "MinSize and DesiredCapacity is between MinSize and MaxSize"
     )
     source_url = "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-simple-step.html"
     tags = ["resources", "autoscaling"]

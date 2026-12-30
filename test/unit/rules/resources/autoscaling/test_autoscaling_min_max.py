@@ -72,6 +72,94 @@ def context(cfn):
             {"MinSize": {"Ref": "Param"}, "MaxSize": "10"},
             [],
         ),
+        (
+            "Valid - DesiredCapacity within MinSize and MaxSize",
+            {"MinSize": "1", "MaxSize": "10", "DesiredCapacity": "5"},
+            [],
+        ),
+        (
+            "Valid - DesiredCapacity equal to MinSize and MaxSize",
+            {"MinSize": "5", "MaxSize": "5", "DesiredCapacity": "5"},
+            [],
+        ),
+        (
+            "Invalid - DesiredCapacity greater than MaxSize",
+            {"MinSize": "1", "MaxSize": "3", "DesiredCapacity": "5"},
+            [
+                ValidationError(
+                    "'5' is greater than the maximum of 3",
+                    path=deque(["DesiredCapacity"]),
+                    rule=AutoScalingMinMaxSize(),
+                    validator="maximum",
+                    schema_path=deque(
+                        [
+                            "cfnGather",
+                            "schema",
+                            "properties",
+                            "this",
+                            "properties",
+                            "DesiredCapacity",
+                            "maximum",
+                        ]
+                    ),
+                ),
+            ],
+        ),
+        (
+            "Invalid - DesiredCapacity less than MinSize",
+            {"MinSize": "3", "MaxSize": "10", "DesiredCapacity": "1"},
+            [
+                ValidationError(
+                    "'1' is less than the minimum of 3",
+                    path=deque(["DesiredCapacity"]),
+                    rule=AutoScalingMinMaxSize(),
+                    validator="minimum",
+                    schema_path=deque(
+                        [
+                            "cfnGather",
+                            "schema",
+                            "properties",
+                            "this",
+                            "properties",
+                            "DesiredCapacity",
+                            "minimum",
+                        ]
+                    ),
+                ),
+            ],
+        ),
+        (
+            "Valid - non-numeric DesiredCapacity skipped",
+            {
+                "MinSize": "1",
+                "MaxSize": "10",
+                "DesiredCapacity": {"Ref": "Param"},
+            },
+            [],
+        ),
+        (
+            "Invalid - DesiredCapacity greater than MaxSize without MinSize",
+            {"MaxSize": "3", "DesiredCapacity": "5"},
+            [
+                ValidationError(
+                    "'5' is greater than the maximum of 3",
+                    path=deque(["DesiredCapacity"]),
+                    rule=AutoScalingMinMaxSize(),
+                    validator="maximum",
+                    schema_path=deque(
+                        [
+                            "cfnGather",
+                            "schema",
+                            "properties",
+                            "this",
+                            "properties",
+                            "DesiredCapacity",
+                            "maximum",
+                        ]
+                    ),
+                ),
+            ],
+        ),
     ],
 )
 def test_validate(name, instance, expected, rule, context, cfn):
