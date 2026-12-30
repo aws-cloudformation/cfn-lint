@@ -1,0 +1,51 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Qualifier:
+    Type: String
+    Default: $LATEST
+  IsProd:
+    Type: String
+    AllowedValues: ["true", "false"]
+Conditions:
+  Prod: !Equals [!Ref IsProd, "true"]
+Resources:
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Role: arn:aws:iam::123456789012:role/lambda
+      Runtime: python3.12
+      Handler: index.handler
+      Code:
+        ZipFile: "def handler(event, context): return 1"
+  UrlLatest:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: AWS_IAM
+      TargetFunctionArn: !Ref Function
+      Qualifier: $LATEST
+  UrlIf:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: AWS_IAM
+      TargetFunctionArn: !Ref Function
+      Qualifier: !If [Prod, live, $LATEST]
+  UrlRef:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: AWS_IAM
+      TargetFunctionArn: !Ref Function
+      Qualifier: !Ref Qualifier
+  UrlSub:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: AWS_IAM
+      TargetFunctionArn: !Ref Function
+      Qualifier: !Sub "$LATEST"
+  # The $LATEST branch can't be reached under the resource Condition, so no W3710
+  UrlConditionalIf:
+    Type: AWS::Lambda::Url
+    Condition: Prod
+    Properties:
+      AuthType: AWS_IAM
+      TargetFunctionArn: !Ref Function
+      Qualifier: !If [Prod, live, $LATEST]
