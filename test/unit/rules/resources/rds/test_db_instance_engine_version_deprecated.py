@@ -94,6 +94,34 @@ def schema():
                 )
             ],
         ),
+        (
+            # RDS accepts engine names regardless of case
+            {"Engine": "Postgres", "EngineVersion": "16.11"},
+            [],
+        ),
+        (
+            {"Engine": "Postgres", "EngineVersion": "16.1"},
+            [
+                ValidationError(
+                    (
+                        "Engine version '16.1' for engine 'postgres' is "
+                        "deprecated and cannot be used to create new RDS DB instances"
+                    ),
+                    rule=DbInstanceEngineVersionDeprecated(),
+                    path=deque([]),
+                    schema_path=deque(["allOf", 0, "then"]),
+                    validator=None,
+                )
+            ],
+        ),
+        (
+            {"Engine": "Postgres"},
+            [],
+        ),
+        (
+            [],
+            [],
+        ),
     ],
 )
 def test_validate(instance, expected, rule, validator, schema):
