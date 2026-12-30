@@ -35,6 +35,17 @@ def rule():
             [],
         ),
         (
+            "SnapStart is not an object",
+            {
+                "Runtime": "java17",
+                "SnapStart": "PublishedVersions",
+            },
+            ["us-east-1"],
+            True,
+            False,
+            [],
+        ),
+        (
             "SnapStart enabled with ref for runtime",
             {
                 "Runtime": {"Ref": "Runtime"},

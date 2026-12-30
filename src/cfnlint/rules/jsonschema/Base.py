@@ -146,10 +146,11 @@ class BaseJsonSchema(CloudFormationLintRule):
         all_validators = self._get_validators()
         if validators:
             all_validators.update(validators)
-        return validator.extend(validators=all_validators)(schema=schema).evolve(
+        # Pass cfn, context and resolver in directly so the validator
+        # does not build defaults that would be replaced right away
+        return validator.extend(validators=all_validators)(  # type: ignore[call-arg]
+            schema=schema,
             cfn=validator.cfn,
             context=context,
-            resolver=RefResolver.from_schema(
-                schema,
-            ),
+            resolver=RefResolver.from_schema(schema),
         )

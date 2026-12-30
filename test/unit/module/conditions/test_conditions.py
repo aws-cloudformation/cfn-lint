@@ -461,6 +461,71 @@ class TestConditions(TestCase):
                 {"NonExistentCondition": True}, {"Environment": "dev"}
             )
 
+    def test_satisfiable_with_static_equals(self):
+        """The status of a condition with a static Fn::Equals is decided
+        by the solver, whatever parameter values are given"""
+        template = decode_str(
+            """
+        Parameters:
+          Toggle:
+            Type: String
+        Mappings:
+          Settings:
+            Current:
+              Mode: standard
+        Conditions:
+          IsExtended: !Equals [extended, !FindInMap [Settings, Current, Mode]]
+          IsStandard: !Equals [standard, !FindInMap [Settings, Current, Mode]]
+          IsLiteral: !Equals [extended, standard]
+          IsNotExtended: !Not [!Condition IsExtended]
+          IsExtendedAndOn: !And
+            - !Equals [extended, !FindInMap [Settings, Current, Mode]]
+            - !Equals [!Ref Toggle, "on"]
+          IsExtendedOrOn: !Or
+            - !Equals [extended, !FindInMap [Settings, Current, Mode]]
+            - !Equals [!Ref Toggle, "on"]
+        """
+        )[0]
+
+        cfn = Template("", template)
+
+        def statuses(name, parameter_values):
+            return [
+                status
+                for status in (True, False)
+                if cfn.conditions.satisfiable({name: status}, parameter_values)
+            ]
+
+        region = {"AWS::Region": "us-east-1"}
+        for name, expected in (
+            ("IsExtended", [False]),
+            ("IsStandard", [True]),
+            ("IsLiteral", [False]),
+            ("IsNotExtended", [True]),
+            ("IsExtendedAndOn", [False]),
+            # Toggle decides the Fn::Or, and it has no value here
+            ("IsExtendedOrOn", [True, False]),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(statuses(name, region), expected)
+
+        for name, toggle, expected in (
+            ("IsExtendedAndOn", "on", [False]),
+            ("IsExtendedOrOn", "on", [True]),
+            ("IsExtendedOrOn", "off", [False]),
+        ):
+            with self.subTest(name=name, toggle=toggle):
+                self.assertEqual(statuses(name, {"Toggle": toggle}), expected)
+
+        self.assertTrue(
+            cfn.conditions.satisfiable(
+                {"IsExtended": False, "IsStandard": True}, region
+            )
+        )
+        self.assertFalse(
+            cfn.conditions.satisfiable({"IsExtended": True, "IsStandard": True}, region)
+        )
+
     def test_satisfiable_answers_each_question_once(self):
         """Repeated satisfiable questions reuse the first answer"""
         template = decode_str(

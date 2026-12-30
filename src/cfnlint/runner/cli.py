@@ -161,14 +161,11 @@ class Runner:
         formatter = get_formatter(self.config)
         matches.sort(key=lambda x: (x.filename, x.linenumber, x.rule.id))
         output = formatter.print_matches(matches, self.rules, config=self.config)
-        if output:
-            if self.config.output_file:
-                with open(
-                    self.config.output_file, "w", encoding="utf-8"
-                ) as output_file:
-                    output_file.write(output)
-            else:
-                print(output)
+        if self.config.output_file:
+            with open(self.config.output_file, "w", encoding="utf-8") as output_file:
+                output_file.write(output or "")
+        elif output:
+            print(output)
 
         self._exit(matches)
 

@@ -41,7 +41,8 @@ class Used(CloudFormationLintRule):
         subs = []
         for subtree in subtrees:
             if isinstance(subtree[-1], list):
-                subs.extend(cfn.get_sub_parameters(subtree[-1][0]))
+                if subtree[-1]:
+                    subs.extend(cfn.get_sub_parameters(subtree[-1][0]))
             elif isinstance(subtree[-1], str):
                 subs.extend(cfn.get_sub_parameters(subtree[-1]))
 
