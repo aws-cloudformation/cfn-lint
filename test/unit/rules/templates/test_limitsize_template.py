@@ -184,7 +184,9 @@ class TestTemplateLimitSize(BaseRuleTestCase):
 def _write_template(path, size):
     """Write a template file of exactly `size` bytes"""
     body = "Resources:\n  Topic:\n    Type: AWS::SNS::Topic\n# "
-    path.write_text(body + "x" * (size - len(body)), encoding="utf-8")
+    # write_bytes, not write_text: text mode turns each "\n" into "\r\n" on
+    # Windows and the file would be larger than `size`
+    path.write_bytes((body + "x" * (size - len(body))).encode("utf-8"))
     assert path.stat().st_size == size
 
     return str(path)
