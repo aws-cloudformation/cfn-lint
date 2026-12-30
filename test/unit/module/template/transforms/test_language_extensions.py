@@ -1876,9 +1876,7 @@ class TestReplaceStringParams(TestCase):
             (True, r"^\d+$"),
         )
         self.assertEqual(
-            transform._replace_string_params(
-                "path=${Path}", {"Path": r"C:\app\new\1"}
-            ),
+            transform._replace_string_params("path=${Path}", {"Path": r"C:\app\new\1"}),
             (True, r"path=C:\app\new\1"),
         )
         self.assertEqual(
