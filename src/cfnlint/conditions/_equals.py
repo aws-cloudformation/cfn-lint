@@ -12,7 +12,7 @@ from typing import Any, Mapping, Tuple
 from sympy import Symbol
 from sympy.logic.boolalg import BooleanFalse, BooleanTrue
 
-from cfnlint.conditions._utils import get_hash
+from cfnlint.conditions._utils import equals_string, get_hash
 from cfnlint.helpers import is_function
 
 LOGGER = logging.getLogger(__name__)
@@ -40,6 +40,11 @@ class EqualParameter:
         if isinstance(__o, str):
             return self.hash == __o
         return self.hash == __o.hash
+
+    @property
+    def value(self) -> dict:
+        """The operand as written in the template"""
+        return self._value
 
     @property
     def satisfiable(self) -> bool:
@@ -99,7 +104,7 @@ class Equal:
     def _init_parameter(self, parameter: dict[str, Any] | str) -> EqualParameter | str:
         if isinstance(parameter, dict):
             return EqualParameter(parameter)
-        return str(parameter)
+        return equals_string(parameter)
 
     @property
     def is_static(self) -> bool | None:
