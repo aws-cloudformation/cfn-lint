@@ -77,11 +77,16 @@ def _find_in_map_true_values(
     else:
         return None
 
-    if not all(isinstance(v, str) for v in lookups.values()):
+    # CloudFormation compares Fn::Equals operands as strings, so a boolean
+    # or numeric mapping value is read through equals_string: true matches
+    # the literal "true" (and a boolean true literal, which _init_parameter
+    # has already normalised the same way).  A list or dict value cannot be
+    # compared that way, so such a mapping stays unreadable.
+    if not all(isinstance(v, (str, int, float, bool)) for v in lookups.values()):
         return None
 
     return get_hash({"Ref": ref}), frozenset(
-        k for k, v in lookups.items() if v == value
+        k for k, v in lookups.items() if equals_string(v) == value
     )
 
 
@@ -169,7 +174,12 @@ class Conditions:
             ):
                 found = mappings
                 for key in keys:
-                    found = found.get(key) if isinstance(found, dict) else None
+                    # A transform can set any key of the level it sits in,
+                    # so a level holding Fn::Transform is not read.
+                    if not isinstance(found, dict) or "Fn::Transform" in found:
+                        found = None
+                        break
+                    found = found.get(key)
                 if isinstance(found, (str, int, float, bool)):
                     return found
             return value
@@ -692,7 +702,17 @@ class Conditions:
                 raise UnknownSatisfisfaction(
                     f"Can't resolve satisfaction for {condition_name!r}"
                 )
-            for c_equals in self._conditions[condition_name].equals:
+            condition = self._conditions[condition_name]
+            # A static Fn::Equals is true or false whatever the parameter
+            # values are, so the status of a condition that has one always
+            # goes to the solver.
+            if any(c_equals.is_static is not None for c_equals in condition.equals):
+                at_least_one_param_found = True
+                if opt:
+                    cnf.add_prop(condition.build_true_cnf(self._solver_params))
+                else:
+                    cnf.add_prop(condition.build_false_cnf(self._solver_params))
+            for c_equals in condition.equals:
                 found_params = {}
                 for param, value in parameter_values.items():
                     ref_hash = get_hash({"Ref": param})

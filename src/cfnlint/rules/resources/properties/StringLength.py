@@ -43,8 +43,9 @@ class StringLength(CloudFormationLintRule):
                     if k == "Fn::Sub":
                         if isinstance(v, str):
                             return self._fix_sub_string(v)
-                        if isinstance(v, list):
+                        if isinstance(v, list) and v and isinstance(v[0], str):
                             return self._fix_sub_string(v[0])
+                        return ""
                     else:
                         return ""
                 else:
@@ -98,7 +99,11 @@ class StringLength(CloudFormationLintRule):
                     yield from self.maxLength(
                         validator, mL, self._fix_sub_string(value), schema
                     )
-                elif isinstance(value, list) and len(value) == 2:
+                elif (
+                    isinstance(value, list)
+                    and len(value) == 2
+                    and isinstance(value[0], str)
+                ):
                     yield from self.maxLength(
                         validator, mL, self._fix_sub_string(value[0]), schema
                     )
@@ -133,7 +138,11 @@ class StringLength(CloudFormationLintRule):
                     yield from self.minLength(
                         validator, mL, self._fix_sub_string(value), schema
                     )
-                elif isinstance(value, list) and len(value) == 2:
+                elif (
+                    isinstance(value, list)
+                    and len(value) == 2
+                    and isinstance(value[0], str)
+                ):
                     yield from self.minLength(
                         validator, mL, self._fix_sub_string(value[0]), schema
                     )
