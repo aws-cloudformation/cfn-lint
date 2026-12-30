@@ -30,6 +30,8 @@ LOGGER = logging.getLogger("cfnlint")
 
 _DEFAULT_RULESDIR = os.path.join(os.path.dirname(__file__), "rules")
 
+_CLI_OR_USER_CONFIG_ONLY_KEYS = ("append_rules", "output_file")
+
 
 def configure_logging(debug_logging, info_logging):
     ch = logging.StreamHandler()
@@ -155,6 +157,7 @@ class ConfigFileArgs:
             project_config = self._read_config(self._project_config_file)
             LOGGER.debug("Validating Project CFNLINTRC")
             self.validate_config(project_config, self.schema)
+            self._check_cli_or_user_only_keys(project_config)
 
             LOGGER.debug("User configuration loaded as")
             LOGGER.debug("%s", user_config)
@@ -163,6 +166,20 @@ class ConfigFileArgs:
 
             LOGGER.debug("Merging configurations...")
             self.file_args = self.merge_config(user_config, project_config)
+
+    def _check_cli_or_user_only_keys(self, project_config):
+        if not isinstance(project_config, dict):
+            return
+        keys = [k for k in _CLI_OR_USER_CONFIG_ONLY_KEYS if k in project_config]
+        if keys:
+            raise ConfigFileError(
+                (
+                    f"{', '.join(repr(k) for k in keys)} cannot be set in "
+                    f"{self._project_config_file}; set it with a CLI flag, "
+                    "--config-file, or ~/.cfnlintrc"
+                ),
+                None,
+            )
 
     def validate_config(self, config, schema):
         """Validate configuration against schema
@@ -348,9 +365,8 @@ class RuleConfigurationAction(argparse.Action):
         configs = comma_separated_arg(string)
         results = {}
         for config in configs:
-            rule_id = config.split(":")[0]
-            config_name = config.split(":")[1].split("=")[0]
-            config_value = config.split(":")[1].split("=")[1]
+            rule_id, rest = config.split(":", 1)
+            config_name, config_value = rest.split("=", 1)
             if rule_id not in results:
                 results[rule_id] = {}
             results[rule_id][config_name] = config_value
@@ -785,13 +801,11 @@ def _merge_configs(
         return merged_list
 
     elif isinstance(cli_value, dict):
-        merged_dict = cli_value.copy()
-        if isinstance(template_value, dict):
-            merged_dict.update(template_value)
-        if isinstance(file_value, dict):
-            merged_dict.update(file_value)
-        if isinstance(manual_value, dict):
-            merged_dict.update(manual_value)
+        # later values win, so go from the lowest priority to the highest
+        merged_dict: dict[Any, Any] = {}
+        for value in (file_value, template_value, cli_value, manual_value):
+            if isinstance(value, dict):
+                merged_dict.update(value)
         return merged_dict
 
     return None
@@ -1025,6 +1039,10 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
 
         if isinstance(filenames, str):
             filenames = [filenames]
+
+        # a single dash is the usual way to ask for standard input
+        if filenames == ["-"]:
+            return None
 
         ignore_templates = self._ignore_templates()
         all_filenames.extend(self._glob_filenames(filenames))

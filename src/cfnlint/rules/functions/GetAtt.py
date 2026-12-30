@@ -68,7 +68,7 @@ class GetAtt(BaseFn):
                 yield err
                 break
             else:
-                t = validator.context.resources[resource_name].type
+                t = validator.context.resources[resource_name].attributes_type
                 for (
                     regions,
                     schema,
