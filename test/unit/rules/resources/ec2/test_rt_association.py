@@ -143,3 +143,13 @@ def test_subnet_conditions(first, second, expected):
 def test_resource_condition(second, expected):
     template = _TEMPLATE.replace("  Second:\n", "  Second:\n    Condition: IsProd\n")
     assert _duplicates(template, "!Ref SubnetA", second) == expected
+
+
+def test_properties_not_an_object():
+    template = _TEMPLATE.replace("{first}", "!Ref SubnetA")
+    template = template[: template.index("  Second:\n")] + (
+        "  Second:\n"
+        "    Type: AWS::EC2::SubnetRouteTableAssociation\n"
+        "    Properties: []\n"
+    )
+    assert _duplicates(template, "", "") == []
