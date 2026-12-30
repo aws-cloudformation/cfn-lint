@@ -11,7 +11,7 @@ import logging
 import random
 import string
 from copy import deepcopy
-from typing import Any, Iterator, Mapping, MutableMapping, Tuple
+from typing import Any, Hashable, Iterator, Mapping, MutableMapping, Tuple
 
 import regex as re
 
@@ -393,22 +393,23 @@ class _ForEachValueFnFindInMap(_ForEachValue):
         if params is None:
             params = {}
         t_map = deepcopy(self._map)
+        mappings = cfn.template.get("Mappings")
+        if not isinstance(mappings, dict):
+            mappings = {}
         mapping = None
         try:
-            mapping = cfn.template.get("Mappings", {}).get(
-                t_map[0].value(cfn, params, only_params)
-            )
+            mapping = mappings.get(t_map[0].value(cfn, params, only_params))
         except Exception:  # pylint: disable=broad-exception-caught
-            if len(cfn.template.get("Mappings", {}).keys()) == 1:
-                mapping = cfn.template.get("Mappings", {}).get(
-                    list(cfn.template.get("Mappings", {}).keys())[0]
-                )
+            if len(mappings) == 1:
+                mapping = mappings.get(list(mappings.keys())[0])
+        if not isinstance(mapping, dict):
+            mapping = None
 
         try:
             if mapping is None and isinstance(
                 t_map[1].value(cfn, params, only_params), str
             ):
-                for k, v in cfn.template.get("Mappings", {}).items():
+                for k, v in mappings.items():
                     if isinstance(v, dict):
                         if t_map[1].value(cfn, params) in v:
                             t_map[0] = _ForEachValue.create(k)
@@ -421,7 +422,7 @@ class _ForEachValueFnFindInMap(_ForEachValue):
             if mapping is None and isinstance(
                 t_map[2].value(cfn, params, only_params), str
             ):
-                for m1, mv1 in cfn.template.get("Mappings", {}).items():
+                for m1, mv1 in mappings.items():
                     if isinstance(mv1, dict):
                         for k1, kv1 in mv1.items():
                             if isinstance(kv1, dict):
@@ -433,36 +434,44 @@ class _ForEachValueFnFindInMap(_ForEachValue):
         except _ResolveError:
             pass
 
-        if mapping:
+        if isinstance(mapping, dict):
             try:
                 t_map[1].value(cfn, params, only_params)
             except _ResolveError:
                 try:
                     t_map_2_value = t_map[2].value(cfn, params, only_params)
-                    max_length = -1
-                    for k, v in mapping.items():
-                        if isinstance(v, dict):
-                            if t_map_2_value in v:
-                                if (
-                                    isinstance(v[t_map_2_value], list)
-                                    and len(v[t_map_2_value]) <= max_length
-                                ):
-                                    continue
-                                if isinstance(t_map[1], _ForEachValueRef):
-                                    if t_map[1]._ref._value == "AWS::AccountId":
-                                        global _ACCOUNT_ID
-                                        _ACCOUNT_ID = k
-                                t_map[1] = _ForEachValue.create(k)
-                                if isinstance(v[t_map_2_value], list):
-                                    max_length = len(v[t_map_2_value])
+                    if isinstance(t_map_2_value, Hashable):
+                        max_length = -1
+                        for k, v in mapping.items():
+                            if isinstance(v, dict):
+                                if t_map_2_value in v:
+                                    if (
+                                        isinstance(v[t_map_2_value], list)
+                                        and len(v[t_map_2_value]) <= max_length
+                                    ):
+                                        continue
+                                    if isinstance(t_map[1], _ForEachValueRef):
+                                        if t_map[1]._ref._value == "AWS::AccountId":
+                                            global _ACCOUNT_ID
+                                            _ACCOUNT_ID = k
+                                    t_map[1] = _ForEachValue.create(k)
+                                    if isinstance(v[t_map_2_value], list):
+                                        max_length = len(v[t_map_2_value])
                 except _ResolveError:
                     pass
 
-        if mapping:
+        if isinstance(mapping, dict):
             try:
-                value = mapping.get(t_map[1].value(cfn, params, only_params), {}).get(
-                    t_map[2].value(cfn, params, only_params)
-                )
+                top_key = t_map[1].value(cfn, params, only_params)
+                second_key = t_map[2].value(cfn, params, only_params)
+                if not isinstance(top_key, Hashable) or not isinstance(
+                    second_key, Hashable
+                ):
+                    raise _ResolveError("Can't resolve Fn::FindInMap", self._obj)
+                second_map = mapping.get(top_key)
+                if not isinstance(second_map, dict):
+                    raise _ResolveError("Can't resolve Fn::FindInMap", self._obj)
+                value = second_map.get(second_key)
                 if value is None:
                     raise _ResolveError("Can't resolve Fn::FindInMap", self._obj)
                 return value
@@ -474,11 +483,16 @@ class _ForEachValueFnFindInMap(_ForEachValue):
                     if isinstance(
                         t_map[2], (_ForEachValueRef, _ForEachValueFnFindInMap)
                     ):
-                        for _, v in mapping.get(
-                            t_map[1].value(cfn, params, only_params), {}
-                        ).items():
-                            if isinstance(v, list):
-                                return v
+                        top_key = t_map[1].value(cfn, params, only_params)
+                        second_map = (
+                            mapping.get(top_key)
+                            if isinstance(top_key, Hashable)
+                            else None
+                        )
+                        if isinstance(second_map, dict):
+                            for _, v in second_map.items():
+                                if isinstance(v, list):
+                                    return v
                 except _ResolveError:
                     pass
                 raise _ResolveError("Can't resolve Fn::FindInMap", self._obj) from e
@@ -557,7 +571,11 @@ class _ForEachValueFnSplit(_ForEachValue):
     ) -> Any:
         delimiter = self._delimiter.value(cfn, params, only_params)
         source = self._source.value(cfn, params, only_params)
-        if not isinstance(delimiter, str) or not isinstance(source, str):
+        if (
+            not isinstance(delimiter, str)
+            or not delimiter
+            or not isinstance(source, str)
+        ):
             raise _ResolveError("Can't resolve Fn::Split", self._obj)
         return source.split(delimiter)
 

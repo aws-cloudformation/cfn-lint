@@ -1805,9 +1805,67 @@ class TestFnJoinSplit(TestCase):
             {"Fn::Join": [{"Ref": "AWS::NoValue"}, ["a"]]},
             {"Fn::Split": [",", {"Ref": "AWS::NoValue"}]},
             {"Fn::Split": [{"Ref": "AWS::NoValue"}, "a"]},
+            {"Fn::Split": ["", "a,b"]},
         ]:
             with self.assertRaises(_ResolveError):
                 _ForEachValue.create(obj).value(cfn)
+
+    def test_find_in_map_malformed_mappings_and_unhashable_keys(self):
+        cases = [
+            # Non-dict or null Mappings
+            (
+                {"Mappings": None},
+                {"Fn::FindInMap": ["Names", "Key", "Topics"]},
+            ),
+            (
+                {"Mappings": ["not-a-dict"]},
+                {"Fn::FindInMap": ["Names", "Key", "Topics"]},
+            ),
+            # Non-dict map entry
+            (
+                {"Mappings": {"Names": "not-a-dict"}},
+                {"Fn::FindInMap": ["Names", "Key", "Topics"]},
+            ),
+            # Null or non-dict second-level mapping entry
+            (
+                {"Mappings": {"Names": {"Key": None}}},
+                {"Fn::FindInMap": ["Names", "Key", "Topics"]},
+            ),
+            (
+                {"Mappings": {"Names": {"Key": "not-a-dict"}}},
+                {"Fn::FindInMap": ["Names", "Key", "Topics"]},
+            ),
+            # Unhashable top-level key
+            (
+                {"Mappings": {"Names": {"Key": {"Topics": ["A"]}}}},
+                {"Fn::FindInMap": ["Names", {"Fn::Split": [",", "a,b"]}, "Topics"]},
+            ),
+            # Unhashable second-level key (top-level key resolves)
+            (
+                {"Mappings": {"Names": {"Key": {"Topics": ["A"]}}}},
+                {"Fn::FindInMap": ["Names", "Key", {"Fn::Split": [",", "a,b"]}]},
+            ),
+            # Unhashable second-level key (top-level key fails to resolve)
+            (
+                {"Mappings": {"Names": {"Key": {"Topics": ["A"]}}}},
+                {
+                    "Fn::FindInMap": [
+                        "Names",
+                        {"Ref": "UnknownParam"},
+                        {"Fn::Split": [",", "a,b"]},
+                    ]
+                },
+            ),
+        ]
+        for tpl_dict, obj in cases:
+            with self.subTest(tpl_dict=tpl_dict, obj=obj):
+                cfn = Template(
+                    filename="",
+                    template=convert_dict(tpl_dict),
+                    regions=["us-east-1"],
+                )
+                with self.assertRaises(_ResolveError):
+                    _ForEachValue.create(obj).value(cfn)
 
 
 class TestReplaceStringParams(TestCase):
