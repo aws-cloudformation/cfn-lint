@@ -68,7 +68,8 @@ def rule():
             "AWS::SSM::Parameter::Value<Strng>",
             [
                 ValidationError(
-                    "'AWS::SSM::Parameter::Value<Strng>' has an unrecognized base type 'Strng'",
+                    "'AWS::SSM::Parameter::Value<Strng>' has an unrecognized "
+                    "base type 'Strng'",
                     rule=Types(),
                 )
             ],

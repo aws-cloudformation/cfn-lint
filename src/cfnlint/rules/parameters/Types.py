@@ -64,7 +64,9 @@ class Types(CfnLintKeyword):
             # rejected with "Unrecognized parameter type".
             base = instance
             while True:
-                if base.startswith("AWS::SSM::Parameter::Value<") and base.endswith(">"):
+                if base.startswith("AWS::SSM::Parameter::Value<") and base.endswith(
+                    ">"
+                ):
                     base = base[len("AWS::SSM::Parameter::Value<") : -1]
                 elif base.startswith("List<") and base.endswith(">"):
                     base = base[5:-1]
