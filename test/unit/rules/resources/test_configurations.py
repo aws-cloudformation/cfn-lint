@@ -158,6 +158,25 @@ class TestResourceConfiguration(BaseRuleTestCase):
         self.assertEqual(len(errors[0].path), 1)
         self.assertIn("my-func", errors[0].message)
 
+    def test_non_dict_error_instance_passes_through(self):
+        """Non-dict error instance does not crash the serverless check.
+
+        Covers the isinstance(err.instance, dict) guard: a forbidden
+        property with a scalar value (TargetType lambda with Port)
+        yields an additionalProperties error whose instance is the
+        scalar value, not a dict. Without the guard this raised
+        AttributeError, surfacing as E1101 instead of the E3681
+        finding. The error must pass through untouched.
+        """
+        err = ValidationError(
+            "Additional properties are not allowed ('Port' was unexpected)",
+            validator="additionalProperties",
+            path=deque(["TargetGroup", "Properties", "Port"]),
+            instance=443,
+        )
+
+        self.assertFalse(self.rule._is_serverless_additional_property(err))
+
     def test_non_additional_properties_error_passes_through(self):
         """Non-additionalProperties error on Serverless resource passes through.
 
@@ -384,6 +403,76 @@ class TestResourceConfiguration(BaseRuleTestCase):
         self.assertEqual(errors[0].rule.id, "E3001")
         self.assertEqual(errors[0].validator, "type")
         self.assertEqual(list(errors[0].path), ["Topic", "Description"])
+
+    def test_resource_level_version(self):
+        """A string resource-level Version is accepted on non-custom resources.
+
+        CloudFormation accepts, type-checks and then discards a string
+        resource-level Version on every resource type, the same as
+        Description, so it is valid CloudFormation and E3001 must not
+        fire. A non-string Version on a non-custom resource is still
+        rejected, and custom resources keep accepting Version.
+        """
+        validator = CfnTemplateValidator({})
+
+        errors = list(
+            self.rule.validate(
+                validator,
+                "cfnResources",
+                {
+                    "Topic": {
+                        "Type": "AWS::SNS::Topic",
+                        "Version": "1.0",
+                        "Properties": {},
+                    },
+                    "Policy": {
+                        "Type": "AWS::S3::BucketPolicy",
+                        "Version": "1.0",
+                        "Properties": {},
+                    },
+                },
+                {},
+            )
+        )
+
+        self.assertListEqual(errors, [], errors)
+
+        errors = list(
+            self.rule.validate(
+                validator,
+                "cfnResources",
+                {
+                    "Topic": {
+                        "Type": "AWS::SNS::Topic",
+                        "Version": 1,
+                        "Properties": {},
+                    }
+                },
+                {},
+            )
+        )
+
+        self.assertEqual(len(errors), 1)
+        self.assertEqual(errors[0].rule.id, "E3001")
+        self.assertEqual(errors[0].validator, "not")
+        self.assertEqual(list(errors[0].path), ["Topic"])
+
+        errors = list(
+            self.rule.validate(
+                validator,
+                "cfnResources",
+                {
+                    "Custom": {
+                        "Type": "Custom::Thing",
+                        "Version": 1,
+                        "Properties": {},
+                    }
+                },
+                {},
+            )
+        )
+
+        self.assertListEqual(errors, [], errors)
 
     def test_serverless_resource_level_description_no_warning(self):
         """A string resource-level Description on a SAM resource must not warn.
