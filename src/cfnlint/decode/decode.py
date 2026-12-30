@@ -5,12 +5,14 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
+import json
 import logging
 from json.decoder import JSONDecodeError
 from typing import Any, Callable, Dict, List, Tuple, Union
 
 from yaml import YAMLError
 from yaml.parser import ParserError
+from yaml.reader import ReaderError
 from yaml.scanner import ScannerError
 
 from cfnlint.decode import cfn_json, cfn_yaml
@@ -73,10 +75,39 @@ def _decode(
         )
     except cfn_yaml.CfnParseError as err:
         matches = err.matches
+        # The YAML reader rejects raw C1 control characters (U+007F to U+009F)
+        # before parsing. JSON allows them and CloudFormation accepts them, so
+        # try JSON. Anything that is not valid JSON keeps the original error.
+        # CloudFormation rejects U+FFFE and U+FFFF everywhere, so keep E0000.
+        # Only the first bad character is checked. A U+FFFE or U+FFFF after a
+        # C1 character decodes here and E1006 reports it.
+        cause = err.__cause__
+        if isinstance(cause, ReaderError) and cause.character not in (
+            0xFFFE,
+            0xFFFF,
+        ):
+            try:
+                template = json_f(payload)
+                matches = []
+            except Exception:  # pylint: disable=W0703
+                pass
     except ParserError as err:
         matches = [create_match_yaml_parser_error(err, filename)]
     except ScannerError as err:
-        if err.problem and (
+        if err.problem == "found invalid Unicode character escape code":
+            # LibYAML rejects \uD800 to \uDFFF escapes. JSON writes a character
+            # above U+FFFF as a pair of them, so try JSON. A template that is
+            # not valid JSON, or that holds a surrogate outside a pair (which
+            # cannot be encoded as UTF-8), keeps the original error.
+            matches = [create_match_yaml_parser_error(err, filename)]
+            try:
+                json_template = json_f(payload)
+                json.dumps(json_template, ensure_ascii=False).encode("UTF-8")
+                template = json_template
+                matches = []
+            except Exception:  # pylint: disable=W0703
+                pass
+        elif err.problem and (
             err.problem
             in [
                 "found character '\\t' that cannot start any token",

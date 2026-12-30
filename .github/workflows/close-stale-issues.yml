@@ -1,0 +1,46 @@
+name: Close stale issues
+
+on:
+  schedule:
+    - cron: "0 6 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/stale@4391f3da665fdf50b6810c1a66712fb9ba21aa93 # v11.0.0
+        with:
+          days-before-issue-stale: 60
+          days-before-issue-close: 14
+          # PRs go stale only while they wait on the author.
+          days-before-pr-stale: 30
+          days-before-pr-close: 14
+          only-pr-labels: response-requested
+          stale-pr-label: closing-soon
+          exempt-pr-labels: needs-triage,p0,p1,WIP
+          exempt-draft-pr: true
+          stale-pr-message: >
+            Thanks for this pull request. It has been waiting on changes for
+            30 days, so it will be closed in 14 days unless there is new
+            activity. Push an update or leave a comment to keep it open.
+          close-pr-message: >
+            Closing this pull request after 14 more days without activity.
+            Feel free to reopen it, or open a new one, when you have time to
+            pick it back up.
+          stale-issue-label: closing-soon
+          exempt-issue-labels: no-autoclose,bug,enhancement,pinned,security,p0,p1,p2,p3,help wanted,researching,investigating,needs-triage,feature-request,documentation
+          exempt-all-issue-assignees: true
+          exempt-all-issue-milestones: true
+          stale-issue-message: >
+            This issue has had no activity for 60 days. It will be closed in
+            14 days unless there is new activity.
+          close-issue-message: >
+            Closing this issue after 14 more days without activity. Please
+            open a new issue if the problem still occurs.

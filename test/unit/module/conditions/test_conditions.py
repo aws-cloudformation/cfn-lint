@@ -207,6 +207,68 @@ class TestConditions(TestCase):
             ],
         )
 
+    def test_shared_ref_equals_can_both_be_true(self):
+        """Two Equals that share a Ref operand can both be true"""
+        template = decode_str(
+            """
+        Parameters:
+          P:
+            Type: String
+            Default: x
+          Q:
+            Type: String
+            Default: x
+          R:
+            Type: String
+            Default: x
+        Conditions:
+          PEqQ: !Equals [!Ref P, !Ref Q]
+          QEqR: !Equals [!Ref Q, !Ref R]
+        """
+        )[0]
+
+        cfn = Template("", template)
+        self.assertEqual(len(cfn.conditions._conditions), 2)
+        self.assertListEqual(
+            list(cfn.conditions.build_scenarios({"PEqQ": None, "QEqR": None})),
+            [
+                {"PEqQ": True, "QEqR": True},
+                {"PEqQ": True, "QEqR": False},
+                {"PEqQ": False, "QEqR": True},
+                {"PEqQ": False, "QEqR": False},
+            ],
+        )
+
+    def test_region_equals_with_ref_can_both_be_true(self):
+        """An Equals against a literal and one against a Ref can both be true"""
+        template = decode_str(
+            """
+        Parameters:
+          HomeRegion:
+            Type: String
+            Default: us-east-1
+        Conditions:
+          IsUsEast1: !Equals [!Ref AWS::Region, "us-east-1"]
+          IsHomeRegion: !Equals [!Ref AWS::Region, !Ref HomeRegion]
+        """
+        )[0]
+
+        cfn = Template("", template)
+        self.assertEqual(len(cfn.conditions._conditions), 2)
+        self.assertListEqual(
+            list(
+                cfn.conditions.build_scenarios(
+                    {"IsUsEast1": None, "IsHomeRegion": None}
+                )
+            ),
+            [
+                {"IsUsEast1": True, "IsHomeRegion": True},
+                {"IsUsEast1": True, "IsHomeRegion": False},
+                {"IsUsEast1": False, "IsHomeRegion": True},
+                {"IsUsEast1": False, "IsHomeRegion": False},
+            ],
+        )
+
     def test_check_condition_region(self):
         """Regional based condition testing"""
         template = decode_str(
@@ -398,6 +460,71 @@ class TestConditions(TestCase):
             cfn.conditions.satisfiable(
                 {"NonExistentCondition": True}, {"Environment": "dev"}
             )
+
+    def test_satisfiable_with_static_equals(self):
+        """The status of a condition with a static Fn::Equals is decided
+        by the solver, whatever parameter values are given"""
+        template = decode_str(
+            """
+        Parameters:
+          Toggle:
+            Type: String
+        Mappings:
+          Settings:
+            Current:
+              Mode: standard
+        Conditions:
+          IsExtended: !Equals [extended, !FindInMap [Settings, Current, Mode]]
+          IsStandard: !Equals [standard, !FindInMap [Settings, Current, Mode]]
+          IsLiteral: !Equals [extended, standard]
+          IsNotExtended: !Not [!Condition IsExtended]
+          IsExtendedAndOn: !And
+            - !Equals [extended, !FindInMap [Settings, Current, Mode]]
+            - !Equals [!Ref Toggle, "on"]
+          IsExtendedOrOn: !Or
+            - !Equals [extended, !FindInMap [Settings, Current, Mode]]
+            - !Equals [!Ref Toggle, "on"]
+        """
+        )[0]
+
+        cfn = Template("", template)
+
+        def statuses(name, parameter_values):
+            return [
+                status
+                for status in (True, False)
+                if cfn.conditions.satisfiable({name: status}, parameter_values)
+            ]
+
+        region = {"AWS::Region": "us-east-1"}
+        for name, expected in (
+            ("IsExtended", [False]),
+            ("IsStandard", [True]),
+            ("IsLiteral", [False]),
+            ("IsNotExtended", [True]),
+            ("IsExtendedAndOn", [False]),
+            # Toggle decides the Fn::Or, and it has no value here
+            ("IsExtendedOrOn", [True, False]),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(statuses(name, region), expected)
+
+        for name, toggle, expected in (
+            ("IsExtendedAndOn", "on", [False]),
+            ("IsExtendedOrOn", "on", [True]),
+            ("IsExtendedOrOn", "off", [False]),
+        ):
+            with self.subTest(name=name, toggle=toggle):
+                self.assertEqual(statuses(name, {"Toggle": toggle}), expected)
+
+        self.assertTrue(
+            cfn.conditions.satisfiable(
+                {"IsExtended": False, "IsStandard": True}, region
+            )
+        )
+        self.assertFalse(
+            cfn.conditions.satisfiable({"IsExtended": True, "IsStandard": True}, region)
+        )
 
     def test_satisfiable_answers_each_question_once(self):
         """Repeated satisfiable questions reuse the first answer"""

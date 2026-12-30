@@ -30,6 +30,7 @@ def template():
             },
             "MyServerlessApplication": {"Type": "AWS::Serverless::Application"},
             "MySSMParameter": {"Type": "AWS::SSM::Parameter"},
+            "MyWebFunction": {"Type": "AWS::Serverless::WebFunction"},
         },
     }
 
@@ -37,6 +38,25 @@ def template():
 @pytest.mark.parametrize(
     "name,instance,schema,expected",
     [
+        (
+            "Valid GetAtt on a SAM WebFunction resolves against the generated type",
+            ["MyWebFunction", "FunctionArn"],
+            {"format": "AWS::Lambda::Function.Arn"},
+            [],
+        ),
+        (
+            "Invalid GetAtt on a SAM WebFunction with a different format",
+            ["MyWebFunction", "FunctionArn"],
+            {"format": "AWS::EC2::Subnet.Id"},
+            [
+                ValidationError(
+                    "{'Fn::GetAtt': ['MyWebFunction', 'FunctionArn']} with formats "
+                    "['AWS::Lambda::Function.Arn'] does not match destination "
+                    "format of 'AWS::EC2::Subnet.Id'",
+                    rule=GetAttFormat(),
+                ),
+            ],
+        ),
         (
             "Valid GetAtt with a good format",
             ["MyVpc", "VpcId"],
@@ -99,6 +119,86 @@ def template():
                 ValidationError(
                     "{'Fn::GetAtt': ['MyBucket', 'WebsiteURL']} "
                     "with formats ['uri'] does not match "
+                    "destination format of 'AWS::EC2::VPC.Id'",
+                    rule=GetAttFormat(),
+                )
+            ],
+        ),
+        (
+            "Valid GetAtt matching one format in an anyOf destination",
+            ["MyVpc", "VpcId"],
+            {
+                "anyOf": [
+                    {"format": "AWS::KMS::Key.Arn"},
+                    {"format": "AWS::EC2::VPC.Id"},
+                ]
+            },
+            [],
+        ),
+        (
+            "Invalid GetAtt matching no format in an anyOf destination",
+            ["MyBucket", "Arn"],
+            {
+                "anyOf": [
+                    {"format": "AWS::KMS::Key.Arn"},
+                    {"format": "AWS::KMS::Key.Id"},
+                    {"format": "AWS::KMS::Alias.AliasName"},
+                ]
+            },
+            [
+                ValidationError(
+                    "{'Fn::GetAtt': ['MyBucket', 'Arn']} "
+                    "does not match destination format of "
+                    "['AWS::KMS::Key.Arn', 'AWS::KMS::Key.Id', "
+                    "'AWS::KMS::Alias.AliasName']",
+                    rule=GetAttFormat(),
+                )
+            ],
+        ),
+        (
+            "Valid GetAtt with no format anywhere in the destination",
+            ["MyBucket", "Arn"],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt to a resource that is not in the template",
+            ["MyModuleSubResource", "Arn"],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt with a non-string attribute name",
+            ["MyBucket", {"Ref": "Attr"}],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt with a non-string resource name",
+            [{"Ref": "Resource"}, "Arn"],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt to a SAM WebFunction with no format in the destination",
+            ["MyWebFunction", "FunctionArn"],
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid GetAtt to a SAM WebFunction with a matching format",
+            ["MyWebFunction", "FunctionArn"],
+            {"format": "AWS::Lambda::Function.Arn"},
+            [],
+        ),
+        (
+            "Invalid GetAtt to a SAM WebFunction with a bad format",
+            ["MyWebFunction", "FunctionArn"],
+            {"format": "AWS::EC2::VPC.Id"},
+            [
+                ValidationError(
+                    "{'Fn::GetAtt': ['MyWebFunction', 'FunctionArn']} "
+                    "with formats ['AWS::Lambda::Function.Arn'] does not match "
                     "destination format of 'AWS::EC2::VPC.Id'",
                     rule=GetAttFormat(),
                 )
