@@ -142,6 +142,11 @@ class ConfigFileArgs:
         """
 
         if self._custom_config_file:
+            if not self._has_file(self._custom_config_file):
+                raise ConfigFileError(
+                    f"Config file not found: {self._custom_config_file}",
+                    None,
+                )
             custom_config = self._read_config(self._custom_config_file)
             LOGGER.debug("Validating Custom CFNLINTRC")
             self.validate_config(custom_config, self.schema)
@@ -1082,7 +1087,7 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
 
             all_filenames.extend(add_filenames)
 
-        return sorted(list(map(str, map(Path, all_filenames))))
+        return sorted({str(Path(filename)) for filename in all_filenames})
 
     @property
     def append_rules(self):

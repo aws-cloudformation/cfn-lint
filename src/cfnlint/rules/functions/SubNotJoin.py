@@ -51,6 +51,9 @@ class SubNotJoin(CloudFormationLintRule):
         key = list(instance.keys())[0]
         value = instance.get(key)
 
+        if not isinstance(value, list) or len(value) != 2:
+            return
+
         if value[0] != "":
             return
 
