@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 import cfnlint.data.schemas.extensions.aws_rds_dbinstance
+from cfnlint.helpers import lowercase_engine
 from cfnlint.jsonschema import ValidationResult, Validator
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema, SchemaDetails
 
@@ -38,7 +39,9 @@ class DbInstanceBackupRetentionPeriod(CfnLintJsonSchema):
     def validate(
         self, validator: Validator, keywords: Any, instance: Any, schema: dict[str, Any]
     ) -> ValidationResult:
-        for err in super().validate(validator, keywords, instance, schema):
+        for err in super().validate(
+            validator, keywords, lowercase_engine(instance), schema
+        ):
             if err.schema is False:
                 err.message = (
                     "'BackupRetentionPeriod' is not allowed when "
