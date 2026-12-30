@@ -1079,6 +1079,38 @@ def test_validator(name, schema, instance, expected, validator):
             ],
         ),
         (
+            "invalid requiredOr with empty array",
+            {"requiredOr": ["foo", "bar"]},
+            {"foo": []},
+            [
+                ValidationError(
+                    "One of ['foo', 'bar'] is a required property",
+                )
+            ],
+        ),
+        (
+            "invalid requiredOr with all empty arrays",
+            {"requiredOr": ["foo", "bar"]},
+            {"foo": [], "bar": []},
+            [
+                ValidationError(
+                    "One of ['foo', 'bar'] is a required property",
+                )
+            ],
+        ),
+        (
+            "valid requiredOr with empty array and non-empty peer",
+            {"requiredOr": ["foo", "bar"]},
+            {"foo": [], "bar": ["b"]},
+            [],
+        ),
+        (
+            "valid requiredOr with non-list falsy value",
+            {"requiredOr": ["foo", "bar"]},
+            {"foo": ""},
+            [],
+        ),
+        (
             "valid requiredXor",
             {"requiredXor": ["foo", "bar"]},
             {"foo": {}},
@@ -1088,6 +1120,12 @@ def test_validator(name, schema, instance, expected, validator):
             "valid requiredXor with wrong type",
             {"requiredXor": ["foo", "bar"]},
             [],
+            [],
+        ),
+        (
+            "valid requiredXor with empty array and non-empty peer",
+            {"requiredXor": ["foo", "bar"]},
+            {"foo": [], "bar": ["b"]},
             [],
         ),
         (
@@ -1101,9 +1139,55 @@ def test_validator(name, schema, instance, expected, validator):
             ],
         ),
         (
+            "invalid requiredXor with empty array",
+            {"requiredXor": ["foo", "bar"]},
+            {"foo": []},
+            [
+                ValidationError(
+                    "Only one of ['foo', 'bar'] is a required property",
+                )
+            ],
+        ),
+        (
+            "invalid requiredXor with all empty arrays",
+            {"requiredXor": ["foo", "bar"]},
+            {"foo": [], "bar": []},
+            [
+                ValidationError(
+                    "Only one of ['foo', 'bar'] is a required property",
+                )
+            ],
+        ),
+        (
             "requiredXor with multiple errors",
             {"requiredXor": ["foo", "bar"]},
             {"foo": "foo", "bar": "bar"},
+            [
+                ValidationError(
+                    "Only one of ['foo', 'bar'] is a required property",
+                ),
+                ValidationError(
+                    "Only one of ['foo', 'bar'] is a required property",
+                ),
+            ],
+        ),
+        (
+            "requiredXor with multiple non-empty arrays",
+            {"requiredXor": ["foo", "bar"]},
+            {"foo": ["a"], "bar": ["b"]},
+            [
+                ValidationError(
+                    "Only one of ['foo', 'bar'] is a required property",
+                ),
+                ValidationError(
+                    "Only one of ['foo', 'bar'] is a required property",
+                ),
+            ],
+        ),
+        (
+            "requiredXor treats empty dict as present",
+            {"requiredXor": ["foo", "bar"]},
+            {"foo": {}, "bar": "bar"},
             [
                 ValidationError(
                     "Only one of ['foo', 'bar'] is a required property",
@@ -1170,9 +1254,67 @@ def test_validator(name, schema, instance, expected, validator):
             ],
         ),
         (
+            "valid dependentExcluded with excluded property as empty array",
+            {"dependentExcluded": {"foo": ["bar"], "bar": ["foo"]}},
+            {"foo": ["a"], "bar": []},
+            [],
+        ),
+        (
+            "valid dependentExcluded with both properties as empty arrays",
+            {"dependentExcluded": {"foo": ["bar"], "bar": ["foo"]}},
+            {"foo": [], "bar": []},
+            [],
+        ),
+        (
+            "dependentExcluded with both non-empty arrays",
+            {"dependentExcluded": {"foo": ["bar"], "bar": ["foo"]}},
+            {"foo": ["a"], "bar": ["b"]},
+            [
+                ValidationError("'bar' should not be included with 'foo'"),
+                ValidationError("'foo' should not be included with 'bar'"),
+            ],
+        ),
+        (
+            "dependentExcluded treats empty dict as present",
+            {"dependentExcluded": {"foo": ["bar"], "bar": ["foo"]}},
+            {"foo": "foo", "bar": {}},
+            [
+                ValidationError("'bar' should not be included with 'foo'"),
+                ValidationError("'foo' should not be included with 'bar'"),
+            ],
+        ),
+        (
             "dependentRequired",
             {"dependentRequired": {"foo": ["bar"]}},
             {"foo": "foo"},
+            [
+                ValidationError("'bar' is a dependency of 'foo'"),
+            ],
+        ),
+        (
+            "valid dependentRequired when trigger is empty array",
+            {"dependentRequired": {"foo": ["bar"]}},
+            {"foo": []},
+            [],
+        ),
+        (
+            "dependentRequired when dependency is empty array",
+            {"dependentRequired": {"foo": ["bar"]}},
+            {"foo": "foo", "bar": []},
+            [
+                ValidationError("'bar' is a dependency of 'foo'"),
+            ],
+        ),
+        (
+            "valid dependentRequired with non-empty arrays",
+            {"dependentRequired": {"foo": ["bar"]}},
+            {"foo": ["a"], "bar": ["b"]},
+            [],
+        ),
+        (
+            "dependentRequired treats empty dict trigger as present",
+            {"dependentRequired": {"foo": ["bar"]}},
+            {"foo": {}},
             [
                 ValidationError("'bar' is a dependency of 'foo'"),
             ],
