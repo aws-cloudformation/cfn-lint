@@ -44,7 +44,7 @@ def rule():
                     "Runtime 'python3.7' was deprecated on "
                     "'2023-12-04'. Creation was disabled on "
                     "'2024-01-09' and update on '2027-08-31'. "
-                    "Please consider updating to 'python3.14'",
+                    "Please consider updating to 'python3.15'",
                 )
             ],
         ),
