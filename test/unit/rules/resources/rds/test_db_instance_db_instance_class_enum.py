@@ -108,3 +108,11 @@ def test_validate(name, instance, regions, err_count, rule, validator):
     # we use error counts in this one as the instance types are
     # always changing so we aren't going to hold ourselves up by that
     assert len(errors) == err_count, f"Test {name!r} got {errors!r}"
+
+
+def test_validate_does_not_change_instance(rule, validator):
+    instance = {"Engine": "MySQL"}
+    list(rule.validate(validator, "", instance, {}))
+
+    # The instance is the template, so a change would affect the rules run after
+    assert instance == {"Engine": "MySQL"}

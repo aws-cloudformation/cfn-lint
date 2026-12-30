@@ -3,12 +3,20 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
+import json
 import logging
+import os
+import subprocess
+import sys
+import tempfile
 from io import StringIO
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import patch
 
+import cfnlint.exceptions
+import cfnlint.runner
 from cfnlint import ConfigMixIn
+from cfnlint.exceptions import CfnLintExitException, TemplatesNotFoundError
 from cfnlint.helpers import format_json_string
 from cfnlint.runner import Runner
 
@@ -264,6 +272,23 @@ class TestCli(BaseTestCase):
 
     @patch("fileinput.input")
     @patch("sys.stdin.isatty")
+    def test_templates_with_stdin_dash(self, mock_isatty, mock_fileinput):
+        template = {"Resources": {"Bucket": {"Type": "AWS::S3::Bucket"}}}
+
+        mock_fileinput.return_value = StringIO(format_json_string(template))
+        mock_isatty.return_value = False
+
+        self.assertIsNone(ConfigMixIn(["-"]).templates)
+
+        runner = Runner(ConfigMixIn(["-"]))
+
+        with self.assertRaises(SystemExit) as e:
+            runner.cli()
+
+        self.assertEqual(e.exception.code, 0)
+
+    @patch("fileinput.input")
+    @patch("sys.stdin.isatty")
     def test_templates_with_stdin_with_bad_syntax(self, mock_isatty, mock_fileinput):
         template = "{"
 
@@ -291,3 +316,195 @@ class TestCli(BaseTestCase):
                 with self.assertRaises(SystemExit):
                     main()
                 mock_print.assert_called_once_with("Invalid key 'bad'")
+
+    def test_output_file_is_written_as_utf8(self):
+        # The locale encoding is ASCII on Linux and the ANSI code page on
+        # Windows here, so the output file must not depend on it.
+        with tempfile.TemporaryDirectory() as tmp:
+            template = os.path.join(tmp, "template.yaml")
+            output = os.path.join(tmp, "output.txt")
+            with open(template, "w", encoding="utf-8") as f:
+                f.write(
+                    "Resources:\n"
+                    "  Bucket:\n"
+                    "    Type: AWS::S3::Bucket\n"
+                    "    Properties:\n"
+                    "      BucketName: \u4e2d\u6587\U0001f680\n"
+                )
+            env = dict(os.environ, LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    "-c",
+                    "from cfnlint.runner import main; main()",
+                    "--format",
+                    "parseable",
+                    "--output-file",
+                    output,
+                    template,
+                ],
+                capture_output=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            with open(output, encoding="utf-8") as f:
+                self.assertIn("'\u4e2d\u6587\U0001f680' does not match", f.read())
+
+    def test_output_file_created_when_no_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "output.txt")
+            config = ConfigMixIn(["--output-file", output])
+            runner = Runner(config)
+
+            with self.assertRaises(SystemExit) as e:
+                runner._cli_output([])
+
+            self.assertEqual(e.exception.code, 0)
+            self.assertTrue(os.path.exists(output))
+            with open(output, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "")
+
+    def test_output_file_truncated_when_no_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "output.txt")
+            with open(output, "w", encoding="utf-8") as f:
+                f.write("stale output\n")
+            config = ConfigMixIn(["--output-file", output])
+            runner = Runner(config)
+
+            with self.assertRaises(SystemExit) as e:
+                runner._cli_output([])
+
+            self.assertEqual(e.exception.code, 0)
+            with open(output, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "")
+
+
+class TestMainOverrideSpec(BaseTestCase):
+    """main() turns a bad override spec into an exit code, not a traceback"""
+
+    @patch(
+        "sys.argv",
+        [
+            "cfn-lint",
+            "--override-spec",
+            "/nonexistent/spec.json",
+            "-t",
+            "test/fixtures/templates/good/generic.yaml",
+        ],
+    )
+    def test_missing_override_spec_exits_one(self):
+        from cfnlint.runner.cli import main
+        from cfnlint.schema import _patch
+
+        _patch.reset()
+        try:
+            with self.assertLogs("cfnlint.runner.cli", level="ERROR") as logs:
+                with self.assertRaises(SystemExit) as e:
+                    main()
+            self.assertEqual(e.exception.code, 1)
+            self.assertIn("Override spec file not found", logs.output[0])
+        finally:
+            _patch.reset()
+
+
+class TestRunnerTemplatesNotFound(BaseTestCase):
+    """Runner construction records an unresolvable template glob
+    instead of exiting the process"""
+
+    glob = "test/fixtures/templates/this-glob-matches-nothing/*.yaml"
+
+    def test_init_does_not_exit(self):
+        # a SystemExit from the constructor fails this test
+        runner = Runner(ConfigMixIn(["--template", self.glob]))
+
+        self.assertIsInstance(runner, Runner)
+
+    def test_run_raises_a_catchable_exception(self):
+        runner = Runner(ConfigMixIn(["--template", self.glob]))
+
+        with self.assertRaises(Exception) as e:
+            list(runner.run())
+
+        self.assertIsInstance(e.exception, TemplatesNotFoundError)
+        self.assertIsInstance(e.exception, CfnLintExitException)
+        self.assertEqual(e.exception.exit_code, 2)
+        self.assertEqual(
+            str(e.exception), f"{self.glob} could not be processed by glob.glob"
+        )
+
+    def test_cli_exits_two_with_a_formatted_match(self):
+        runner = Runner(ConfigMixIn(["--template", self.glob, "--format", "json"]))
+
+        with patch("sys.stdout", new_callable=StringIO) as mock_stdout:
+            with self.assertRaises(SystemExit) as e:
+                runner.cli()
+
+        self.assertEqual(e.exception.code, 2)
+        report = json.loads(mock_stdout.getvalue())
+        self.assertEqual(len(report), 1)
+        self.assertEqual(report[0]["Rule"]["Id"], "E0003")
+        self.assertEqual(
+            report[0]["Message"], f"{self.glob} could not be processed by glob.glob"
+        )
+
+    def test_cli_pretty_exits_two_with_a_formatted_match(self):
+        # The pretty footer re-reads config.templates, which raises again
+        # for an unresolvable glob. That must not turn the E0003 report
+        # into an uncaught traceback (see issue #4967).
+        runner = Runner(ConfigMixIn(["--template", self.glob, "--format", "pretty"]))
+
+        with patch("sys.stdout", new_callable=StringIO) as mock_stdout:
+            with self.assertRaises(SystemExit) as e:
+                runner.cli()
+
+        self.assertEqual(e.exception.code, 2)
+        output = mock_stdout.getvalue()
+        self.assertIn("E0003", output)
+        self.assertIn(f"{self.glob} could not be processed by glob.glob", output)
+        self.assertIn("Cfn-lint scanned 0 templates", output)
+
+    def test_cli_honors_non_zero_exit_code_none(self):
+        runner = Runner(
+            ConfigMixIn(["--template", self.glob, "--non-zero-exit-code", "none"])
+        )
+
+        with patch("sys.stdout", new_callable=StringIO):
+            with self.assertRaises(SystemExit) as e:
+                runner.cli()
+
+        self.assertEqual(e.exception.code, 0)
+
+
+class TestRunnerExceptionExports(BaseTestCase):
+    """Every CfnLintExitException subclass is exported from cfnlint.runner"""
+
+    def test_all_subclasses_are_exported(self):
+        subclasses = {
+            name
+            for name, obj in vars(cfnlint.exceptions).items()
+            if isinstance(obj, type)
+            and issubclass(obj, CfnLintExitException)
+            and obj is not CfnLintExitException
+        }
+
+        self.assertEqual(
+            subclasses - set(cfnlint.runner.__all__),
+            set(),
+            "CfnLintExitException subclasses missing from cfnlint.runner.__all__",
+        )
+
+    def test_known_exceptions_are_importable(self):
+        for name in (
+            "CfnLintExitException",
+            "ConfigFileError",
+            "DuplicateRuleError",
+            "InvalidRegionException",
+            "SchemaPatchError",
+            "TemplatesNotFoundError",
+            "UnexpectedRuleException",
+        ):
+            with self.subTest(name=name):
+                self.assertIn(name, cfnlint.runner.__all__)
+                self.assertTrue(hasattr(cfnlint.runner, name))

@@ -24,7 +24,12 @@ class SnapStartSupported(CfnLintKeyword):
     tags = ["resources", "lambda"]
 
     def __init__(self):
-        super().__init__(["Resources/AWS::Lambda::Function/Properties"])
+        super().__init__(
+            [
+                "Resources/AWS::Lambda::Function/Properties",
+                "Resources/AWS::Serverless::Function/Properties",
+            ]
+        )
         self.child_rules = {"I2530": None}
         self.regions = [
             "us-east-2",
@@ -100,6 +105,9 @@ class SnapStartSupported(CfnLintKeyword):
                         yield from self.child_rules["I2530"].validate(  # type: ignore
                             runtime,
                         )
+                continue
+
+            if not isinstance(snap_start, dict):
                 continue
 
             if snap_start.get("ApplyOn") != "PublishedVersions":

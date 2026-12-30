@@ -5,7 +5,11 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
+from typing import Any
+
 import cfnlint.data.schemas.extensions.aws_elasticache_replicationgroup
+from cfnlint.helpers import lowercase_engine
+from cfnlint.jsonschema import ValidationResult, Validator
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema, SchemaDetails
 
 
@@ -26,4 +30,17 @@ class ReplicationGroupValkeyTransitEncryption(CfnLintJsonSchema):
                 filename="transitencryptionenabled_valkey.json",
             ),
             all_matches=True,
+        )
+
+    def validate(
+        self, validator: Validator, keywords: Any, instance: Any, schema: dict[str, Any]
+    ) -> ValidationResult:
+        if not validator.is_type(instance, "object"):
+            return
+
+        # ElastiCache accepts engine names regardless of case, so a
+        # capitalised "Valkey" must trigger the same
+        # TransitEncryptionEnabled requirement as "valkey".
+        yield from super().validate(
+            validator, keywords, lowercase_engine(instance), schema
         )
