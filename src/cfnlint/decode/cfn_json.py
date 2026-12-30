@@ -4,6 +4,7 @@ SPDX-License-Identifier: MIT-0
 """
 
 import fileinput
+import inspect
 import json
 import logging
 import sys
@@ -358,9 +359,7 @@ def load(filename):
 
     if (filename is None) and (not sys.stdin.isatty()):
         filename = "-"  # no filename provided, it's stdin
-        fileinput_args = {"files": filename}
-        if sys.version_info.major <= 3 and sys.version_info.minor >= 10:
-            fileinput_args["encoding"] = "utf-8"
+        fileinput_args = {"files": filename, "encoding": "utf-8"}
         with fileinput.input(**fileinput_args) as f:
             for line in f:
                 content = content + line
@@ -402,6 +401,10 @@ class CfnJSONDecoder(json.JSONDecoder):
 
     def JSONArray(self, s_and_end, scan_once, **kwargs):
         """Convert JSON array to be a list_node object"""
+        # Python 3.15 added a required 'array_hook' parameter
+        signature = inspect.signature(json.decoder.JSONArray)
+        if "array_hook" in signature.parameters:
+            kwargs["array_hook"] = None
         values, end = json.decoder.JSONArray(s_and_end, scan_once, **kwargs)
         start = s_and_end[1]
         beg_mark, end_mark = get_beg_end_mark(start, end, self.newline_indexes)

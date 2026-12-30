@@ -36,6 +36,10 @@ This format validates that the value is a valid Amazon Machine Image (AMI), whic
 
 This format validates that the value is a valid IAM Role ARN, which is a string of the pattern `^arn:aws[a-zA-Z-]*:iam::\d{12}:role/.+$`.  More info in [docs](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_identifiers.html)
 
+### AWS::IAM::Role.Name
+
+This format validates that the value is a valid IAM Role name, optionally prefixed with its IAM path, which is a string of the pattern `^(/[!-~]+/)?[a-zA-Z0-9_+=,.@-]{1,64}$`. The name part is the IAM `RoleName` spec `[\w+=,.@-]{1,64}` and the optional leading group is the IAM `Path` spec `(\u002F)|(\u002F[\u0021-\u007E]+\u002F)`, because the APIs that accept a role name take the path and the name concatenated. `\w` is spelled out in ASCII because it is Unicode-aware in Python but ASCII-only in ECMA-262.  More info in [docs](https://docs.aws.amazon.com/IAM/latest/APIReference/API_CreateRole.html)
+
 ### AWS::KMS::Key.Arn
 
 This format validates that the value is a valid KMS key ARN (key or alias), which is a string of the pattern `^arn:aws[a-zA-Z-]*:kms:[a-z0-9-]+:\d{12}:(key|alias)/.+$`.  More info in [docs](https://docs.aws.amazon.com/kms/latest/developerguide/concepts.html#key-id)
@@ -74,8 +78,16 @@ This format validates that the value is a valid log group name, which is a strin
 
 ### ipv4-network
 
-Validates the value against the python implementation of validating an [IPV4 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv4Network)
+Validates the value against the python implementation of validating an [IPV4 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv4Network). The address must be the network address: a CIDR with host bits set, such as `10.1.2.3/24`, is not valid. This is the format for properties that reject host bits, such as `AWS::EC2::PrefixList` `Entries[].Cidr`.
+
+### ipv4-network-non-strict
+
+Like `ipv4-network`, except a CIDR with host bits set, such as `10.1.2.3/24`, is accepted: EC2 canonicalises it to `10.1.2.0/24` instead of rejecting it. Used by the properties that canonicalise, such as VPC and subnet `CidrBlock`, security group `CidrIp`, and route `DestinationCidrBlock`. Malformed values, such as bad octets or out-of-range prefix lengths, are still not valid.
 
 ### ipv6-network
 
-Validates the value against the python implementation of validating an [IPV6 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv6Network)
+Validates the value against the python implementation of validating an [IPV6 network](https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv6Network). As with IPv4, the address must be the network address.
+
+### ipv6-network-non-strict
+
+Like `ipv6-network`, except a CIDR with host bits set is accepted because EC2 canonicalises it, as with IPv4.

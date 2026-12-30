@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from cfnlint.context.conditions.exceptions import Unsatisfiable
 from cfnlint.helpers import FUNCTIONS
 from cfnlint.jsonschema import Validator
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema
@@ -38,12 +39,23 @@ class Value(CfnLintJsonSchema):
         if condition:
             conditions = {condition: True}
 
+        try:
+            resolved = validator.context.conditions.evolve(conditions)
+        except Unsatisfiable:
+            # The output's own condition can never be true (for example
+            # `X and not X` over two identical conditions, or a constant
+            # Fn::Equals of two unequal literals).  CloudFormation ignores
+            # entities associated with a false condition and never evaluates
+            # their values, so skip validation instead of surfacing an
+            # E6001 exception or reporting findings on an output that
+            # cannot be created.  The condition itself is still reported
+            # by W8003 where it is statically false.
+            return
+
         validator = validator.evolve(
             context=validator.context.evolve(
                 functions=list(FUNCTIONS),
-                conditions=validator.context.conditions.evolve(
-                    conditions,
-                ),
+                conditions=resolved,
                 strict_types=False,
             )
         )

@@ -122,6 +122,17 @@ class TestArgsParser(BaseTestCase):
             {"E3012": {"key": "value", "strict": "true"}, "E3001": {"key": "value"}},
         )
 
+    def test_create_parser_rule_configuration_special_chars(self):
+        """Values containing ':' or '=' are kept intact"""
+
+        config = cfnlint.config.CliArgs(
+            ["-x", "E3012:key=${aws:username},E3001:other=a=b"]
+        )
+        self.assertEqual(
+            config.cli_args.configure_rules,
+            {"E3012": {"key": "${aws:username}"}, "E3001": {"other": "a=b"}},
+        )
+
     @patch("argparse.ArgumentParser.print_help")
     def test_bad_rule_configuration(self, mock_print_help):
         with self.assertRaises(SystemExit) as e:

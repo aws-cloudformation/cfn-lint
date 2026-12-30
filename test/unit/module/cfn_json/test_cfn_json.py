@@ -27,7 +27,10 @@ class TestCfnJson(BaseTestCase):
         self.filenames = {
             "config_rule": {
                 "filename": "test/fixtures/templates/quickstart/config-rules.json",
-                "failures": 5,
+                # 4: the deprecated-runtime finding on the function gated by
+                # the always-false cApprovedAMIsRule condition is no longer
+                # reported, since CloudFormation never creates it (#5074).
+                "failures": 4,
             },
             "iam": {
                 "filename": "test/fixtures/templates/quickstart/iam.json",
@@ -35,7 +38,7 @@ class TestCfnJson(BaseTestCase):
             },
             "nat_instance": {
                 "filename": "test/fixtures/templates/quickstart/nat-instance.json",
-                "failures": 7,
+                "failures": 6,
             },
             "vpc_management": {
                 "filename": "test/fixtures/templates/quickstart/vpc-management.json",

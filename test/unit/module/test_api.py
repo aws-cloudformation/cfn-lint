@@ -14,7 +14,9 @@ from cfnlint import lint, lint_all, lint_by_config, lint_file
 from cfnlint.config import ManualArgs
 from cfnlint.core import get_rules
 from cfnlint.helpers import REGIONS
+from cfnlint.rules import CloudFormationLintRule, RuleMatch, Rules
 from cfnlint.rules.errors import ConfigError
+from cfnlint.schema import PROVIDER_SCHEMA_MANAGER, reset
 
 
 class TestLint(TestCase):
@@ -110,6 +112,21 @@ class TestLint(TestCase):
         filename = "test/fixtures/templates/good/transform/list_transform_many.yaml"
         matches = self.helper_lint_string_from_file(filename)
         self.assertEqual([], matches, f"Got matches: {matches!r}")
+
+    def test_description_length_with_dynamic_reference_text(self):
+        # CloudFormation doesn't resolve dynamic references in the template
+        # Description, so the length limit applies to the text as written
+        description = "x" * 1030 + " {{resolve:ssm:/some/path}}"
+        template = (
+            f'Description: "{description}"\n'
+            "Resources:\n"
+            "  Topic:\n"
+            "    Type: AWS::SNS::Topic\n"
+        )
+        matches = lint(template)
+        self.assertEqual(
+            ["E1003"], [match.rule.id for match in matches], f"Got matches: {matches!r}"
+        )
 
 
 class TestV0Usage(TestCase):
@@ -286,6 +303,26 @@ class TestLintFile(TestCase):
         matches = lint_file(filename)
         self.assertEqual([], matches, f"Got matches: {matches!r}")
 
+    def test_e3014_mutually_exclusive_conditions(self):
+        """E3014 (requiredXor) must not fire when mutually exclusive
+        Fn::Equals conditions select exactly one property of the set, even
+        when the parameter has no AllowedValues (issue #4799)."""
+        filename = Path(
+            "test/fixtures/templates/good/conditions/e3014_exclusive_conditions.yaml"
+        )
+        matches = lint_file(filename)
+        self.assertEqual([], matches, f"Got matches: {matches!r}")
+
+    def test_e3064_findinmap_conditions(self):
+        """E3064 must not fire when a mapping keyed by AWS::Region makes
+        exactly one endpoint condition true in each region (issue #5044)."""
+        filename = Path(
+            "test/fixtures/templates/good/conditions/e3064_findinmap_conditions.yaml"
+        )
+        for region in ["us-east-1", "us-west-2"]:
+            matches = lint_file(filename, ManualArgs(regions=[region]))
+            self.assertEqual([], matches, f"Got matches in {region}: {matches!r}")
+
 
 class TestLintByConfig(TestCase):
     """Test lint_by_config function"""
@@ -403,3 +440,99 @@ Resources:
 
         result = graph("not: [valid: yaml: {")
         self.assertIsNone(result)
+
+
+class TestLintRegistrySchemas(TestCase):
+    """Templates using types loaded with --registry-schemas"""
+
+    def setUp(self) -> None:
+        # Earlier tests can leave the resource type caches populated
+        # without the registry types
+        reset()
+
+    def tearDown(self) -> None:
+        PROVIDER_SCHEMA_MANAGER._registry_schemas = {}
+        reset()
+
+    def test_good_template(self):
+        filename = "test/fixtures/templates/good/schema_resource.yaml"
+        with open(filename, "r") as f:
+            matches = lint(
+                f.read(),
+                config=ManualArgs(
+                    registry_schemas=["test/fixtures/registry/custom/"],
+                    regions=["us-east-1", "us-west-2"],
+                ),
+            )
+
+        self.assertListEqual([], matches, f"Got matches: {matches!r}")
+
+    def test_properties_and_getatts_are_validated(self):
+        template = """
+Resources:
+  MyReport:
+    Type: Initech::TPS::Report
+    Properties:
+      TestCode: NOT_STARTED
+      Title: My report has to be longer
+      Unknown: true
+  MissingTitle:
+    Type: Initech::TPS::Report
+    Properties:
+      TestCode: CANCELLED
+  Parameter:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Type: String
+      Value: !GetAtt MyReport.Nope
+Outputs:
+  TpsCode:
+    Value: !GetAtt MyReport.TPSCode
+"""
+        matches = lint(
+            template,
+            config=ManualArgs(
+                registry_schemas=["test/fixtures/registry/custom/"],
+                regions=["us-east-1", "us-west-2"],
+            ),
+        )
+
+        self.assertListEqual(
+            ["E1010", "E3002", "E3003"],
+            sorted(match.rule.id for match in matches),
+            f"Got matches: {matches!r}",
+        )
+
+
+class _CountResources(CloudFormationLintRule):
+    id = "E9999"
+    shortdesc = "Count resources"
+    description = "Test rule that reports the number of resources"
+    source_url = "https://github.com/aws-cloudformation/cfn-lint/"
+    tags = ["resources"]
+
+    def match(self, cfn):
+        return [RuleMatch(["Resources"], f"{len(cfn.get_resources())} resources")]
+
+
+class TestLintWithRules(TestCase):
+    """lint(rules=...) with the 1.x Rules collection"""
+
+    def test_rules_collection_is_used(self):
+        rules = Rules()
+        rules.register(_CountResources())
+        template = "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n"
+        matches = lint(template, rules=rules)
+        self.assertListEqual([m.rule.id for m in matches], ["E9999"])
+        self.assertEqual(matches[0].message, "1 resources")
+
+    def test_rules_collection_with_config(self):
+        rules = Rules()
+        rules.register(_CountResources())
+        template = "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n"
+        matches = lint(
+            template,
+            rules=rules,
+            config=ManualArgs(regions=["us-west-2"], ignore_checks=["E9999"]),
+        )
+        self.assertListEqual(matches, [])

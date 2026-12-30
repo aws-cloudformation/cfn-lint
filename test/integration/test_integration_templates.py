@@ -29,6 +29,13 @@ class TestQuickStartTemplates(BaseCliTestCase):
             "exit_code": 12,
         },
         {
+            "filename": "test/fixtures/templates/integration/yaml-alias-scalar.yaml",
+            "results_filename": (
+                "test/fixtures/results/integration/yaml-alias-scalar_yaml.json"
+            ),
+            "exit_code": 12,
+        },
+        {
             "filename": (
                 "test/fixtures/templates/integration/resources-cloudformation-init.yaml"
             ),
@@ -102,6 +109,13 @@ class TestQuickStartTemplates(BaseCliTestCase):
             ),
             "results_filename": (
                 "test/fixtures/results/integration/aws-ec2-launchtemplate_yaml.json"
+            ),
+            "exit_code": 10,
+        },
+        {
+            "filename": "test/fixtures/templates/integration/network-host-bits.yaml",
+            "results_filename": (
+                "test/fixtures/results/integration/network-host-bits_yaml.json"
             ),
             "exit_code": 10,
         },
