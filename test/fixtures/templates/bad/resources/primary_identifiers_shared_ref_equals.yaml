@@ -1,0 +1,44 @@
+Parameters:
+  P:
+    Type: String
+    Default: x
+  Q:
+    Type: String
+    Default: x
+  R:
+    Type: String
+    Default: x
+Conditions:
+  PEqQ: !Equals [!Ref P, !Ref Q]
+  QEqR: !Equals [!Ref Q, !Ref R]
+Resources:
+  RoleA:
+    Type: 'AWS::IAM::Role'
+    Condition: PEqQ
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - ec2.amazonaws.com
+            Action:
+              - 'sts:AssumeRole'
+      Path: /
+      RoleName: dup
+  RoleB:
+    Type: 'AWS::IAM::Role'
+    Condition: QEqR
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service:
+                - ec2.amazonaws.com
+            Action:
+              - 'sts:AssumeRole'
+      Path: /
+      RoleName: dup

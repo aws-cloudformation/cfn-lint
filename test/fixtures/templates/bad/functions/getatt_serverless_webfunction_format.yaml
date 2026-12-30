@@ -1,0 +1,16 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: 'AWS::Serverless-2016-10-31'
+Resources:
+  WebApp:
+    Type: AWS::Serverless::WebFunction
+    Properties:
+      Runtime: nodejs24.x
+      CodeUri: s3://my-bucket/code.zip
+      AuthType: ApplicationManaged
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: ami-12345678
+      SubnetId: !GetAtt WebApp.FunctionArn
+      # wrong attribute name
+      KeyName: !GetAtt WebApp.Nope

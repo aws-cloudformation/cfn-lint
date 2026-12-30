@@ -142,7 +142,7 @@ class Rules(TypedRules):
 
         for rule_id, rule in self.data.items():
             for key in rule.child_rules.keys():
-                if not any(key == r for r in self.data.keys()):
+                if key not in self.data:
                     continue
                 rule.child_rules[key] = self.data.get(key)
             for parent_rule in rule.parent_rules:
