@@ -142,6 +142,11 @@ class ConfigFileArgs:
         """
 
         if self._custom_config_file:
+            if not self._has_file(self._custom_config_file):
+                raise ConfigFileError(
+                    f"Config file not found: {self._custom_config_file}",
+                    None,
+                )
             custom_config = self._read_config(self._custom_config_file)
             LOGGER.debug("Validating Custom CFNLINTRC")
             self.validate_config(custom_config, self.schema)
@@ -365,9 +370,8 @@ class RuleConfigurationAction(argparse.Action):
         configs = comma_separated_arg(string)
         results = {}
         for config in configs:
-            rule_id = config.split(":")[0]
-            config_name = config.split(":")[1].split("=")[0]
-            config_value = config.split(":")[1].split("=")[1]
+            rule_id, rest = config.split(":", 1)
+            config_name, config_value = rest.split("=", 1)
             if rule_id not in results:
                 results[rule_id] = {}
             results[rule_id][config_name] = config_value
@@ -716,9 +720,12 @@ class CliArgs:
         standard.add_argument(
             "--non-zero-exit-code",
             type=str,
-            default="informational",
+            default=None,
             choices=["informational", "warning", "error", "none"],
-            help="Exit code will be non zero from the specified rule class and higher",
+            help=(
+                "Exit code will be non zero from the specified rule class and higher "
+                "(default: informational)"
+            ),
         )
         advanced.add_argument("--force", help=argparse.SUPPRESS, action="store_true")
 
@@ -758,8 +765,13 @@ class TemplateArgs:
                     "regions": list,
                 }.items():
                     if key in configs:
-                        if isinstance(configs[key], value):
-                            defaults[key] = configs[key]
+                        if not isinstance(configs[key], value):
+                            continue
+                        if key in ("ignore_checks", "include_checks", "regions"):
+                            # these are lists of strings
+                            if not all(isinstance(v, str) for v in configs[key]):
+                                continue
+                        defaults[key] = configs[key]
 
         self._template_args = defaults
 
@@ -802,13 +814,11 @@ def _merge_configs(
         return merged_list
 
     elif isinstance(cli_value, dict):
-        merged_dict = cli_value.copy()
-        if isinstance(template_value, dict):
-            merged_dict.update(template_value)
-        if isinstance(file_value, dict):
-            merged_dict.update(file_value)
-        if isinstance(manual_value, dict):
-            merged_dict.update(manual_value)
+        # later values win, so go from the lowest priority to the highest
+        merged_dict: dict[Any, Any] = {}
+        for value in (file_value, template_value, cli_value, manual_value):
+            if isinstance(value, dict):
+                merged_dict.update(value)
         return merged_dict
 
     return None
@@ -1043,6 +1053,10 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
         if isinstance(filenames, str):
             filenames = [filenames]
 
+        # a single dash is the usual way to ask for standard input
+        if filenames == ["-"]:
+            return None
+
         ignore_templates = self._ignore_templates()
         all_filenames.extend(self._glob_filenames(filenames))
 
@@ -1073,7 +1087,10 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
         all_filenames = []
 
         for filename in filenames:
-            add_filenames = glob.glob(filename, recursive=True)
+            if Path(filename).is_file():
+                add_filenames = [filename]
+            else:
+                add_filenames = glob.glob(filename, recursive=True)
 
             if not add_filenames and not self.ignore_bad_template:
                 if raise_exception:
@@ -1081,7 +1098,7 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
 
             all_filenames.extend(add_filenames)
 
-        return sorted(list(map(str, map(Path, all_filenames))))
+        return sorted({str(Path(filename)) for filename in all_filenames})
 
     @property
     def append_rules(self):
@@ -1177,7 +1194,10 @@ class ConfigMixIn(TemplateArgs, CliArgs, ConfigFileArgs):
 
     @property
     def non_zero_exit_code(self):
-        return self._get_argument_value("non_zero_exit_code", False, False)
+        return (
+            self._get_argument_value("non_zero_exit_code", False, True)
+            or "informational"
+        )
 
     @property
     def force(self):

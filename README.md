@@ -41,12 +41,13 @@ _To get information about the [SAM Transformation](https://docs.aws.amazon.com/A
 
 ## Install
 
-Python 3.10 to 3.15 are supported.
+Python 3.11 to 3.15 are supported.
 
 ### Pip
 
-`pip install cfn-lint`. If pip is not available, run
-`python setup.py clean --all` then `python setup.py install`.
+Run `python -m pip install cfn-lint` with a supported Python version. If your Python installation does not include pip, install it using your operating system’s package manager or run `python -m ensurepip` where available.
+
+To install from a local checkout, run `python -m pip install .` from the repository root.
 
 #### Optional dependencies
 
@@ -91,6 +92,10 @@ There are IDE plugins available to get direct linter feedback from you favorite 
 - [IntelliJ IDEA](https://plugins.jetbrains.com/plugin/10973-cfn-lint)
 
 ### [GitHub Action](https://github.com/marketplace/actions/cfn-lint-action)
+
+### [MegaLinter](https://megalinter.io/)
+
+[MegaLinter](https://megalinter.io/) is an open-source linters aggregator for CI that runs cfn-lint on CloudFormation templates out of the box ([documentation](https://megalinter.io/latest/descriptors/cloudformation_cfn_lint/)).
 
 ### [Online demo](https://github.com/PatMyron/cfn-lint-online)
 
@@ -188,10 +193,10 @@ Optional parameters:
 | -h, --help                 |                      |                                                | Get description of cfn-lint                                                                                                                                                                                                                           |
 | -z, --custom-rules         |                      | filename                                       | Text file containing user-defined custom rules. See [here](#Custom-Rules) for more information                                                                                                                                                        |
 | -t, --template             |                      | filename                                       | Alternative way to specify Template file path to the file that needs to be tested by cfn-lint                                                                                                                                                         |
-| --deployment-files         | deployment_files     |                                                | Specify deployment files that are used to configure the template runner. This will specify templates and parameters and you don't specify parameters or parameter files with this parameter.  Examples of a deployment include: [GitSync](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/git-sync.html)
+| --deployment-files         |                      |                                                | Specify deployment files that are used to configure the template runner. This will specify templates and parameters and you don't specify parameters or parameter files with this parameter.  Examples of a deployment include: [GitSync](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/git-sync.html)
 | --parameters               | parameters           |                                                | Specify a list of parameters using the format `Key=Value`                                                                                                                                                                                             |
-| --parameter-files          | parameter_files      |                                                | A list of parameter files that would be used when using the aws cli                                                                                                                                                                                   |
-| -f, --format               | format               | quiet, parseable, json, junit, pretty, sarif   | Output format                                                                                                                                                                                                                                         |
+| --parameter-files          |                      |                                                | A list of parameter files that would be used when using the aws cli                                                                                                                                                                                   |
+| -f, --format               |                      | quiet, parseable, json, junit, pretty, sarif   | Output format                                                                                                                                                                                                                                         |
 | -l, --list-rules           |                      |                                                | List all the rules                                                                                                                                                                                                                                    |
 | -L, --list-templates       |                      |                                                | List all the templates would have linted                                                                                                                                                                                                              |
 | -r, --regions              | regions              | [REGIONS [REGIONS ...]], ALL_REGIONS           | Test the template against many regions. [Supported regions](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/resource-type-schemas.html)                                                                                                |
@@ -200,10 +205,11 @@ Optional parameters:
 | -a, --append-rules         | append_rules         | [RULESPATH [RULESPATH ...]]                    | Specify one or more rules paths using one or more --append-rules arguments. Each path can be either a directory containing python files, or an import path to a module.                                                                               |
 | -i, --ignore-checks        | ignore_checks        | [IGNORE_CHECKS [IGNORE_CHECKS ...]]            | Only check rules whose ID do not match or prefix these values. Examples: <br />- A value of `W` will disable all warnings<br />- `W2` disables all Warnings for Parameter rules.<br />- `W2001` will disable rule `W2001`                             |
 | -e, --include-experimental | include_experimental |                                                | Whether rules that still in an experimental state should be included in the checks                                                                                                                                                                    |
-| -c, --include-checks       |                      | INCLUDE_CHECKS [INCLUDE_CHECKS ...]            | Include rules whose id match these values                                                                                                                                                                                                             |
+| -c, --include-checks       | include_checks       | INCLUDE_CHECKS [INCLUDE_CHECKS ...]            | Include rules whose id match these values                                                                                                                                                                                                             |
 | -m, --mandatory-checks     |                      |                                                | Rules to check regardless of ignore configuration                                                                                                                                                                                                     |
 | --non-zero-exit-code       |                      | informational (default), warning, error, none] | Exit code will be non zero from the specified rule class and higher                                                                                                                                                                                   |
 | -x, --configure-rule       |                      | CONFIGURE_RULES [CONFIGURE_RULES ...]          | Provide configuration for a rule. Format RuleId:key=value. Example: E3012:strict=true                                                                                                                                                                 |
+| --merge-configs            |                      |                                                | Combine the lists from the cfnlintrc, template Metadata and command line instead of replacing them. See [Precedence](#precedence)                                                                                                                     |
 | -D, --debug                |                      |                                                | Specify to enable debug logging. Debug logging outputs detailed information about rules processing, useful for debugging rules.                                                                                                                       |
 | -I, --info                 |                      |                                                | Specify to enable logging. Outputs additional information about the template processing.                                                                                                                                                              |
 | -u, --update-specs         |                      |                                                | Update the [CloudFormation resource provider schemas](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/resource-type-schemas.html). You may need sudo to run this. You will need internet access when running this command              |
@@ -254,11 +260,23 @@ Resources:
 
 ### Precedence
 
-cfn-lint applies configurations from several sources. The rules at lower levels are overridden by those at higher levels.
+cfn-lint applies configurations from several sources, listed here from lowest to highest priority:
 
 1. cfnlintrc configurations
 2. Template Metadata configurations
 3. CLI parameters
+
+When more than one source lists values for the same option, such as `ignore_checks`, `include_checks` or `regions`, only the list from the highest of those sources is used. `configure_rules` is replaced in the same way. To combine them instead, use `--merge-configs` or set `merge_configs: true` in your cfnlintrc. `configure_rules` is then combined rule by rule: the settings for one rule come from the highest source that configures it.
+
+For example, for a template that has an `E3012` error and ignores `E3012` in its `Metadata`:
+
+```bash
+cfn-lint -- template.yaml                       # E3012 is ignored
+cfn-lint -i W -- template.yaml                  # only W is ignored, so E3012 is reported
+cfn-lint -i W --merge-configs -- template.yaml  # E3012 and W are ignored
+```
+
+`ignore_checks` in a resource's `Metadata` is not part of this order: it filters the results for that resource afterwards, so `-i` does not replace it.
 
 ### Configure Rules
 
@@ -348,7 +366,7 @@ If you'd like cfn-lint to be run automatically when making changes to files in y
 ```yaml
 repos:
   - repo: https://github.com/aws-cloudformation/cfn-lint
-    rev: v1.59.0 # The version of cfn-lint to use
+    rev: v1.64.0 # The version of cfn-lint to use
     hooks:
       - id: cfn-lint
         files: path/to/cfn/dir/.*\.(json|yml|yaml)$
@@ -359,7 +377,7 @@ If you are using a `.cfnlintrc` and specifying the `templates` or `ignore_templa
 ```yaml
 repos:
   - repo: https://github.com/aws-cloudformation/cfn-lint
-    rev: v1.59.0 # The version of cfn-lint to use
+    rev: v1.64.0 # The version of cfn-lint to use
     hooks:
       - id: cfn-lint-rc
 ```

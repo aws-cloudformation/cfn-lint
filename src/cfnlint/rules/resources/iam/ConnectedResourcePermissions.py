@@ -38,7 +38,7 @@ _UNKNOWN = object()
 class ConnectedResourcePermissions(CloudFormationLintRule):
     """Check that resource policies exist when resources are connected"""
 
-    id = "W3706"
+    id = "W3709"
     shortdesc = "Validate resource policies exist for connected resources"
     description = (
         "When a resource is configured to invoke or send to another resource "

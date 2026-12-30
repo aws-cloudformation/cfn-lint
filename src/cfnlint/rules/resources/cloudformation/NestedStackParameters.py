@@ -5,14 +5,13 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
-import os
 from typing import Any
 
 import regex as re
 
 from cfnlint._typing import RuleMatches
 from cfnlint.decode import decode
-from cfnlint.helpers import REGEX_DYN_REF
+from cfnlint.helpers import REGEX_DYN_REF, resolve_local_template_path
 from cfnlint.rules import CloudFormationLintRule, RuleMatch
 from cfnlint.template.template import Template
 
@@ -114,7 +113,7 @@ class NestedStackParameters(CloudFormationLintRule):
         resource_name: str,
         properties: dict[str, Any],
         location_key: str,
-        base_dir: str,
+        filename: str,
     ) -> RuleMatches:
         """
         Validate parameters for a nested stack or serverless application.
@@ -125,7 +124,7 @@ class NestedStackParameters(CloudFormationLintRule):
             properties: Resource properties dict
             location_key: Property name containing the template location
                           ('TemplateURL' for Stack, 'Location' for Application)
-            base_dir: Base directory for resolving relative paths
+            filename: Filename of the template being validated
         """
         matches: RuleMatches = []
 
@@ -145,10 +144,10 @@ class NestedStackParameters(CloudFormationLintRule):
 
             if isinstance(template_location, str):
                 if self._is_local_path(template_location):
-                    template_path = os.path.normpath(
-                        os.path.join(base_dir, template_location)
+                    template_path = resolve_local_template_path(
+                        filename, template_location
                     )
-                    if re.match(REGEX_DYN_REF, template_path):
+                    if template_path is None or re.match(REGEX_DYN_REF, template_path):
                         continue
                     nested_parameters = self._get_template_parameters(template_path)
                     template_parameters = obj.get("Parameters")
@@ -179,8 +178,6 @@ class NestedStackParameters(CloudFormationLintRule):
         if not cfn.filename:
             return matches
 
-        base_dir = os.path.dirname(os.path.abspath(cfn.filename))
-
         # Validate AWS::CloudFormation::Stack resources
         for resource_name, attributes in cfn.get_resources(
             "AWS::CloudFormation::Stack"
@@ -192,7 +189,7 @@ class NestedStackParameters(CloudFormationLintRule):
                     resource_name=resource_name,
                     properties=properties,
                     location_key="TemplateURL",
-                    base_dir=base_dir,
+                    filename=cfn.filename,
                 )
             )
 
@@ -207,7 +204,7 @@ class NestedStackParameters(CloudFormationLintRule):
                     resource_name=resource_name,
                     properties=properties,
                     location_key="Location",
-                    base_dir=base_dir,
+                    filename=cfn.filename,
                 )
             )
 

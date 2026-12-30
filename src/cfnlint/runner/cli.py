@@ -161,12 +161,11 @@ class Runner:
         formatter = get_formatter(self.config)
         matches.sort(key=lambda x: (x.filename, x.linenumber, x.rule.id))
         output = formatter.print_matches(matches, self.rules, config=self.config)
-        if output:
-            if self.config.output_file:
-                with open(self.config.output_file, "w") as output_file:
-                    output_file.write(output)
-            else:
-                print(output)
+        if self.config.output_file:
+            with open(self.config.output_file, "w", encoding="utf-8") as output_file:
+                output_file.write(output or "")
+        elif output:
+            print(output)
 
         self._exit(matches)
 
@@ -246,12 +245,18 @@ class Runner:
             return
 
         if self.config.parameter_files:
+            linted = False
             for parameter_config, matches in expand_parameter_files(self.config):
                 if not parameter_config:
                     yield from matches
                     continue
 
+                linted = True
                 yield from run_template_by_file_paths(parameter_config, self.rules)
+
+            # without a usable parameter file, still lint the templates
+            if linted:
+                return
 
         yield from run_template_by_file_paths(self.config, self.rules)
 

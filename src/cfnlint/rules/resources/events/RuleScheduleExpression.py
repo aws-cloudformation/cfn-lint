@@ -93,7 +93,10 @@ class RuleScheduleExpression(CfnLintKeyword):
             return
         else:
             # Rate format: cron(Minutes Hours Day-of-month Month Day-of-week Year)
-            items = cron_expression.split(" ")
+            # EventBridge also accepts a comma after each field, as in
+            # "cron(15, 16, *, *, ?, *)", so drop one trailing comma per
+            # field.  A comma inside a field is a list separator and stays.
+            items = [item.removesuffix(",") for item in cron_expression.split()]
 
             if len(items) != 6:
                 yield ValidationError(
@@ -104,11 +107,11 @@ class RuleScheduleExpression(CfnLintKeyword):
                 )
                 return
 
-            _, _, day_of_month, _, day_of_week, _ = cron_expression.split(" ")
+            _, _, day_of_month, _, day_of_week, _ = items
             if day_of_month != "?" and day_of_week != "?":
                 yield ValidationError(
                     message=(
-                        f"{cron_expression[0]!r} specifies both "
+                        f"{cron_expression!r} specifies both "
                         "Day-of-month and Day-of-week. "
                         "(Minutes Hours Day-of-month Month Day-of-week Year)"
                     ),

@@ -197,7 +197,11 @@ def find_in_map(validator: Validator, instance: Any) -> ResolutionResult:
                     )
             continue
 
-        for top_level_key, top_v, _ in validator.resolve_value(instance[1]):
+        # Keys from pseudo parameters can't be matched to mapping keys (#5010)
+        key_validator = validator.evolve(
+            context=validator.context.evolve(resolve_pseudo_parameters=False)
+        )
+        for top_level_key, top_v, _ in key_validator.resolve_value(instance[1]):
             if validator.is_type(top_level_key, "integer"):
                 top_level_key = str(top_level_key)
             if not validator.is_type(top_level_key, "string"):
@@ -424,10 +428,13 @@ def _sub_parameter_expansion(
 
 
 def _sub_string(validator: Validator, string: str) -> ResolutionResult:
-    sub_regex = re.compile(r"(\${([^!].*?)})")
+    sub_regex = re.compile(r"(\${([^!].*?|!.*?)})")
 
     def _replace(matchobj):
         nonlocal validator
+        if matchobj.group(2).startswith("!"):
+            return "${" + matchobj.group(2)[1:] + "}"
+
         for value, c in validator.context.ref_value(matchobj.group(2).strip()):
             if not isinstance(value, (str, int, float, bool)):
                 raise ValueError(f"Parameter {matchobj.group(2)!r} has wrong type")
