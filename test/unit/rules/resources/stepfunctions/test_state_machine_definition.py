@@ -2175,6 +2175,29 @@ _DISTRIBUTED_MAP = {
                 ),
             ],
         ),
+        *(
+            (
+                f"Parallel state with Parameters {parameters!r}",
+                {
+                    "StartAt": "Parallel",
+                    "States": {
+                        "Parallel": {
+                            "Type": "Parallel",
+                            "Parameters": parameters,
+                            "Branches": [
+                                {
+                                    "StartAt": "Branch",
+                                    "States": {"Branch": {"Type": "Succeed"}},
+                                }
+                            ],
+                            "End": True,
+                        },
+                    },
+                },
+                [],
+            )
+            for parameters in ("foo", [], {"a": 1})
+        ),
         (
             "Parallel state fields follow the query language",
             {
