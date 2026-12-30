@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Qualifier:
+    Type: String
+    Default: live
+  IsProd:
+    Type: String
+    AllowedValues: ["true", "false"]
+Conditions:
+  Prod: !Equals [!Ref IsProd, "true"]
+Resources:
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      Role: !GetAtt Role.Arn
+      Runtime: python3.12
+      Handler: index.handler
+      Code:
+        ZipFile: "def handler(event, context): return 1"
+  Version:
+    Type: AWS::Lambda::Version
+    Properties:
+      FunctionName: !Ref Function
+  Alias:
+    Type: AWS::Lambda::Alias
+    Properties:
+      FunctionName: !Ref Function
+      FunctionVersion: !GetAtt Version.Version
+      Name: live
+  UrlAlias:
+    Type: AWS::Lambda::Url
+    DependsOn: Alias
+    Properties:
+      AuthType: AWS_IAM
+      TargetFunctionArn: !Ref Function
+      Qualifier: live
+  UrlRef:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: AWS_IAM
+      TargetFunctionArn: !Ref Function
+      Qualifier: !Ref Qualifier
+  UrlIf:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: AWS_IAM
+      TargetFunctionArn: !Ref Function
+      Qualifier: !If [Prod, live, !Ref "AWS::NoValue"]
+  UrlUnqualified:
+    Type: AWS::Lambda::Url
+    Properties:
+      AuthType: AWS_IAM
+      TargetFunctionArn: !GetAtt Function.Arn
