@@ -1503,6 +1503,74 @@ class TestTransformToJsonString(TestCase):
             for result in self._transform(value).values():
                 self.assertEqual(result, value)
 
+    def test_null_values_are_kept(self):
+        values = self._transform(
+            {
+                "queue": {"Ref": "Name"},
+                "nothing": None,
+                "flag": True,
+                "num": 3,
+                "nested": {"nothing": None, "list": [None, {"nothing": None}]},
+            }
+        )
+        self.assertDictEqual(
+            values["ParameterA"],
+            {
+                "queue": "A",
+                "nothing": None,
+                "flag": True,
+                "num": 3,
+                "nested": {"nothing": None, "list": [None, {"nothing": None}]},
+            },
+        )
+
+    def test_nested_foreach_is_expanded(self):
+        values = self._transform(
+            {
+                "Fn::ForEach::Keys": [
+                    "Key",
+                    ["k1", "k2"],
+                    {"${Key}": {"Ref": "Name"}, "${Key}Nothing": None},
+                ]
+            }
+        )
+        self.assertDictEqual(
+            values["ParameterA"],
+            {"k1": "A", "k1Nothing": None, "k2": "A", "k2Nothing": None},
+        )
+
+    def test_null_values_are_removed_elsewhere(self):
+        cfn = Template(
+            filename="",
+            template=convert_dict(
+                {
+                    "Transform": ["AWS::LanguageExtensions"],
+                    "Resources": {
+                        "Fn::ForEach::Parameters": [
+                            "Name",
+                            ["A", "B"],
+                            {
+                                "Parameter${Name}": {
+                                    "Type": "AWS::SSM::Parameter",
+                                    "Properties": {
+                                        "Value": {"Fn::ToJsonString": {"a": None}},
+                                        "Description": None,
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                }
+            ),
+            regions=["us-east-1"],
+        )
+        _, template = language_extension(cfn)
+        for name in ["ParameterA", "ParameterB"]:
+            self.assertDictEqual(
+                template["Resources"][name]["Properties"],
+                {"Value": {"Fn::ToJsonString": {"a": None}}},
+            )
+
 
 class TestTransformSubWithUnderscoreVariable(TestCase):
     def setUp(self) -> None:
