@@ -435,9 +435,16 @@ class _ForEachValueFnFindInMap(_ForEachValue):
             pass
 
         if isinstance(mapping, dict):
+            search_top_key = False
             try:
-                t_map[1].value(cfn, params, only_params)
+                top_key = t_map[1].value(cfn, params, only_params)
+                if isinstance(t_map[1], _ForEachValueRef) and (
+                    not isinstance(top_key, Hashable) or top_key not in mapping
+                ):
+                    search_top_key = True
             except _ResolveError:
+                search_top_key = True
+            if search_top_key:
                 try:
                     t_map_2_value = t_map[2].value(cfn, params, only_params)
                     if isinstance(t_map_2_value, Hashable):
@@ -654,23 +661,27 @@ class _ForEachValueRef(_ForEachValue):
         default = p.get("Default")
         if default is not None:
             if "List" in t:
-                if isinstance(default, (str, int, float)) and not isinstance(
-                    default, bool
-                ):
-                    return [x.strip() for x in str(default).split(",")]
+                if isinstance(default, str):
+                    return [x.strip() for x in default.split(",")]
                 raise _ResolveError("Can't resolve Fn::Ref", self._obj)
-            return default
+            if isinstance(default, bool):
+                return "true" if default else "false"
+            if isinstance(default, _SCALAR_TYPES):
+                return str(default)
+            raise _ResolveError("Can't resolve Fn::Ref", self._obj)
         allowed_values = p.get("AllowedValues", [])
         if isinstance(allowed_values, list) and len(allowed_values) > 0:
             first = allowed_values[0]
             if first is not None:
                 if "List" in t:
-                    if isinstance(first, (str, int, float)) and not isinstance(
-                        first, bool
-                    ):
-                        return [x.strip() for x in str(first).split(",")]
+                    if isinstance(first, str):
+                        return [x.strip() for x in first.split(",")]
                     raise _ResolveError("Can't resolve Fn::Ref", self._obj)
-                return first
+                if isinstance(first, bool):
+                    return "true" if first else "false"
+                if isinstance(first, _SCALAR_TYPES):
+                    return str(first)
+                raise _ResolveError("Can't resolve Fn::Ref", self._obj)
 
         if "List" in t:
             return [{"Fn::Select": [0, {"Ref": v}]}, {"Fn::Select": [1, {"Ref": v}]}]

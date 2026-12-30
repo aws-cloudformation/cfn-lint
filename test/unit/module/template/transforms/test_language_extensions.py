@@ -1890,34 +1890,84 @@ class TestForEachValueRefParameterDefaults(TestCase):
                     "Default": "",
                     "AllowedValues": ["fallback"],
                 },
-            }
-        )
-        for name, expected in [("ZeroParam", 0), ("EmptyParam", "")]:
-            with self.subTest(param=name):
-                self.assertEqual(
-                    _ForEachValue.create({"Ref": name}).value(cfn), expected
-                )
-
-    def test_non_string_list_default_and_allowed_values(self):
-        cfn = self._template(
-            {
-                "NumListFalsyDefault": {"Type": "List<Number>", "Default": 0},
-                "NumListTruthyDefault": {"Type": "List<Number>", "Default": 80},
-                "CommaListAllowed": {
+                "ZeroStringParam": {
+                    "Type": "String",
+                    "Default": 0,
+                    "AllowedValues": ["1"],
+                },
+                "EmptyListParam": {
                     "Type": "CommaDelimitedList",
-                    "AllowedValues": [42, 99],
+                    "Default": "",
+                },
+                "StringListParam": {
+                    "Type": "CommaDelimitedList",
+                    "Default": "1",
                 },
             }
         )
         for name, expected in [
-            ("NumListFalsyDefault", ["0"]),
-            ("NumListTruthyDefault", ["80"]),
-            ("CommaListAllowed", ["42"]),
+            ("ZeroParam", "0"),
+            ("EmptyParam", ""),
+            ("ZeroStringParam", "0"),
+            ("EmptyListParam", [""]),
+            ("StringListParam", ["1"]),
         ]:
             with self.subTest(param=name):
                 self.assertEqual(
                     _ForEachValue.create({"Ref": name}).value(cfn), expected
                 )
+
+    def test_find_in_map_fallback_when_default_key_missing(self):
+        from cfnlint.api import lint
+
+        template = """
+Transform: AWS::LanguageExtensions
+Parameters:
+  Env:
+    Type: String
+    Default: ""
+Mappings:
+  EnvMap:
+    prod:
+      Retention: ["7", "14"]
+    dev:
+      Retention: ["1"]
+Resources:
+  Fn::ForEach::Logs:
+    - Days
+    - !FindInMap [EnvMap, !Ref Env, Retention]
+    - Log${Days}:
+        Type: AWS::Logs::LogGroup
+        Properties:
+          RetentionInDays: !Ref Days
+"""
+        matches = lint(template)
+        self.assertEqual(matches, [])
+
+    def test_find_in_map_int_default_matches_string_key(self):
+        cfn = Template(
+            "",
+            {
+                "Transform": "AWS::LanguageExtensions",
+                "Parameters": {
+                    "Env": {"Type": "String", "Default": 0},
+                },
+                "Mappings": {
+                    "EnvMap": {
+                        "0": {"Topics": ["a", "b"]},
+                        "1": {"Topics": ["c"]},
+                    }
+                },
+                "Resources": {},
+            },
+            regions=["us-east-1"],
+        )
+        self.assertEqual(
+            _ForEachValue.create(
+                {"Fn::FindInMap": ["EnvMap", {"Ref": "Env"}, "Topics"]}
+            ).value(cfn),
+            ["a", "b"],
+        )
 
     def test_malformed_parameters_raise_resolve_error(self):
         for parameters in [
@@ -1926,6 +1976,10 @@ class TestForEachValueRefParameterDefaults(TestCase):
             {"BadParam": "not-a-dict"},
             {"BadType": {"Type": 123, "Default": "a"}},
             {"BadAllowed": {"Type": "String", "AllowedValues": "not-a-list"}},
+            {"NumListFalsyDefault": {"Type": "List<Number>", "Default": 0}},
+            {"NumListTruthyDefault": {"Type": "List<Number>", "Default": 80}},
+            {"CommaListIntDefault": {"Type": "CommaDelimitedList", "Default": 1}},
+            {"CommaListAllowed": {"Type": "CommaDelimitedList", "AllowedValues": [42]}},
             {"BoolListDefault": {"Type": "List<Number>", "Default": True}},
             {"ListListDefault": {"Type": "CommaDelimitedList", "Default": [1, 2]}},
             {"BoolListAllowed": {"Type": "List<Number>", "AllowedValues": [True]}},
