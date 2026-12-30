@@ -21,6 +21,14 @@ _LAMBDA_TYPES = frozenset(
     ]
 )
 
+# Properties that name a resource, for policies that identify it by name or ARN
+_FUNCTION_NAMES = {
+    "AWS::Lambda::Function": "FunctionName",
+    "AWS::Serverless::Function": "FunctionName",
+}
+_QUEUE_NAMES = {"AWS::SQS::Queue": "QueueName"}
+_TOPIC_NAMES = {"AWS::SNS::Topic": "TopicName"}
+
 # SAM adds a Lambda permission for these function event types
 _SAM_EVENT_PRINCIPALS = {
     "Api": "apigateway.amazonaws.com",
@@ -56,13 +64,13 @@ class ConnectedResourcePermissions(CloudFormationLintRule):
         resources = cfn.get_resources()
         lambda_grants = self._lambda_grants(cfn)
         queue_grants = self._policy_grants(
-            cfn, "AWS::SQS::QueuePolicy", "Queues", "PolicyDocument"
+            cfn, "AWS::SQS::QueuePolicy", "Queues", _QUEUE_NAMES
         )
         topic_grants = self._policy_grants(
-            cfn, "AWS::SNS::TopicPolicy", "Topics", "PolicyDocument"
+            cfn, "AWS::SNS::TopicPolicy", "Topics", _TOPIC_NAMES
         )
         for target, principals in self._policy_grants(
-            cfn, "AWS::SNS::TopicInlinePolicy", "TopicArn", "PolicyDocument"
+            cfn, "AWS::SNS::TopicInlinePolicy", "TopicArn", _TOPIC_NAMES
         ).items():
             topic_grants.setdefault(target, set()).update(principals)
 
@@ -85,10 +93,15 @@ class ConnectedResourcePermissions(CloudFormationLintRule):
             keys = [target]
             if target_type in ("AWS::Lambda::Alias", "AWS::Lambda::Version"):
                 keys.extend(
-                    self._targets(
-                        self._get(resources[target], "Properties", "FunctionName")
+                    self._resource_targets(
+                        cfn,
+                        self._get(resources[target], "Properties", "FunctionName"),
+                        _FUNCTION_NAMES,
                     )
                 )
+                # The function can't be identified, so neither can its grants
+                if _UNKNOWN in keys:
+                    continue
             if any(self._is_granted(grants, key, service) for key in keys):
                 continue
 
@@ -123,7 +136,9 @@ class ConnectedResourcePermissions(CloudFormationLintRule):
                 continue
             principal = properties.get("Principal")
             principal = principal if isinstance(principal, str) else _UNKNOWN
-            for target in self._resource_targets(cfn, properties.get("FunctionName")):
+            for target in self._resource_targets(
+                cfn, properties.get("FunctionName"), _FUNCTION_NAMES
+            ):
                 grants.setdefault(target, set()).add(principal)
 
         for name, resource in cfn.get_resources(["AWS::Serverless::Function"]).items():
@@ -141,7 +156,11 @@ class ConnectedResourcePermissions(CloudFormationLintRule):
         return grants
 
     def _policy_grants(
-        self, cfn: Template, resource_type: str, targets_key: str, document_key: str
+        self,
+        cfn: Template,
+        resource_type: str,
+        targets_key: str,
+        names: dict[str, str],
     ) -> dict[Any, set[Any]]:
         grants: dict[Any, set[Any]] = {}
         for _, resource in cfn.get_resources([resource_type]).items():
@@ -149,12 +168,12 @@ class ConnectedResourcePermissions(CloudFormationLintRule):
             if not isinstance(properties, dict):
                 grants.setdefault(_UNKNOWN, set()).add(_UNKNOWN)
                 continue
-            principals = self._service_principals(properties.get(document_key))
+            principals = self._service_principals(properties.get("PolicyDocument"))
             values = properties.get(targets_key)
             if not isinstance(values, list):
                 values = [values]
             for value in values:
-                for target in self._resource_targets(cfn, value):
+                for target in self._resource_targets(cfn, value, names):
                     grants.setdefault(target, set()).update(principals)
         return grants
 
@@ -297,10 +316,12 @@ class ConnectedResourcePermissions(CloudFormationLintRule):
             for i, event_target in enumerate(targets):
                 if not isinstance(event_target, dict):
                     continue
+                # EventBridge uses the role instead of a resource policy
+                if "RoleArn" in event_target:
+                    continue
                 path = ["Resources", name, "Properties", "Targets", i, "Arn"]
                 for target in self._targets(event_target.get("Arn")):
-                    # SQS and SNS targets can be allowed through a role or a
-                    # resource policy, so only Lambda targets are checked
+                    # Only Lambda targets are checked
                     if target is not _UNKNOWN and lambdas.get(target) is not None:
                         yield path, target, "events.amazonaws.com"
 
@@ -327,12 +348,66 @@ class ConnectedResourcePermissions(CloudFormationLintRule):
             obj = obj.get(key)
         return obj
 
-    def _resource_targets(self, cfn: Template, value: Any) -> Iterator[Any]:
-        """Like _targets, but a reference to anything other than a resource,
-        such as a parameter, is unknown"""
-        resources = cfn.get_resources()
-        for target in self._targets(value):
+    def _resource_targets(
+        self, cfn: Template, value: Any, names: dict[str, str]
+    ) -> Iterator[Any]:
+        """Like _targets, but names and ARNs are matched to the resource they
+        name. Anything that isn't a resource the policy can apply to is
+        unknown. names has the resource types and the property that names them"""
+        # A name can be built from other resources, so match the name first
+        targets = self._named_resources(cfn, value, names)
+        if targets:
+            yield from targets
+            return
+
+        if isinstance(value, dict) and len(value) == 1:
+            branches = value.get("Fn::If")
+            if isinstance(branches, list) and len(branches) == 3:
+                yield from self._resource_targets(cfn, branches[1], names)
+                yield from self._resource_targets(cfn, branches[2], names)
+                return
+
+        types = set(names)
+        if types & _LAMBDA_TYPES:
+            types |= _LAMBDA_TYPES
+        resources = cfn.get_resources(list(types))
+        for target in list(self._targets(value)) or [_UNKNOWN]:
             yield target if target in resources else _UNKNOWN
+
+    def _named_resources(
+        self, cfn: Template, value: Any, names: dict[str, str]
+    ) -> list[Any]:
+        """Logical IDs of the resources with the name in a name, ARN or URL"""
+        text = self._text(value)
+        found = []
+        for resource_type, name_property in names.items():
+            for logical_id, resource in cfn.get_resources([resource_type]).items():
+                name_value = self._get(resource, "Properties", name_property)
+                if not name_value:
+                    continue
+                if value == name_value:
+                    found.append(logical_id)
+                    continue
+                name = self._text(name_value)
+                if not text or not name:
+                    continue
+                if name_property == "FunctionName":
+                    # name, name:qualifier or an ARN ending in either
+                    function = text.rsplit(":function:", 1)[-1]
+                    matched = function == name or function.startswith(f"{name}:")
+                else:
+                    # The last part of a topic ARN or queue URL
+                    matched = text.endswith((f":{name}", f"/{name}"))
+                if matched:
+                    found.append(logical_id)
+        return found
+
+    @staticmethod
+    def _text(value: Any) -> str | None:
+        """The text of a string or a Fn::Sub without its own variables"""
+        if isinstance(value, dict) and len(value) == 1:
+            value = value.get("Fn::Sub")
+        return value if isinstance(value, str) else None
 
     def _targets(self, value: Any) -> Iterator[Any]:
         """Yield the logical IDs of template resources a value refers to.

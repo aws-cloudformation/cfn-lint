@@ -159,6 +159,7 @@ def test_service_principals(name, document, expected):
 
 def _match(template: str):
     tpl, _ = decode_str(template)
+    assert tpl is not None
     return ConnectedResourcePermissions().match(Template("", tpl, ["us-east-1"]))
 
 
@@ -355,3 +356,244 @@ Resources:
         )
         == []
     )
+
+
+_ARN = "arn:aws:lambda:us-east-1:123456789012:function:"
+
+
+@pytest.mark.parametrize(
+    "name,function_name,permission,expected",
+    [
+        ("Name", "my-function", "my-function", 0),
+        ("ARN", "my-function", f"{_ARN}my-function", 0),
+        ("Partial ARN", "my-function", "123456789012:function:my-function", 0),
+        ("Qualified name", "my-function", "my-function:live", 0),
+        ("Qualified ARN", "my-function", f"{_ARN}my-function:live", 0),
+        ("Number-like name", '"123"', '"123"', 0),
+        (
+            "Sub name",
+            "!Sub ${AWS::StackName}-function",
+            "!Sub ${AWS::StackName}-function",
+            0,
+        ),
+        (
+            "Sub ARN",
+            "my-function",
+            "!Sub arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:my-function",
+            0,
+        ),
+        (
+            "Sub name built from a resource",
+            "!Sub ${Bucket}-function",
+            "!Sub ${Bucket}-function",
+            0,
+        ),
+        (
+            "Join name built from a function",
+            "!Join ['-', [!Ref Other, function]]",
+            "!Join ['-', [!Ref Other, function]]",
+            0,
+        ),
+        (
+            "Sub name with variables built from a function",
+            "!Sub ['${Name}-function', {Name: !Ref Other}]",
+            "!Sub ['${Name}-function', {Name: !Ref Other}]",
+            0,
+        ),
+        (
+            "If name built from a function",
+            "!If [Cond, !Sub '${Other}-a', !Sub '${Other}-b']",
+            "!If [Cond, !Sub '${Other}-a', !Sub '${Other}-b']",
+            0,
+        ),
+        ("Sub of a resource that isn't a function", "!Ref Name", "!Sub ${Bucket}-f", 0),
+        ("Name of a queue", "!Ref Name", "my-queue", 0),
+        ("ARN with the name of a queue", "!Ref Name", f"{_ARN}my-queue", 0),
+        ("If", "my-function", "!If [Cond, my-function, !Ref Other]", 0),
+        # The name belongs to another function in the template
+        ("Other function", "my-function", "other-function", 1),
+        ("Other function ARN", "my-function", f"{_ARN}other-function", 1),
+        ("Other function qualifier", "my-function", "other-function:my-function", 1),
+        # The name isn't in the template, so the function could have it
+        ("Unknown name", "!Ref Name", "my-function", 0),
+        ("Unknown Join", "my-function", "!Join ['-', [my, function]]", 0),
+    ],
+)
+def test_lambda_permission_by_name(name, function_name, permission, expected):
+    matches = _match(
+        f"""
+Resources:
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: {function_name}
+  Other:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: other-function
+  Queue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: my-queue
+  Permission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: {permission}
+      Principal: s3.amazonaws.com
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      NotificationConfiguration:
+        LambdaConfigurations:
+          - Event: s3:ObjectCreated:*
+            Function: !GetAtt Function.Arn
+"""
+    )
+    assert len(matches) == expected, f"Test {name!r} got {matches}"
+
+
+@pytest.mark.parametrize(
+    "name,alias_function,permission,expected",
+    [
+        ("Alias by name", "my-function", "!Ref Function", 0),
+        ("Alias and permission by name", "my-function", "my-function:live", 0),
+        ("Alias of an unknown function", "!Ref Name", "!Ref Function", 0),
+        ("Permission on another function", "my-function", "!Ref Other", 1),
+    ],
+)
+@pytest.mark.parametrize("qualifier", ["Alias", "Version"])
+def test_alias_by_function_name(qualifier, name, alias_function, permission, expected):
+    matches = _match(
+        f"""
+Resources:
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: my-function
+  Other:
+    Type: AWS::Lambda::Function
+  Qualifier:
+    Type: AWS::Lambda::{qualifier}
+    Properties:
+      FunctionName: {alias_function}
+  Permission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: {permission}
+      Principal: events.amazonaws.com
+  Rule:
+    Type: AWS::Events::Rule
+    Properties:
+      Targets:
+        - Id: alias
+          Arn: !Ref Qualifier
+"""
+    )
+    assert len(matches) == expected, f"Test {name!r} got {matches}"
+
+
+@pytest.mark.parametrize(
+    "name,queue,topic,expected",
+    [
+        (
+            "Same name",
+            "https://sqs.us-east-1.amazonaws.com/123456789012/my-queue",
+            "arn:aws:sns:us-east-1:123456789012:my-topic",
+            0,
+        ),
+        (
+            "Other name in the template",
+            "https://sqs.us-east-1.amazonaws.com/123456789012/other-queue",
+            "arn:aws:sns:us-east-1:123456789012:other-topic",
+            2,
+        ),
+        (
+            "Name not in the template",
+            "https://sqs.us-east-1.amazonaws.com/123456789012/unknown",
+            "arn:aws:sns:us-east-1:123456789012:unknown",
+            0,
+        ),
+    ],
+)
+def test_queue_and_topic_policy_by_name(name, queue, topic, expected):
+    matches = _match(
+        f"""
+Resources:
+  Queue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: my-queue
+  OtherQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: other-queue
+  Topic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: my-topic
+  OtherTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: other-topic
+  QueuePolicy:
+    Type: AWS::SQS::QueuePolicy
+    Properties:
+      Queues:
+        - {queue}
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sqs:SendMessage
+            Resource: "*"
+  TopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics:
+        - {topic}
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: s3.amazonaws.com
+            Action: sns:Publish
+            Resource: "*"
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      NotificationConfiguration:
+        QueueConfigurations:
+          - Event: s3:ObjectCreated:*
+            Queue: !GetAtt Queue.Arn
+        TopicConfigurations:
+          - Event: s3:ObjectRemoved:*
+            Topic: !Ref Topic
+"""
+    )
+    assert len(matches) == expected, f"Test {name!r} got {matches}"
+
+
+@pytest.mark.parametrize(
+    "name,role,expected",
+    [
+        ("Role", "RoleArn: arn:aws:iam::123456789012:role/events", 0),
+        ("No role", "Input: '{}'", 1),
+    ],
+)
+def test_event_target_with_role(name, role, expected):
+    matches = _match(
+        f"""
+Resources:
+  Function:
+    Type: AWS::Lambda::Function
+  Rule:
+    Type: AWS::Events::Rule
+    Properties:
+      Targets:
+        - Id: function
+          Arn: !GetAtt Function.Arn
+          {role}
+"""
+    )
+    assert len(matches) == expected, f"Test {name!r} got {matches}"
