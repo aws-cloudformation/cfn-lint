@@ -690,6 +690,19 @@ def is_custom_resource(resource_type):
     )
 
 
+def lowercase_engine(instance: Any) -> Any:
+    """
+    Return the properties with a string Engine in lowercase.
+
+    RDS and ElastiCache accept engine names regardless of case. This returns a
+    copy because the instance is the template itself, and changing it would make
+    the result of other rules depend on the order the rules are loaded in.
+    """
+    if isinstance(instance, dict) and isinstance(instance.get("Engine"), str):
+        return {**instance, "Engine": instance["Engine"].lower()}
+    return instance
+
+
 def bool_compare(first, second):
     """Compare strings to boolean values"""
 

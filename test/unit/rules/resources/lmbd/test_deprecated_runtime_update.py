@@ -44,7 +44,7 @@ def rule():
                     "Runtime 'python3.7' was deprecated on "
                     "'2023-12-04'. Creation was disabled on "
                     "'2024-01-09' and update on '2027-08-31'. "
-                    "Please consider updating to 'python3.14'",
+                    "Please consider updating to 'python3.15'",
                 )
             ],
         ),
@@ -57,7 +57,7 @@ def rule():
                     "Runtime 'nodejs' was deprecated on "
                     "'2016-08-30'. Creation was disabled on "
                     "'2016-09-30' and update on '2016-10-31'. "
-                    "Please consider updating to 'nodejs24.x'",
+                    "Please consider updating to 'nodejs26.x'",
                 )
             ],
         ),

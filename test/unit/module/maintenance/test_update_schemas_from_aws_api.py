@@ -315,6 +315,8 @@ class TestSageMakerInstanceTypes(BaseTestCase):
             patch.object(module, "rds_api"),
             patch.object(module, "neptune_api"),
             patch.object(module, "elasticache_api"),
+            patch.object(module, "ec2_api"),
+            patch.object(module, "gamelift_api"),
             patch.object(module, "sagemaker_api") as sagemaker_api,
         ):
             module.main()
