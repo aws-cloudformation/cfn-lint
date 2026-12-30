@@ -6,7 +6,7 @@ SPDX-License-Identifier: MIT-0
 from typing import Any
 
 import cfnlint.data.schemas.other.conditions
-from cfnlint.helpers import FUNCTION_CONDITIONS
+from cfnlint.helpers import FUNCTION_CONDITIONS, FUNCTION_TRANSFORM
 from cfnlint.jsonschema import ValidationError, Validator
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema, SchemaDetails
 from cfnlint.schema.resolver import RefResolver
@@ -36,7 +36,7 @@ class Configuration(CfnLintJsonSchema):
     ):
         validator = validator.evolve(
             context=validator.context.evolve(
-                functions=list(FUNCTION_CONDITIONS) + ["Condition"],
+                functions=list(FUNCTION_CONDITIONS) + ["Condition", FUNCTION_TRANSFORM],
                 resources={},
                 strict_types=False,
             ),

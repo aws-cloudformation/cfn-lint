@@ -80,6 +80,19 @@ def template():
                 "Type": "AWS::S3::Bucket",
                 "DependsOn": "ParentBucketOrOfConstants",
             },
+            "ParentBucketWithEmptyCondition": {
+                "Condition": "",
+                "Type": "AWS::S3::Bucket",
+            },
+            "ChildBucketWithEmptyCondition": {
+                "Type": "AWS::S3::Bucket",
+                "DependsOn": "ParentBucketWithEmptyCondition",
+            },
+            "ChildBucketWithEmptyConditionBad": {
+                "Condition": "",
+                "Type": "AWS::S3::Bucket",
+                "DependsOn": "ParentBucketWithBadCondition",
+            },
         },
     }
 
@@ -105,7 +118,10 @@ def template():
                     "'ParentBucketWithBadCondition', "
                     "'ChildBucketWithBadCondition', 'ToMySelf', "
                     "'ParentBucketAlwaysTrue', 'ChildBucketAlwaysTrue', "
-                    "'ParentBucketOrOfConstants', 'ChildBucketOrOfConstants']",
+                    "'ParentBucketOrOfConstants', 'ChildBucketOrOfConstants', "
+                    "'ParentBucketWithEmptyCondition', "
+                    "'ChildBucketWithEmptyCondition', "
+                    "'ChildBucketWithEmptyConditionBad']",
                 )
             ],
         ),
@@ -132,7 +148,10 @@ def template():
                     "'ParentBucketWithBadCondition', "
                     "'ChildBucketWithBadCondition', 'ToMySelf', "
                     "'ParentBucketAlwaysTrue', 'ChildBucketAlwaysTrue', "
-                    "'ParentBucketOrOfConstants', 'ChildBucketOrOfConstants']",
+                    "'ParentBucketOrOfConstants', 'ChildBucketOrOfConstants', "
+                    "'ParentBucketWithEmptyCondition', "
+                    "'ChildBucketWithEmptyCondition', "
+                    "'ChildBucketWithEmptyConditionBad']",
                 )
             ],
         ),
@@ -160,6 +179,23 @@ def template():
             [],
         ),
         (
+            "Valid depends on with empty condition",
+            "ParentBucketWithEmptyCondition",
+            deque(["Resources", "ChildBucketWithEmptyCondition", "DependsOn"]),
+            [],
+        ),
+        (
+            "Invalid depends on with empty condition on child",
+            "ParentBucketWithBadCondition",
+            deque(["Resources", "ChildBucketWithEmptyConditionBad", "DependsOn"]),
+            [
+                ValidationError(
+                    "'ParentBucketWithBadCondition' will not exist when condition "
+                    "'IsUsEast1' is False",
+                )
+            ],
+        ),
+        (
             "Invalid depends on relying on itself",
             "ToMySelf",
             deque(["Resources", "ToMySelf", "DependsOn"]),
@@ -169,7 +205,10 @@ def template():
                     "'ParentBucketWithGoodCondition', "
                     "'ParentBucketWithBadCondition', 'ChildBucketWithBadCondition', "
                     "'ParentBucketAlwaysTrue', 'ChildBucketAlwaysTrue', "
-                    "'ParentBucketOrOfConstants', 'ChildBucketOrOfConstants']",
+                    "'ParentBucketOrOfConstants', 'ChildBucketOrOfConstants', "
+                    "'ParentBucketWithEmptyCondition', "
+                    "'ChildBucketWithEmptyCondition', "
+                    "'ChildBucketWithEmptyConditionBad']",
                 )
             ],
         ),
