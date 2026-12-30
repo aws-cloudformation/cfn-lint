@@ -274,3 +274,24 @@ def test_join_tojsonstring_item_in_template():
     }
     matches = lint(json.dumps(template), regions=["us-east-1"])
     assert [m.rule.id for m in matches if m.rule.id in ("E1021", "E1022")] == []
+
+
+@pytest.mark.parametrize(
+    "bad_join",
+    [
+        [],
+        [""],
+        None,
+        123,
+    ],
+)
+def test_join_malformed_with_sub_not_join_child_rule(bad_join, validator):
+    from cfnlint.rules.functions.SubNotJoin import SubNotJoin
+
+    join_rule = Join()
+    join_rule.child_rules["I1022"] = SubNotJoin()
+    errs = list(
+        join_rule.fn_join(validator, {"type": "string"}, {"Fn::Join": bad_join}, {})
+    )
+    assert len(errs) >= 1
+    assert all(e.rule is None or e.rule.id != "I1022" for e in errs)
