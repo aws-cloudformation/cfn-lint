@@ -237,7 +237,10 @@ def test_validate(name, instance, schema, context_evolve, expected, rule, contex
             # A Ref to a name that does not exist is wrong no matter
             # which composite branch is taken, so it is reported even
             # in unresolvable mode (issue #5108: Refs inside SAM
-            # policy expansions were silently dropped).
+            # policy expansions were silently dropped). The unknown
+            # result still stands for the resolved value, so composite
+            # keywords do not treat the argument error as a branch
+            # failure.
             "Unknown ref is reported in unresolvable mode",
             {"Ref": "Foo"},
             [
@@ -252,6 +255,11 @@ def test_validate(name, instance, schema, context_evolve, expected, rule, contex
                         ["else", "cfnContext", "schema", "dynamicValidation", "enum"]
                     ),
                     validator="ref",
+                    function_argument_error=True,
+                ),
+                ValidationError(
+                    "Cannot resolve Ref in composite validation",
+                    unknown=True,
                 ),
             ],
         ),
@@ -280,3 +288,7 @@ def test_validate_unresolvable_function_mode(
     )(context=context, cfn=cfn)
     errs = list(rule.ref(validator, {"type": "string"}, instance, {}))
     assert errs == expected, f"Test {name!r} got {errs!r}"
+    assert [err.unknown for err in errs] == [err.unknown for err in expected]
+    assert [err.function_argument_error for err in errs] == [
+        err.function_argument_error for err in expected
+    ]

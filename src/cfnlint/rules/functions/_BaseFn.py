@@ -240,25 +240,26 @@ class BaseFn(CfnLintJsonSchema):
         instance: Any,
         schema: Any,
     ) -> ValidationResult:
-        # Validate this function will return the correct type
-        errs = list(
+        # Validate this function will return the correct type. An
+        # output type mismatch only fails the schema branch being
+        # checked, so it is kept apart from argument errors below.
+        output_errs = list(
             self.fix_errors(self.validate_fn_output_types(validator, s, instance))
         )
 
         key, value = self.key_value(instance)
         fn_schema = self.schema(validator, instance)
-        errs.extend(
-            list(
-                self.fix_errors(
-                    self.validator(validator, fn_schema).descend(
-                        value,
-                        fn_schema,
-                        path=key,
-                    )
+        argument_errs = list(
+            self.fix_errors(
+                self.validator(validator, fn_schema).descend(
+                    value,
+                    fn_schema,
+                    path=key,
                 )
             )
         )
 
+        errs = output_errs + argument_errs
         if errs:
             # BaseFn rules bypass CfnLintJsonSchema._iter_errors, so a
             # message() override on a rule would otherwise never run.
@@ -268,28 +269,30 @@ class BaseFn(CfnLintJsonSchema):
             if type(self).message is not CfnLintJsonSchema.message:
                 for err in errs:
                     err.message = self.message(instance, err)
-            if validator.context.unresolvable_function_mode:
-                # Inside composite keywords (anyOf/oneOf/allOf/if) the
-                # resolved value cannot be checked, but errors about the
-                # function's argument itself are determinate: a Ref to a
-                # name that does not exist is wrong no matter which branch
-                # is taken. Surface those instead of hiding them behind
-                # an unknown result, which would make the whole branch
-                # unreadable and drop the finding entirely.
-                known_errs = [err for err in errs if not getattr(err, "unknown", False)]
-                if known_errs:
-                    yield from iter(known_errs)
-                    return
-            else:
+
+        if not validator.context.unresolvable_function_mode:
+            if errs:
                 yield from iter(errs)
                 return
+            yield from self.resolve(validator, s, instance, schema)
+            return
 
-        # If in unresolvable mode, return unknown error immediately
-        if validator.context.unresolvable_function_mode:
+        # Inside composite keywords (anyOf/oneOf/if/not) the resolved
+        # value cannot be checked, but errors about the function's
+        # argument itself are determinate: a Ref to a name that does
+        # not exist is wrong no matter which branch is taken. Mark
+        # those so composite keywords surface them without treating
+        # them as a branch failure, which would also fail every other
+        # branch and report the branches themselves. The unknown
+        # result still stands for the resolved value, unless the
+        # output type already fails this branch outright.
+        yield from iter(output_errs)
+        for err in argument_errs:
+            if not err.unknown:
+                err.function_argument_error = True
+                yield err
+        if not output_errs:
             yield ValidationError(
                 f"Cannot resolve {self.fn.name} in composite validation",
                 unknown=True,
             )
-            return
-
-        yield from self.resolve(validator, s, instance, schema)

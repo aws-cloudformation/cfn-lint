@@ -54,9 +54,11 @@ class GlobalsTransform(CfnLintJsonSchema):
         return err.message
 
     def _iter_errors(self, validator, instance):
-        # Errors that already carry a rule are findings from function
-        # validators that ran while descending into Globals values
-        # (for example W1028 reachability errors from Fn::If). Those
+        # Errors that already carry a rule, and determinate function
+        # argument errors (for example a Ref to a name that does not
+        # exist), are findings from function validators that ran while
+        # descending into Globals values (for example W1028
+        # reachability errors from Fn::If). Those
         # belong to their own rules, so only this rule's Globals
         # schema errors are candidates for the best match below.
         # Relabelling the best match would re-report a foreign
@@ -68,8 +70,13 @@ class GlobalsTransform(CfnLintJsonSchema):
         # matching resource, or one that ignores the global) would
         # otherwise lose the finding altogether.
         errs = [err for err in validator.iter_errors(instance) if not err.unknown]
-        own = [e for e in errs if e.rule is None]
-        foreign = [e for e in errs if e.rule is not None]
+        own = [
+            e
+            for e in errs
+            if e.rule is None and not getattr(e, "function_argument_error", False)
+        ]
+        own_ids = {id(e) for e in own}
+        foreign = [e for e in errs if id(e) not in own_ids]
         err = best_match(own)
         if err is not None:
             err.message = self.message(instance, err)

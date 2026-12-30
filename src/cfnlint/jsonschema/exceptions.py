@@ -57,6 +57,7 @@ class _Error(Exception):
         rule: CloudFormationLintRule | None = None,
         path_override: Deque | Tuple = (),
         unknown: bool = False,
+        function_argument_error: bool = False,
     ):
         super().__init__(
             message,
@@ -85,6 +86,13 @@ class _Error(Exception):
         self.rule = rule
         self.path_override = deque(path_override)
         self.unknown = unknown
+        # True when the error is about an intrinsic function's argument
+        # itself (for example a Ref to a name that does not exist), as
+        # opposed to the value the function resolves to. Such an error
+        # holds no matter which composite (anyOf/oneOf/if/not) branch is
+        # taken, so composite keywords surface it instead of treating
+        # it as a branch failure.
+        self.function_argument_error = function_argument_error
 
         for error in context:
             error.parent = self

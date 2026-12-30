@@ -51,7 +51,8 @@ class CfnLintJsonSchema(BaseJsonSchema):
 
     def _iter_errors(self, validator, instance):
         errs = [err for err in validator.iter_errors(instance) if not err.unknown]
-        if validator.context.unresolvable_function_mode:
+        context = getattr(validator, "context", None)
+        if getattr(context, "unresolvable_function_mode", False):
             # Inside composite validation the resolved value of a function
             # cannot be checked, but errors about the function's argument
             # itself (for example a Ref to a name that does not exist)
@@ -68,7 +69,8 @@ class CfnLintJsonSchema(BaseJsonSchema):
                 for err in errs
                 if err.rule is not None
                 or (
-                    err.validator != "ref"
+                    not getattr(err, "function_argument_error", False)
+                    and err.validator != "ref"
                     and not (
                         isinstance(err.validator, str)
                         and err.validator.startswith("fn_")

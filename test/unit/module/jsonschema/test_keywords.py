@@ -36,6 +36,21 @@ class Warning(CloudFormationLintRule):
         )
 
 
+class ArgumentError(CloudFormationLintRule):
+    id = "E2222"
+
+    def validate(self, validator, s, instance, schema):
+        if s:
+            yield ValidationError(
+                "Argument error",
+                function_argument_error=True,
+            )
+            yield ValidationError(
+                "Cannot resolve function in composite validation",
+                unknown=True,
+            )
+
+
 @pytest.fixture
 def validator():
     validator = CfnTemplateValidator(schema={})
@@ -43,6 +58,7 @@ def validator():
         validators={
             "error": Error().validate,
             "warning": Warning().validate,
+            "argument_error": ArgumentError().validate,
         }
     )
     return validator({})
@@ -137,6 +153,36 @@ def validator():
 def test_anyof(name, instance, schema, validator, expected):
     errs = list(_keywords.anyOf(validator, schema, instance, schema))
     assert errs == expected, f"{name!r} got errors {errs!r}"
+
+
+@pytest.mark.parametrize(
+    "name,schema,expected_messages,expected_unknown",
+    [
+        (
+            # The argument error is reported, but the branch it came
+            # from is unknown rather than failed, so the other
+            # branch's failure is not reported as an anyOf failure.
+            "Argument error does not fail the branch",
+            [{"type": "string"}, {"argument_error": True}],
+            ["Argument error", "Cannot determine anyOf for {'a': 1}"],
+            [False, True],
+        ),
+        (
+            # A valid branch does not hide the argument error, and
+            # the same error from two branches is reported once.
+            "Argument error survives a valid branch",
+            [{"const": {"a": 1}}, {"argument_error": True}, {"argument_error": True}],
+            ["Argument error"],
+            [False],
+        ),
+    ],
+)
+def test_anyof_function_argument_errors(
+    name, schema, expected_messages, expected_unknown, validator
+):
+    errs = list(_keywords.anyOf(validator, schema, {"a": 1}, schema))
+    assert [err.message for err in errs] == expected_messages, name
+    assert [err.unknown for err in errs] == expected_unknown, name
 
 
 def test_if_validator_context_evolution():

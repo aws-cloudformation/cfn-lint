@@ -95,6 +95,36 @@ def allOf(
         yield from validator.descend(instance, subschema, schema_path=index)
 
 
+def _split_function_argument_errors(
+    errs: list[ValidationError], seen: set[tuple[Any, ...]]
+) -> tuple[list[ValidationError], list[ValidationError]]:
+    """Split determinate function argument errors from branch errors.
+
+    An error about a function's argument itself (for example a Ref to
+    a name that does not exist) holds no matter which composite
+    branch is taken, so it must be reported without counting as a
+    branch failure. The same error can surface from several branches
+    that descend into the same value, so duplicates are dropped
+    through ``seen``.
+    """
+    argument_errors = []
+    branch_errors = []
+    for err in errs:
+        if not getattr(err, "function_argument_error", False):
+            branch_errors.append(err)
+            continue
+        key = (
+            tuple(str(part) for part in err.path),
+            err.message,
+            str(err.validator),
+            err.rule.id if err.rule is not None else None,
+        )
+        if key not in seen:
+            seen.add(key)
+            argument_errors.append(err)
+    return argument_errors, branch_errors
+
+
 def anyOf(
     validator: Validator, anyOf: Any, instance: Any, schema: dict[str, Any]
 ) -> ValidationResult:
@@ -108,9 +138,15 @@ def anyOf(
     )
     all_errors = []
     other_errors = []
+    argument_errors = []
+    seen_argument_errors: set[tuple[Any, ...]] = set()
     has_valid = False
     has_unknown = False
 
+    # Every branch is checked, even after a valid one: a determinate
+    # function argument error inside the instance is wrong no matter
+    # which branch matches, including a branch that never descends
+    # into the function.
     for index, subschema in enumerate(anyOf):
         errs = []
         # warning and informational shouldn't count towards if anyOf is
@@ -121,13 +157,19 @@ def anyOf(
                 continue
             errs.append(err)
 
+        branch_argument_errors, errs = _split_function_argument_errors(
+            errs, seen_argument_errors
+        )
+        argument_errors.extend(branch_argument_errors)
+
         if any(getattr(err, "unknown", False) for err in errs):
             has_unknown = True
         elif not errs:
             has_valid = True
-            break
         else:
             all_errors.extend(errs)
+
+    yield from iter(argument_errors)
 
     # If we found a valid branch, we're done
     if has_valid:
@@ -166,10 +208,15 @@ def contains(
     min_contains = schema.get("minContains", 1)
     max_contains = schema.get("maxContains", len(instance))
 
-    contains_validator = validator.evolve(schema=contains)
+    argument_errors = []
+    seen_argument_errors: set[tuple[Any, ...]] = set()
 
-    for each in instance:
-        errs = list(contains_validator.iter_errors(each))
+    for index, each in enumerate(instance):
+        errs = list(validator.descend(each, contains, path=index))
+        item_argument_errors, errs = _split_function_argument_errors(
+            errs, seen_argument_errors
+        )
+        argument_errors.extend(item_argument_errors)
         # Filter unknown errors
         non_unknown_errs = [err for err in errs if not err.unknown]
 
@@ -180,6 +227,7 @@ def contains(
             else:
                 matches += 1
                 if matches > max_contains:
+                    yield from iter(argument_errors)
                     yield ValidationError(
                         "Too many items match the given schema "
                         f"(expected at most {max_contains})",
@@ -187,6 +235,8 @@ def contains(
                         validator_value=max_contains,
                     )
                     return
+
+    yield from iter(argument_errors)
 
     # If we have unknown items, we can't determine if contains is satisfied
     if unknown_count > 0 and matches < min_contains:
@@ -371,6 +421,8 @@ def if_(
     )
 
     if_errors = list(if_validator.evolve(schema=if_schema).iter_errors(instance))
+    argument_errors, if_errors = _split_function_argument_errors(if_errors, set())
+    yield from iter(argument_errors)
     # If any error is unknown, we can't determine the condition
     if any(getattr(err, "unknown", False) for err in if_errors):
         yield ValidationError(
@@ -559,6 +611,8 @@ def not_(
     )
 
     errs = list(validator.evolve(schema=not_schema).iter_errors(instance))
+    argument_errors, errs = _split_function_argument_errors(errs, set())
+    yield from iter(argument_errors)
 
     # If there are unknown errors, we can't determine if not is satisfied
     if any(getattr(err, "unknown", False) for err in errs):
@@ -587,12 +641,18 @@ def oneOf(
     )
     subschemas = enumerate(oneOf)
     all_errors = []
+    argument_errors = []
+    seen_argument_errors: set[tuple[Any, ...]] = set()
     valid_count = 0
     has_unknown = False
     valid_schemas = []
 
     for index, subschema in subschemas:
         errs = list(validator.descend(instance, subschema, schema_path=index))
+        branch_argument_errors, errs = _split_function_argument_errors(
+            errs, seen_argument_errors
+        )
+        argument_errors.extend(branch_argument_errors)
 
         if any(getattr(err, "unknown", False) for err in errs):
             has_unknown = True
@@ -601,6 +661,8 @@ def oneOf(
             valid_schemas.append(subschema)
         else:
             all_errors.extend(errs)
+
+    yield from iter(argument_errors)
 
     # If we can't determine, yield unknown error
     if has_unknown and valid_count < 2:

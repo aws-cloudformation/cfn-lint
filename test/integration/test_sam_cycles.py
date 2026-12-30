@@ -176,8 +176,6 @@ def test_unused_policies_do_not_create_dependencies():
     assert CircularDependency().match(Template("", template)) == []
 
 
-
-
 @pytest.mark.parametrize(
     "resource_type",
     [
@@ -260,33 +258,110 @@ Resources:
 
 
 def test_sam_policy_expansion_reports_unknown_refs():
-    matches = [match for match in lint(_SAM_E1020_TEMPLATE) if match.rule.id == "E1020"]
-    assert [list(match.path) for match in matches] == [
-        [
-            "Resources",
-            "LambdaHandlerFunction",
-            "Properties",
-            "Environment",
-            "Variables",
-            "BUCKET",
-            "Ref",
-        ],
-        [
-            "Resources",
-            "LambdaHandlerFunction",
-            "Properties",
-            "Policies",
-            0,
-            "S3ReadPolicy",
-            "BucketName",
-            "Ref",
-        ],
-    ]
+    # Check the full list of findings, not only that E1020 is present:
+    # the Policies value has the right shape and only the Ref is wrong,
+    # so the anyOf branches must not also fail with E3012/E3017.
+    bucket_path = (
+        "Resources",
+        "LambdaHandlerFunction",
+        "Properties",
+        "Environment",
+        "Variables",
+        "BUCKET",
+        "Ref",
+    )
+    policies_path = (
+        "Resources",
+        "LambdaHandlerFunction",
+        "Properties",
+        "Policies",
+        0,
+        "S3ReadPolicy",
+        "BucketName",
+        "Ref",
+    )
+    matches = lint(_SAM_E1020_TEMPLATE)
+    assert sorted((match.rule.id, tuple(match.path)) for match in matches) == sorted(
+        (rule_id, path)
+        for path in (bucket_path, policies_path)
+        for rule_id in ("E1020", "E3030", "E3031")
+    )
 
 
-def test_sam_policy_expansion_valid_refs_have_no_e1020():
-    template = _SAM_E1020_TEMPLATE.replace(
-        "BucketNameOne", "LambdaHandlerFunction"
-    ).replace("BucketNameTwo", "LambdaHandlerFunction")
-    matches = [match for match in lint(template) if match.rule.id == "E1020"]
-    assert matches == []
+def test_sam_policy_expansion_valid_refs_lint_clean():
+    template = _SAM_E1020_TEMPLATE.replace("BucketNameOne", "AWS::Region").replace(
+        "BucketNameTwo", "AWS::Region"
+    )
+    assert lint(template) == []
+
+
+def test_sam_policies_wrong_shape_still_errors():
+    # Control case: a Policies value with the wrong shape (a nested
+    # list, where only a string or an object is allowed) must still
+    # fail the anyOf branches.
+    template = _SAM_E1020_TEMPLATE.replace("BucketNameOne", "AWS::Region").replace(
+        "Policies:\n      - S3ReadPolicy:\n          BucketName: !Ref BucketNameTwo",
+        "Policies:\n      - - nested",
+    )
+    matches = lint(template)
+    assert sorted((match.rule.id, tuple(match.path)) for match in matches) == sorted(
+        [
+            (
+                "E3017",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                ),
+            ),
+            (
+                "E3012",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                ),
+            ),
+            (
+                "E3012",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                ),
+            ),
+            (
+                "E3017",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                    0,
+                ),
+            ),
+            (
+                "E3012",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                    0,
+                ),
+            ),
+            (
+                "E3012",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                    0,
+                ),
+            ),
+        ]
+    )
