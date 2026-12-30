@@ -340,6 +340,25 @@ def create(
             StandardValidator(schema={'type': 'number'}, format_checker=None)
             """
             cls = self.__class__
+            if (
+                cls is Validator
+                and kwargs.keys() <= init_fields
+                and kwargs.get("context", self.context) is not None
+                and kwargs.get("resolver", self.resolver) is not None
+            ):
+                # evolve runs for every value the validator walks into.
+                # Fill the new instance the way __init__ would, without
+                # the field loop and __post_init__ (which only fills a
+                # missing context or resolver).
+                new = object.__new__(cls)
+                state = new.__dict__
+                state.update(non_init_defaults)
+                for name in init_fields:
+                    state[name] = (
+                        kwargs[name] if name in kwargs else getattr(self, name)
+                    )
+                return new
+
             for f in fields(Validator):
                 if f.init:
                     kwargs.setdefault(f.name, getattr(self, f.name))
@@ -389,6 +408,15 @@ def create(
                         _extend_cache.pop(next(iter(_extend_cache), ()), None)
                     _extend_cache[key] = cls
             return cls  # type: ignore
+
+    init_fields = frozenset(f.name for f in fields(Validator) if f.init)
+    # the values the default factories of the init=False fields return
+    non_init_defaults = {
+        "_type_checker": cfn_type_checker,
+        "format_checker": cfn_format_checker,
+        "validators": validators_arg,
+        "fn_resolvers": fn_resolvers_arg,
+    }
 
     return Validator
 
