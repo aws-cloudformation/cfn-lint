@@ -47,3 +47,33 @@ class TestTransform:
             assert props["Runtime"] == "python3.12"
             assert props["Timeout"] == 30
             assert props["Handler"] == "index.handler"
+
+    def test_duplicate_sam_transform_merges_globals_once(self):
+        layer_arn = "arn:aws:lambda:us-east-1:123456789012:layer:my-layer:1"
+        template = {
+            "AWSTemplateFormatVersion": "2010-09-09",
+            "Transform": [
+                "AWS::Serverless-2016-10-31",
+                "AWS::Serverless-2016-10-31",
+            ],
+            "Globals": {
+                "Function": {
+                    "Layers": [layer_arn],
+                }
+            },
+            "Resources": {
+                "MyFn": {
+                    "Type": "AWS::Serverless::Function",
+                    "Properties": {
+                        "Runtime": "python3.12",
+                        "Handler": "index.handler",
+                        "InlineCode": "def handler(e, c): pass",
+                    },
+                }
+            },
+        }
+        cfn = Template("", template, regions=["us-east-1"])
+        matches = Transform().transform(cfn)
+        assert matches == []
+        props = cfn.template["Resources"]["MyFn"]["Properties"]
+        assert props["Layers"] == [layer_arn]
