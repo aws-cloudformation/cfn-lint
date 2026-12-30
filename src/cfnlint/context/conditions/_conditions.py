@@ -722,7 +722,9 @@ class Conditions:
             return True
         return self._is_satisfiable(self._hard_pins | {(name, value)}, regional)
 
-    def _build_conditions(self, conditions: set[str]) -> Iterator["Conditions"]:
+    def _build_conditions(
+        self, conditions: set[str], truncated: list[bool] | None = None
+    ) -> Iterator["Conditions"]:
         """Yield up to ``_max_scenarios`` satisfiable scenarios.
 
         Conditions are pinned one at a time, True before False, so scenarios
@@ -732,7 +734,7 @@ class Conditions:
         first scenario is found within two pins per condition, and the search
         stops after ``_max_pin_attempts`` pins.
         """
-        names = list(conditions)
+        names = sorted(conditions)
         yielded = 0
         attempts = 0
 
@@ -748,6 +750,8 @@ class Conditions:
                 # this is fail safe to limit the maximum number of responses
                 # and the pins tried to find them
                 if yielded >= self._max_scenarios or attempts >= self._max_pin_attempts:
+                    if truncated is not None and not truncated:
+                        truncated.append(True)
                     return
                 attempts += 1
                 try:
@@ -764,6 +768,27 @@ class Conditions:
                 yield from scenarios(i + 1, scenario)
 
         yield from scenarios(0, self)
+
+    def resolve_scenarios(
+        self,
+        instance: Any,
+        context: "Context",
+        conditions: Iterable[str],
+        truncated: list[bool] | None = None,
+    ) -> Iterator[tuple[Any, "Conditions"]]:
+        """Yield ``(resolved_instance, scenario)`` for up to ``_max_scenarios``
+        satisfiable assignments of ``conditions``, in sorted name order.
+        """
+        for scenario in self._build_conditions(set(conditions), truncated=truncated):
+            yield (
+                build_instance_from_scenario(
+                    instance,
+                    scenario.status,
+                    is_root=True,
+                    context=context,
+                ),
+                scenario,
+            )
 
     def evolve_from_instance(
         self, instance: Any, context: "Context"

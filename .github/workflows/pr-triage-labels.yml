@@ -1,0 +1,93 @@
+name: PR triage labels
+
+# Security: the pull_request_target and issue_comment jobs run with the base
+# repository's token. They never check out or run pull request code; they only
+# call the labels API with values passed through env. The reconcile job checks
+# out the default branch only (schedule and workflow_dispatch run there).
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize]
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Print planned label changes without applying them
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  needs-triage:
+    if: >-
+      github.event_name == 'pull_request_target' &&
+      (github.event.action == 'opened' || github.event.action == 'reopened') &&
+      github.event.pull_request.user.type != 'Bot' &&
+      github.event.pull_request.user.login != 'kddejong'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Add needs-triage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api -X POST "repos/$REPO/issues/$NUMBER/labels" -f 'labels[]=needs-triage' --silent
+
+  author-responded:
+    if: >-
+      (github.event_name == 'pull_request_target' &&
+       github.event.action == 'synchronize' &&
+       github.event.sender.login == github.event.pull_request.user.login &&
+       contains(github.event.pull_request.labels.*.name, 'response-requested')) ||
+      (github.event_name == 'issue_comment' &&
+       github.event.issue.pull_request &&
+       github.event.comment.user.login == github.event.issue.user.login &&
+       contains(github.event.issue.labels.*.name, 'response-requested'))
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-triage-labels-${{ github.event.pull_request.number || github.event.issue.number }}
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Swap response-requested for needs-triage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
+        # A label may already be gone (another event, or not stale yet).
+        run: |
+          gh api -X POST "repos/$REPO/issues/$NUMBER/labels" -f 'labels[]=needs-triage' --silent
+          gh api -X DELETE "repos/$REPO/issues/$NUMBER/labels/response-requested" --silent || true
+          gh api -X DELETE "repos/$REPO/issues/$NUMBER/labels/closing-soon" --silent || true
+
+  reconcile:
+    # Review events from forks get a read-only token, so review-driven label
+    # changes are made here on a schedule instead.
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: pr-triage-labels-reconcile
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reconcile labels from maintainer reviews
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          APPLY: ${{ github.event_name == 'schedule' || !inputs.dry-run }}
+        run: |
+          if [ "$APPLY" = "true" ]; then
+            python3 scripts/pr_triage_labels.py --repo "$REPO" --apply
+          else
+            python3 scripts/pr_triage_labels.py --repo "$REPO"
+          fi

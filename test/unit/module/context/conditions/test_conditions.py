@@ -2120,3 +2120,64 @@ def test_region_conditions(name, template, regions, expected):
     assert sorted([(m.rule.id, list(m.path)[:4]) for m in matches]) == sorted(
         expected
     ), f"{name}: {matches!r}"
+
+
+def test_resolve_scenarios_sorted_deterministic():
+    """resolve_scenarios explores conditions in sorted name order and respects
+    the scenario cap."""
+    cond_names = [f"Cond{i}" for i in range(9, -1, -1)]
+    tmpl = {
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Parameters": {f"P{i}": {"Type": "String"} for i in range(10)},
+        "Conditions": {
+            name: {"Fn::Equals": [{"Ref": f"P{i}"}, "yes"]}
+            for i, name in enumerate(cond_names)
+        },
+    }
+    cfn = Template(None, tmpl)
+    context = create_context_for_template(cfn)
+    instance = {"K": "v"}
+
+    scenarios = list(
+        context.conditions.resolve_scenarios(instance, context, set(cond_names))
+    )
+
+    assert len(scenarios) == 128
+    # Sorted order keeps Cond0..Cond2 pinned True across the first 128
+    # scenarios while enumerating Cond3..Cond9 (Cond9 flips first).
+    assert all(s.status["Cond0"] is True for _, s in scenarios)
+    assert all(s.status["Cond1"] is True for _, s in scenarios)
+    assert all(s.status["Cond2"] is True for _, s in scenarios)
+    assert scenarios[0][1].status["Cond9"] is True
+    assert scenarios[1][1].status["Cond9"] is False
+
+
+def test_resolve_scenarios_reports_truncation():
+    """truncated is set only when the scenario cap cuts off enumeration."""
+    cond_names = [f"C{i}" for i in range(10)]
+    tmpl = {
+        "AWSTemplateFormatVersion": "2010-09-09",
+        "Parameters": {f"P{i}": {"Type": "String"} for i in range(10)},
+        "Conditions": {
+            name: {"Fn::Equals": [{"Ref": f"P{i}"}, "yes"]}
+            for i, name in enumerate(cond_names)
+        },
+    }
+    cfn = Template(None, tmpl)
+    context = create_context_for_template(cfn)
+
+    trunc_large: list[bool] = []
+    list(
+        context.conditions.resolve_scenarios(
+            {"K": "v"}, context, set(cond_names), truncated=trunc_large
+        )
+    )
+    assert trunc_large == [True]
+
+    trunc_small: list[bool] = []
+    list(
+        context.conditions.resolve_scenarios(
+            {"K": "v"}, context, {"C0", "C1"}, truncated=trunc_small
+        )
+    )
+    assert trunc_small == []
