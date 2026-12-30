@@ -198,14 +198,27 @@ def test_sam_webfunction_getatts_missing_generated_schema():
         assert resource.get_atts("us-east-1") == AttributeDict({})
 
 
-def test_attributes_type():
-    """The attributes of a SAM WebFunction come from the generated
-    Lambda WebFunction, while other types use their own schema."""
-    assert (
-        Resource({"Type": "AWS::Serverless::WebFunction"}).attributes_type
-        == "AWS::Lambda::WebFunction"
-    )
-    assert Resource({"Type": "AWS::S3::Bucket"}).attributes_type == "AWS::S3::Bucket"
+@pytest.mark.parametrize(
+    "resource_type,attributes_type",
+    [
+        ("AWS::Serverless::CapacityProvider", "AWS::Lambda::CapacityProvider"),
+        ("AWS::Serverless::GraphQLApi", "AWS::AppSync::GraphQLApi"),
+        ("AWS::Serverless::MicrovmImage", "AWS::Lambda::MicrovmImage"),
+        ("AWS::Serverless::NetworkConnector", "AWS::Lambda::NetworkConnector"),
+        ("AWS::Serverless::WebFunction", "AWS::Lambda::WebFunction"),
+        ("AWS::Serverless::WebSocketApi", "AWS::ApiGatewayV2::Api"),
+        ("AWS::Serverless::HttpApi", "AWS::Serverless::HttpApi"),
+        ("AWS::S3::Bucket", "AWS::S3::Bucket"),
+    ],
+)
+def test_attributes_type(resource_type, attributes_type):
+    """SAM types without attributes of their own use the ones of the
+    generated resource, while other types use their own schema."""
+    resource = Resource({"Type": resource_type})
+
+    assert resource.attributes_type == attributes_type
+    assert resource.get_atts()
+    assert resource.get_atts() == Resource({"Type": attributes_type}).get_atts()
 
 
 @pytest.mark.parametrize(
