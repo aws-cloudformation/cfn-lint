@@ -71,6 +71,14 @@ def _err(name):
             [],
         ),
         (
+            {"Engine": "mariadb", "Domain": ""},
+            [],
+        ),
+        (
+            {"Engine": "mariadb", "DomainDnsIps": []},
+            [_err("DomainDnsIps")],
+        ),
+        (
             {
                 "Engine": "mariadb",
                 "Domain": "d-1234567890",

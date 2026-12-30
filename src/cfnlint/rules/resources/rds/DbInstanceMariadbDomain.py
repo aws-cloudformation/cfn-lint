@@ -17,10 +17,11 @@ class DbInstanceMariadbDomain(CfnLintJsonSchema):
     id = "W3712"
     shortdesc = "Validate Active Directory domain properties are not used with mariadb"
     description = (
-        "RDS for MariaDB does not support Kerberos authentication with "
+        "RDS for MariaDB does not currently support Kerberos authentication with "
         "an Active Directory domain. When 'Engine' is 'mariadb', setting "
         "'Domain', 'DomainAuthSecretArn', 'DomainDnsIps', 'DomainFqdn', "
-        "or 'DomainOu' fails at deployment"
+        "or 'DomainOu' is rejected by RDS. An empty 'Domain' is accepted, so empty "
+        "strings are not reported"
     )
     source_url = "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.RDS_Fea_Regions_DB-eng.Feature.KerberosAuthentication.html"
     tags = ["resources", "rds"]
@@ -45,6 +46,10 @@ class DbInstanceMariadbDomain(CfnLintJsonSchema):
             validator, keywords, lowercase_engine(instance), schema
         ):
             if err.schema is False:
+                # RDS accepts an empty Domain on mariadb and creates the
+                # instance, so an empty string is not a finding
+                if err.instance == "":
+                    continue
                 err.message = (
                     f"{err.path[0]!r} is not supported when 'Engine' is 'mariadb'"
                 )
