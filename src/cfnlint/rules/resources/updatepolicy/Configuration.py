@@ -6,9 +6,8 @@ SPDX-License-Identifier: MIT-0
 from typing import Any
 
 import cfnlint.data.schemas.other.resources
-import cfnlint.helpers
-from cfnlint.helpers import FUNCTIONS
-from cfnlint.jsonschema import Validator
+from cfnlint.helpers import FUNCTIONS, is_function
+from cfnlint.jsonschema import ValidationError, Validator
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema, SchemaDetails
 from cfnlint.schema.resolver import RefResolver
 
@@ -33,6 +32,25 @@ class Configuration(CfnLintJsonSchema):
         )
 
     def validate(self, validator: Validator, keywords: Any, instance: Any, schema: Any):
+        # Fn::Select declares an all_types output, so the generic output-type
+        # check (see #4641) treats it as object-compatible. CloudFormation,
+        # however, rejects a bare Fn::Select here ("Expected an object") unless
+        # AWS::LanguageExtensions resolves it before deployment. See #4645.
+        update_policy = instance.get("UpdatePolicy")
+        function, _ = is_function(update_policy)
+        if (
+            function == "Fn::Select"
+            and not validator.context.transforms.has_language_extensions_transform()
+        ):
+            yield ValidationError(
+                f"{update_policy!r} is not of type 'object'",
+                path=["UpdatePolicy"],
+                rule=self,
+                instance=update_policy,
+                validator="type",
+            )
+            return
+
         validator = validator.evolve(
             context=validator.context.evolve(
                 functions=list(FUNCTIONS),

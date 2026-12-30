@@ -196,6 +196,17 @@ class TestRef(TestCase):
         with self.assertRaises(_ResolveError):
             fe.value(self.cfn)
 
+    def test_ref_partition_follows_region(self):
+        cfn = Template(
+            filename="", template=self.template_obj, regions=["us-iso-east-1"]
+        )
+
+        fe = _ForEachValue.create({"Ref": "AWS::Partition"})
+        self.assertEqual(fe.value(cfn), "aws-iso")
+
+        fe = _ForEachValue.create({"Ref": "AWS::URLSuffix"})
+        self.assertEqual(fe.value(cfn), "c2s.ic.gov")
+
 
 class TestFindInMap(TestCase):
     def setUp(self) -> None:
@@ -1461,3 +1472,397 @@ class TestTransformSubWithUnderscoreVariable(TestCase):
         self.assertIn("Fn::Sub", bucket_name)
         self.assertEqual(bucket_name["Fn::Sub"][0], "${Bucket_Arn}/*")
         self.assertIn("Bucket_Arn", bucket_name["Fn::Sub"][1])
+
+
+class TestTransformFindInMapDistinctObjects(TestCase):
+    """Regression test for issue #4697 (W1101 false positive).
+
+    Two Fn::FindInMap calls that resolve to the same mapping entry must not
+    share object identity in the transformed template. Shared identity looks
+    like a YAML alias to rule W1101 and produces a false positive.
+    """
+
+    def setUp(self) -> None:
+        self.template_obj = convert_dict(
+            {
+                "Transform": ["AWS::LanguageExtensions"],
+                "Mappings": {
+                    "FooMap": {
+                        "TopKey": {
+                            "SecondKey": [0],
+                        },
+                    },
+                },
+                "Resources": {
+                    "NoOp": {
+                        "Type": "AWS::CloudFormation::WaitConditionHandle",
+                        "Metadata": {
+                            "A": {"Fn::FindInMap": ["FooMap", "TopKey", "SecondKey"]},
+                            "B": {"Fn::FindInMap": ["FooMap", "TopKey", "SecondKey"]},
+                        },
+                    },
+                },
+            }
+        )
+        return super().setUp()
+
+    def test_transform(self):
+        cfn = Template(filename="", template=self.template_obj, regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        metadata = template["Resources"]["NoOp"]["Metadata"]
+        # Both resolve to the mapping value [0] ...
+        self.assertEqual(metadata["A"], [0])
+        self.assertEqual(metadata["B"], [0])
+        # ... but must be independent objects, not a shared reference (which
+        # would trip W1101 and let a mutation of one bleed into the other).
+        self.assertIsNot(metadata["A"], metadata["B"])
+        self.assertIsNot(
+            metadata["A"],
+            template["Mappings"]["FooMap"]["TopKey"]["SecondKey"],
+        )
+
+
+class TestTransformRefDistinctObjects(TestCase):
+    """Regression test for the Fn::ForEach Ref variant of issue #4697.
+
+    Two Refs to the same loop parameter that resolves to a dict/list must not
+    share object identity in the transformed template, or W1101 reports a
+    YAML-alias false positive.
+    """
+
+    def setUp(self) -> None:
+        self.template_obj = convert_dict(
+            {
+                "Transform": ["AWS::LanguageExtensions"],
+                "Parameters": {
+                    "Names": {"Type": "CommaDelimitedList"},
+                },
+                "Resources": {
+                    "Fn::ForEach::Loop": [
+                        "Name",
+                        {"Ref": "Names"},
+                        {
+                            "Bucket${Name}": {
+                                "Type": "AWS::S3::Bucket",
+                                "Properties": {
+                                    "Tags": [
+                                        {"Key": "a", "Value": {"Ref": "Name"}},
+                                        {"Key": "b", "Value": {"Ref": "Name"}},
+                                    ]
+                                },
+                            }
+                        },
+                    ]
+                },
+            }
+        )
+        return super().setUp()
+
+    def test_transform(self):
+        cfn = Template(filename="", template=self.template_obj, regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        buckets = [
+            r for r in template["Resources"].values() if r["Type"] == "AWS::S3::Bucket"
+        ]
+        self.assertTrue(buckets, "expected the ForEach to expand into buckets")
+        for bucket in buckets:
+            tags = bucket["Properties"]["Tags"]
+            # Both Values resolve to the same parameter ...
+            self.assertEqual(tags[0]["Value"], tags[1]["Value"])
+            # ... but must be independent objects, not a shared reference.
+            self.assertIsNot(tags[0]["Value"], tags[1]["Value"])
+
+
+class TestTransformNestedRefResolvesParameter(TestCase):
+    """Cover the dict-form Ref path where a Ref value resolves to a parameter.
+
+    ``{"Ref": {"Ref": "Ptr"}}`` walks the inner Ref to a string that is itself
+    a loop parameter name, so the outer Ref resolves to that parameter's value.
+    """
+
+    def setUp(self) -> None:
+        self.template_obj = convert_dict(
+            {
+                "Transform": ["AWS::LanguageExtensions"],
+                "Resources": {
+                    "Fn::ForEach::Outer": [
+                        "Ptr",
+                        ["Name"],
+                        {
+                            "Fn::ForEach::Inner": [
+                                "Name",
+                                ["hello"],
+                                {
+                                    "Res${Name}": {
+                                        "Type": "AWS::SNS::Topic",
+                                        "Properties": {
+                                            "TopicName": {"Ref": {"Ref": "Ptr"}}
+                                        },
+                                    }
+                                },
+                            ]
+                        },
+                    ]
+                },
+            }
+        )
+        return super().setUp()
+
+    def test_transform(self):
+        cfn = Template(filename="", template=self.template_obj, regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        self.assertEqual(
+            template["Resources"]["Reshello"]["Properties"]["TopicName"],
+            "hello",
+        )
+
+
+class TestTransformFalsyAndNonStringValues(TestCase):
+    def _transform(self, collection):
+        template_obj = convert_dict(
+            {
+                "Transform": ["AWS::LanguageExtensions"],
+                "Resources": {
+                    "Fn::ForEach::Topics": [
+                        "Id",
+                        collection,
+                        {
+                            "Topic&{Id}": {
+                                "Type": "AWS::SNS::Topic",
+                                "Properties": {
+                                    "DisplayName": {"Ref": "Id"},
+                                    "TopicName": {"Fn::Sub": "topic-${Id}"},
+                                },
+                            }
+                        },
+                    ]
+                },
+            }
+        )
+        cfn = Template(filename="", template=template_obj, regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        return template["Resources"]
+
+    def test_values(self):
+        for collection, expected in [
+            (["", "b"], [("Topic", ""), ("Topicb", "b")]),
+            ([0, 1], [("Topic0", "0"), ("Topic1", "1")]),
+            ([1.5, 2], [("Topic15", "1.5"), ("Topic2", "2")]),
+            ([True, False], [("Topictrue", "true"), ("Topicfalse", "false")]),
+        ]:
+            with self.subTest(collection=collection):
+                resources = self._transform(collection)
+                self.assertListEqual(
+                    [(k, v["Properties"]["TopicName"]) for k, v in resources.items()],
+                    [(k, f"topic-{s}") for k, s in expected],
+                )
+                self.assertListEqual(
+                    [v["Properties"]["DisplayName"] for v in resources.values()],
+                    collection,
+                )
+
+
+class TestForEachExpansionLimit(TestCase):
+    @staticmethod
+    def _template(outer, inner=None, body_size=1):
+        body = {"Type": "AWS::S3::Bucket", "Properties": {"Tags": ["x"] * body_size}}
+        if inner is None:
+            output = {"Bucket${N}": body}
+        else:
+            output = {
+                "Fn::ForEach::Inner": [
+                    "M",
+                    [f"m{i}" for i in range(inner)],
+                    {"Bucket${N}${M}": body},
+                ]
+            }
+        return {
+            "Transform": "AWS::LanguageExtensions",
+            "Resources": {
+                "Fn::ForEach::Outer": ["N", [f"n{i}" for i in range(outer)], output]
+            },
+        }
+
+    def test_under_limit(self):
+        cfn = Template("", self._template(5), regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertEqual(matches, [])
+        self.assertEqual(
+            sorted(template["Resources"]), [f"Bucketn{i}" for i in range(5)]
+        )
+
+    def test_over_limit_single(self):
+        cfn = Template("", self._template(40, body_size=10_000), regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertIsNone(template)
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0].rule.id, "E0001")
+        self.assertIn("Fn::ForEach expansion exceeds", matches[0].message)
+
+    def test_over_limit_nested(self):
+        cfn = Template(
+            "", self._template(30, inner=30, body_size=400), regions=["us-east-1"]
+        )
+        matches, template = language_extension(cfn)
+        self.assertIsNone(template)
+        self.assertEqual(len(matches), 1)
+        self.assertIn("Fn::ForEach expansion exceeds", matches[0].message)
+
+    def test_nested_under_limit(self):
+        cfn = Template("", self._template(10, inner=10), regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertEqual(matches, [])
+        self.assertEqual(len(template["Resources"]), 100)
+
+    def test_shared_value_counted_per_use(self):
+        shared = ["x"] * 100
+        body = {"Type": "AWS::S3::Bucket", "Properties": {"A": shared, "B": shared}}
+        template = {
+            "Transform": "AWS::LanguageExtensions",
+            "Resources": {"Fn::ForEach::Outer": ["N", ["a", "b"], {"B${N}": body}]},
+        }
+        matches, result = language_extension(Template("", template, ["us-east-1"]))
+        self.assertEqual(matches, [])
+        self.assertEqual(sorted(result["Resources"]), ["Ba", "Bb"])
+
+
+class TestFnJoinSplit(TestCase):
+    def _template(self, collection):
+        return Template(
+            filename="",
+            template=convert_dict(
+                {
+                    "Transform": ["AWS::LanguageExtensions"],
+                    "Parameters": {
+                        "BuildId": {"Type": "String", "Default": "a1-b2_c3"}
+                    },
+                    "Mappings": {"Names": {"20260101a1b2c3": {"Topics": ["A", "B"]}}},
+                    "Resources": {
+                        "Fn::ForEach::Topics": [
+                            "Name",
+                            collection,
+                            {"Topic${Name}": {"Type": "AWS::SNS::Topic"}},
+                        ]
+                    },
+                }
+            ),
+            regions=["us-east-1"],
+        )
+
+    def _join(self):
+        return {
+            "Fn::Join": [
+                "",
+                [
+                    "20260101",
+                    {
+                        "Fn::Join": [
+                            "",
+                            {
+                                "Fn::Split": [
+                                    "_",
+                                    {
+                                        "Fn::Join": [
+                                            "",
+                                            {"Fn::Split": ["-", {"Ref": "BuildId"}]},
+                                        ]
+                                    },
+                                ]
+                            },
+                        ]
+                    },
+                ],
+            ]
+        }
+
+    def test_join_as_collection_item(self):
+        matches, template = language_extension(self._template([self._join()]))
+        self.assertListEqual(matches, [])
+        self.assertListEqual(list(template["Resources"]), ["Topic20260101a1b2c3"])
+
+    def test_join_as_find_in_map_key(self):
+        collection = {"Fn::FindInMap": ["Names", self._join(), "Topics"]}
+        matches, template = language_extension(self._template(collection))
+        self.assertListEqual(matches, [])
+        self.assertListEqual(list(template["Resources"]), ["TopicA", "TopicB"])
+
+    def test_bad_join_and_split(self):
+        for fn in ["Fn::Join", "Fn::Split"]:
+            with self.assertRaises(_TypeError):
+                _ForEachValue.create({fn: {}})
+            with self.assertRaises(_TypeError):
+                _ForEachValue.create({fn: [","]})
+
+    def test_unresolvable_join_and_split(self):
+        cfn = self._template([])
+        for obj in [
+            {"Fn::Join": [",", {"Ref": "AWS::NoValue"}]},
+            {"Fn::Join": [",", [{"Ref": "AWS::NoValue"}]]},
+            {"Fn::Join": [{"Ref": "AWS::NoValue"}, ["a"]]},
+            {"Fn::Split": [",", {"Ref": "AWS::NoValue"}]},
+            {"Fn::Split": [{"Ref": "AWS::NoValue"}, "a"]},
+            {"Fn::Split": ["", "a,b"]},
+        ]:
+            with self.assertRaises(_ResolveError):
+                _ForEachValue.create(obj).value(cfn)
+
+    def test_find_in_map_malformed_mappings_and_unhashable_keys(self):
+        cases = [
+            # Non-dict or null Mappings
+            (
+                {"Mappings": None},
+                {"Fn::FindInMap": ["Names", "Key", "Topics"]},
+            ),
+            (
+                {"Mappings": ["not-a-dict"]},
+                {"Fn::FindInMap": ["Names", "Key", "Topics"]},
+            ),
+            # Non-dict map entry
+            (
+                {"Mappings": {"Names": "not-a-dict"}},
+                {"Fn::FindInMap": ["Names", "Key", "Topics"]},
+            ),
+            # Null or non-dict second-level mapping entry
+            (
+                {"Mappings": {"Names": {"Key": None}}},
+                {"Fn::FindInMap": ["Names", "Key", "Topics"]},
+            ),
+            (
+                {"Mappings": {"Names": {"Key": "not-a-dict"}}},
+                {"Fn::FindInMap": ["Names", "Key", "Topics"]},
+            ),
+            # Unhashable top-level key
+            (
+                {"Mappings": {"Names": {"Key": {"Topics": ["A"]}}}},
+                {"Fn::FindInMap": ["Names", {"Fn::Split": [",", "a,b"]}, "Topics"]},
+            ),
+            # Unhashable second-level key (top-level key resolves)
+            (
+                {"Mappings": {"Names": {"Key": {"Topics": ["A"]}}}},
+                {"Fn::FindInMap": ["Names", "Key", {"Fn::Split": [",", "a,b"]}]},
+            ),
+            # Unhashable second-level key (top-level key fails to resolve)
+            (
+                {"Mappings": {"Names": {"Key": {"Topics": ["A"]}}}},
+                {
+                    "Fn::FindInMap": [
+                        "Names",
+                        {"Ref": "UnknownParam"},
+                        {"Fn::Split": [",", "a,b"]},
+                    ]
+                },
+            ),
+        ]
+        for tpl_dict, obj in cases:
+            with self.subTest(tpl_dict=tpl_dict, obj=obj):
+                cfn = Template(
+                    filename="",
+                    template=convert_dict(tpl_dict),
+                    regions=["us-east-1"],
+                )
+                with self.assertRaises(_ResolveError):
+                    _ForEachValue.create(obj).value(cfn)

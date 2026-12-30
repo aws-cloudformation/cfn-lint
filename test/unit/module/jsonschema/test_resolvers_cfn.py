@@ -115,6 +115,11 @@ def test_resolvers_ref(name, instance, response):
             [],
         ),
         (
+            "Invalid Select with a negative index",
+            {"Fn::Select": [-1, ["a", "b"]]},
+            [],
+        ),
+        (
             "Invalid Split with an invalid type",
             {"Fn::Split": {"foo": "bar"}},
             [],
@@ -611,6 +616,83 @@ def test_invalid_functions(name, instance, response):
             [],
         ),
         (
+            # A top-level key built from pseudo parameters only resolves
+            # to lint-time placeholder values, so it cannot be validated
+            # against the mapping keys (issue #5010).
+            "Valid FindInMap with a Sub of pseudo parameters for top level key",
+            {
+                "Fn::FindInMap": [
+                    "accounts",
+                    {"Fn::Sub": "${AWS::AccountId}-${AWS::Region}"},
+                    "dev",
+                ]
+            },
+            [],
+        ),
+        (
+            "Valid FindInMap with a Sub of only AWS::AccountId for top level key",
+            {
+                "Fn::FindInMap": [
+                    "accounts",
+                    {"Fn::Sub": "${AWS::AccountId}"},
+                    "dev",
+                ]
+            },
+            [],
+        ),
+        (
+            # A bare Ref to AWS::Region resolves against the region list,
+            # but the same value inside a Sub is a lint-time placeholder
+            # for the deploy-time region, so the key is not validated.
+            "Valid FindInMap with a Sub of only AWS::Region for top level key",
+            {
+                "Fn::FindInMap": [
+                    "accounts",
+                    {"Fn::Sub": "${AWS::Region}"},
+                    "bar",
+                ]
+            },
+            [],
+        ),
+        (
+            "Valid FindInMap with a Join of a pseudo parameter for top level key",
+            {
+                "Fn::FindInMap": [
+                    "accounts",
+                    {
+                        "Fn::Join": [
+                            "-",
+                            [{"Ref": "AWS::AccountId"}, "us-east-1"],
+                        ]
+                    },
+                    "dev",
+                ]
+            },
+            [],
+        ),
+        (
+            # A Sub with no pseudo parameters still resolves and is validated.
+            "Invalid FindInMap with a Sub of a literal for top level key",
+            {
+                "Fn::FindInMap": [
+                    "accounts",
+                    {"Fn::Sub": "unknown"},
+                    "dev",
+                ]
+            },
+            [
+                (
+                    None,
+                    Context(),
+                    ValidationError(
+                        "'unknown' is not one of ['123456789012', 'us-east-1'] "
+                        "for mapping 'accounts'",
+                        path=deque(["Fn::FindInMap", 1]),
+                    ),
+                )
+            ],
+        ),
+        (
             "Valid FindInMap with a Sub with no parameters",
             {"Fn::FindInMap": ["environments", "lion", {"Fn::Sub": "dev"}]},
             [
@@ -762,6 +844,119 @@ def test_invalid_functions(name, instance, response):
             {"Fn::Join": ["-", [{"Ref": "Environment"}, {"Ref": "DNE"}]]},
             [],
         ),
+        (
+            "Fn::Select resolves every index a Ref can take",
+            {"Fn::Select": [{"Ref": "Index"}, ["a", "b"]]},
+            [
+                (
+                    "a",
+                    Context(
+                        ref_values={"Index": "0"},
+                        path=Path(
+                            value_path=deque(
+                                ["Parameters", "Index", "AllowedValues", 0]
+                            )
+                        ),
+                    ),
+                    None,
+                ),
+                (
+                    "b",
+                    Context(
+                        ref_values={"Index": "1"},
+                        path=Path(
+                            value_path=deque(
+                                ["Parameters", "Index", "AllowedValues", 1]
+                            )
+                        ),
+                    ),
+                    None,
+                ),
+            ],
+        ),
+        (
+            "Fn::Select uses previous values when doing resolution",
+            {
+                "Fn::Select": [
+                    {"Ref": "Index"},
+                    [{"Ref": "Environment"}, {"Ref": "Environment"}],
+                ]
+            },
+            [
+                (
+                    "dev",
+                    Context(
+                        ref_values={"Index": "0", "Environment": "dev"},
+                        path=Path(
+                            value_path=deque(
+                                ["Parameters", "Environment", "AllowedValues", 0]
+                            )
+                        ),
+                    ),
+                    None,
+                ),
+                (
+                    "test",
+                    Context(
+                        ref_values={"Index": "0", "Environment": "test"},
+                        path=Path(
+                            value_path=deque(
+                                ["Parameters", "Environment", "AllowedValues", 1]
+                            )
+                        ),
+                    ),
+                    None,
+                ),
+                (
+                    "prod",
+                    Context(
+                        ref_values={"Index": "0", "Environment": "prod"},
+                        path=Path(
+                            value_path=deque(
+                                ["Parameters", "Environment", "AllowedValues", 2]
+                            )
+                        ),
+                    ),
+                    None,
+                ),
+                (
+                    "dev",
+                    Context(
+                        ref_values={"Index": "1", "Environment": "dev"},
+                        path=Path(
+                            value_path=deque(
+                                ["Parameters", "Environment", "AllowedValues", 0]
+                            )
+                        ),
+                    ),
+                    None,
+                ),
+                (
+                    "test",
+                    Context(
+                        ref_values={"Index": "1", "Environment": "test"},
+                        path=Path(
+                            value_path=deque(
+                                ["Parameters", "Environment", "AllowedValues", 1]
+                            )
+                        ),
+                    ),
+                    None,
+                ),
+                (
+                    "prod",
+                    Context(
+                        ref_values={"Index": "1", "Environment": "prod"},
+                        path=Path(
+                            value_path=deque(
+                                ["Parameters", "Environment", "AllowedValues", 2]
+                            )
+                        ),
+                    ),
+                    None,
+                ),
+            ],
+        ),
     ],
 )
 def test_valid_functions(name, instance, response):
@@ -776,6 +971,12 @@ def test_valid_functions(name, instance, response):
                 {
                     "Type": "String",
                     "AllowedValues": ["dev", "test", "prod"],
+                }
+            ),
+            "Index": Parameter(
+                {
+                    "Type": "String",
+                    "AllowedValues": ["0", "1"],
                 }
             ),
         },
@@ -875,6 +1076,45 @@ def test_find_in_map_with_transform(name, instance, response):
         resources={},
     )
     _resolve(name, instance, response, context=context)
+
+
+@pytest.mark.parametrize(
+    "name,instance,response",
+    [
+        (
+            "Valid ToJsonString with an object",
+            {"Fn::ToJsonString": {"A": "B", "C": "D"}},
+            [('{"A":"B","C":"D"}', Context(), None)],
+        ),
+        (
+            "Valid ToJsonString with a nested object",
+            {"Fn::ToJsonString": {"A": {"B": "C"}}},
+            [('{"A":{"B":"C"}}', Context(), None)],
+        ),
+        (
+            "Valid ToJsonString with an array",
+            {"Fn::ToJsonString": ["A", "B"]},
+            [('["A","B"]', Context(), None)],
+        ),
+        (
+            "Valid ToJsonString keeps spaces inside a string value",
+            {"Fn::ToJsonString": {"A": "B C"}},
+            [('{"A":"B C"}', Context(), None)],
+        ),
+        (
+            "Valid ToJsonString with non string scalars",
+            {"Fn::ToJsonString": {"A": 1, "B": True, "C": None}},
+            [('{"A":1,"B":true,"C":null}', Context(), None)],
+        ),
+        (
+            "Unresolvable ToJsonString with a GetAtt",
+            {"Fn::ToJsonString": {"Fn::GetAtt": "MyResource.Arn"}},
+            [],
+        ),
+    ],
+)
+def test_to_json_string(name, instance, response):
+    _resolve(name, instance, response)
 
 
 def test_if():

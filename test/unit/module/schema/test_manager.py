@@ -12,8 +12,10 @@ from pathlib import Path
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import MagicMock, patch
 
+from cfnlint.exceptions import SchemaPatchError
 from cfnlint.helpers import get_cache_dir
 from cfnlint.schema._patch import SchemaPatch
+from cfnlint.schema._schema import Schema
 from cfnlint.schema.manager import ProviderSchemaManager, ResourceNotFoundError
 
 _fixtures_dir = Path(__file__).parent.parent.parent.parent / "fixtures" / "schemas"
@@ -73,15 +75,28 @@ class TestUpdateResourceSchemas(BaseTestCase):
         result = self.manager.update(force=False)
         self.assertEqual(result, 0)
 
+    @patch("cfnlint.schema.manager.LOGGER")
+    @patch("cfnlint.schema.manager.save_metadata")
+    @patch("cfnlint.schema.manager.get_url_metadata")
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")
     @patch("cfnlint.schema.manager.get_cache_dir")
-    def test_update_force(self, mock_cache_dir, mock_get_url, mock_url_newer):
+    def test_update_force(
+        self,
+        mock_cache_dir,
+        mock_get_url,
+        mock_url_newer,
+        mock_get_metadata,
+        mock_save_metadata,
+        mock_logger,
+    ):
         """Force download even if cached"""
         import tempfile
         from pathlib import Path
 
         mock_url_newer.return_value = False
+        pending_metadata = ({"etag": "ETAG_TWO"}, "metadata.json")
+        mock_get_metadata.return_value = pending_metadata
 
         zip_buffer = io.BytesIO()
         with zipfile.ZipFile(zip_buffer, "w") as zf:
@@ -109,16 +124,90 @@ class TestUpdateResourceSchemas(BaseTestCase):
             mock_get_url.assert_called_once()
             self.assertTrue((Path(tmpdir) / "providers" / "us-east-1.json").exists())
             self.assertTrue((Path(tmpdir) / "resources" / "abc123.json").exists())
+            mock_save_metadata.assert_called_once_with(*pending_metadata)
+            mock_logger.debug.assert_called_with(
+                "Schema cache metadata updated after installation"
+            )
 
+    @patch("cfnlint.schema.manager.save_metadata")
+    @patch("cfnlint.schema.manager.get_url_metadata")
+    @patch("cfnlint.schema.manager.LOGGER")
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")
-    def test_update_download_failure(self, mock_get_url, mock_url_newer):
+    @patch("cfnlint.schema.manager.get_cache_dir")
+    def test_update_download_failure(
+        self,
+        mock_cache_dir,
+        mock_get_url,
+        mock_url_newer,
+        mock_logger,
+        mock_get_metadata,
+        mock_save_metadata,
+    ):
         """Returns 2 on download failure"""
+        import tempfile
+
         mock_url_newer.return_value = True
+        mock_get_metadata.return_value = ({"etag": "ETAG_TWO"}, "metadata.json")
         mock_get_url.side_effect = Exception("Network error")
 
-        result = self.manager.update(force=False)
+        with tempfile.TemporaryDirectory() as tmpdir:
+            mock_cache_dir.return_value = tmpdir
+            result = self.manager.update(force=False)
+
         self.assertEqual(result, 2)
+        mock_save_metadata.assert_not_called()
+        logged = " ".join(str(c) for c in mock_logger.error.call_args_list)
+        self.assertIn("metadata was not updated", logged)
+
+    @patch("cfnlint.schema.manager.LOGGER")
+    @patch("cfnlint.schema.manager.save_metadata")
+    @patch("cfnlint.schema.manager.get_url_metadata")
+    @patch("cfnlint.schema.manager.url_has_newer_version")
+    @patch("cfnlint.schema.manager.get_url_retrieve")
+    @patch("cfnlint.schema.manager.get_cache_dir")
+    def test_update_metadata_failure_after_install(
+        self,
+        mock_cache_dir,
+        mock_get_url,
+        mock_url_newer,
+        mock_get_metadata,
+        mock_save_metadata,
+        mock_logger,
+    ):
+        """Metadata write failures are reported after schemas are installed"""
+        import tempfile
+        from pathlib import Path
+
+        mock_url_newer.return_value = True
+        mock_get_metadata.return_value = ({"etag": "ETAG_TWO"}, "metadata.json")
+        mock_save_metadata.side_effect = OSError("Disk full")
+
+        zip_buffer = io.BytesIO()
+        with zipfile.ZipFile(zip_buffer, "w") as zf:
+            zf.writestr(
+                "providers/us-east-1.json",
+                json.dumps({"AWS::S3::Bucket": "abc123"}),
+            )
+            zf.writestr(
+                "resources/abc123.json",
+                json.dumps({"typeName": "AWS::S3::Bucket", "properties": {}}),
+            )
+        zip_buffer.seek(0)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            mock_cache_dir.return_value = tmpdir
+            with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
+                tmp.write(zip_buffer.getvalue())
+                tmp.flush()
+                mock_get_url.return_value = tmp.name
+                result = self.manager.update(force=True)
+
+            self.assertTrue((Path(tmpdir) / "providers" / "us-east-1.json").exists())
+
+        self.assertEqual(result, 2)
+        logged = " ".join(str(c) for c in mock_logger.error.call_args_list)
+        self.assertIn("Schemas installed but failed to update", logged)
 
 
 class TestSamModuleLoading(BaseTestCase):
@@ -179,6 +268,7 @@ class TestSamModuleLoading(BaseTestCase):
             self.assertEqual(result["AWS::S3::Bucket"], "abc123")
             self.assertEqual(result["AWS::Serverless::Function"], "sam123")
 
+    @patch("cfnlint.schema.manager.get_url_metadata", lambda _: None)
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")
     @patch("cfnlint.schema.manager.get_cache_dir")
@@ -316,6 +406,53 @@ class TestManagerGetResourceSchema(BaseTestCase):
         assert schema is True
 
 
+class TestManagerGetResourceSchemasByRegions(BaseTestCase):
+    """Test getting the unique schemas for a type across regions"""
+
+    def setUp(self) -> None:
+        super().setUp()
+
+        self.manager = _make_manager()
+
+    def test_registry_schema(self):
+        rt = "Example::Module::AlbTarget"
+        schema = Schema({"typeName": rt, "properties": {"Name": {"type": "string"}}})
+        self.manager._registry_schemas[rt] = schema
+
+        results = list(
+            self.manager.get_resource_schemas_by_regions(rt, ["us-east-1", "us-west-2"])
+        )
+
+        self.assertEqual(results, [(["us-east-1", "us-west-2"], schema)])
+
+    def test_registry_module_schema(self):
+        # A registry "::MODULE" type keeps its own schema and is not
+        # normalized to the generic Module schema
+        rt = "Foo::Bar::MODULE"
+        schema = Schema({"typeName": rt, "properties": {"Foo": {"type": "string"}}})
+        self.manager._registry_schemas[rt] = schema
+
+        results = list(self.manager.get_resource_schemas_by_regions(rt, ["us-east-1"]))
+
+        self.assertEqual(results, [(["us-east-1"], schema)])
+
+    def test_registry_schema_removed_type(self):
+        rt = "Example::Module::AlbTarget"
+        self.manager._registry_schemas[rt] = Schema({"typeName": rt})
+        self.manager.patch(SchemaPatch([], [rt], {}), "us-east-1")
+
+        results = list(self.manager.get_resource_schemas_by_regions(rt, ["us-east-1"]))
+
+        self.assertEqual(results, [])
+
+    def test_unknown_type(self):
+        results = list(
+            self.manager.get_resource_schemas_by_regions("Foo::Bar::Baz", ["us-east-1"])
+        )
+
+        self.assertEqual(results, [])
+
+
 class TestManagerPatch(BaseTestCase):
     """Test patching schemas"""
 
@@ -324,9 +461,7 @@ class TestManagerPatch(BaseTestCase):
         self.manager = _make_manager()
         self.schema_patch = [{"op": "add", "path": "/cfnSchema", "value": ["test"]}]
 
-    @patch("cfnlint.schema.manager.print")
-    @patch("cfnlint.schema.manager.sys.exit")
-    def test_patch_failure(self, mock_exit, mock_print):
+    def test_patch_failure(self):
         """Test when patching a schema fails"""
         mock_schema = MagicMock()
         mock_schema.patch.side_effect = Exception("Invalid patch operation")
@@ -336,14 +471,15 @@ class TestManagerPatch(BaseTestCase):
         resource_type = "AWS::EC2::Instance"
         patch = SchemaPatch([], [], {resource_type: self.schema_patch})
 
-        self.manager.patch(patch, "us-east-1")
+        with self.assertRaises(SchemaPatchError) as raised:
+            self.manager.patch(patch, "us-east-1")
 
-        mock_print.assert_called_with(
+        self.assertEqual(
+            str(raised.exception),
             f"Error applying patch {self.schema_patch} for "
-            f"{resource_type}: Invalid patch operation"
+            f"{resource_type}: Invalid patch operation",
         )
-
-        mock_exit.assert_called_with(1)
+        self.assertEqual(raised.exception.exit_code, 1)
 
 
 class TestReadSchemaDate(BaseTestCase):
@@ -510,6 +646,7 @@ class TestUpdateDownloadsVersionJson(BaseTestCase):
         super().setUp()
         self.manager = _make_manager()
 
+    @patch("cfnlint.schema.manager.get_url_metadata", lambda _: None)
     @patch("cfnlint.schema.manager.get_url_content")
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")
@@ -553,6 +690,7 @@ class TestUpdateDownloadsVersionJson(BaseTestCase):
                 data = json.load(f)
             self.assertEqual(data["schema_date"], "2026-07-07T14:23:15Z")
 
+    @patch("cfnlint.schema.manager.get_url_metadata", lambda _: None)
     @patch("cfnlint.schema.manager.get_url_content")
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")
@@ -806,18 +944,27 @@ class TestUpdateWithLocking(BaseTestCase):
         logged = " ".join(str(c) for c in mock_logger.error.call_args_list)
         self.assertIn("Failed to acquire schema cache lock", logged)
 
+    @patch("cfnlint.schema.manager.save_metadata")
+    @patch("cfnlint.schema.manager.get_url_metadata")
     @patch("cfnlint.schema.manager.LOGGER")
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")
     @patch("cfnlint.schema.manager.get_cache_dir")
     def test_update_extract_failure_not_labeled_as_lock_error(
-        self, mock_cache_dir, mock_get_url, mock_url_newer, mock_logger
+        self,
+        mock_cache_dir,
+        mock_get_url,
+        mock_url_newer,
+        mock_logger,
+        mock_get_metadata,
+        mock_save_metadata,
     ):
         """A corrupt download (BadZipFile) logs an extraction error, not a lock error"""
         import tempfile
         from pathlib import Path
 
         mock_url_newer.return_value = True
+        mock_get_metadata.return_value = ({"etag": "ETAG_TWO"}, "metadata.json")
 
         with tempfile.TemporaryDirectory() as tmpdir:
             mock_cache_dir.return_value = tmpdir
@@ -834,19 +981,31 @@ class TestUpdateWithLocking(BaseTestCase):
         # Must NOT be mislabeled as a lock failure
         self.assertNotIn("lock", logged.lower())
         self.assertIn("extract and install", logged)
+        self.assertIn("metadata was not updated", logged)
+        mock_save_metadata.assert_not_called()
 
+    @patch("cfnlint.schema.manager.save_metadata")
+    @patch("cfnlint.schema.manager.get_url_metadata")
     @patch("cfnlint.schema.manager.LOGGER")
     @patch("cfnlint.schema.manager.ProviderSchemaManager._atomic_replace_dir")
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")
     @patch("cfnlint.schema.manager.get_cache_dir")
     def test_update_atomic_replace_failure_not_labeled_as_lock_error(
-        self, mock_cache_dir, mock_get_url, mock_url_newer, mock_replace, mock_logger
+        self,
+        mock_cache_dir,
+        mock_get_url,
+        mock_url_newer,
+        mock_replace,
+        mock_logger,
+        mock_get_metadata,
+        mock_save_metadata,
     ):
         """An OSError during atomic replace logs an install error, not a lock error"""
         import tempfile
 
         mock_url_newer.return_value = True
+        mock_get_metadata.return_value = ({"etag": "ETAG_TWO"}, "metadata.json")
         mock_replace.side_effect = OSError("Disk full")
 
         zip_buffer = io.BytesIO()
@@ -871,7 +1030,10 @@ class TestUpdateWithLocking(BaseTestCase):
         logged = " ".join(str(c) for c in mock_logger.error.call_args_list)
         self.assertNotIn("lock", logged.lower())
         self.assertIn("extract and install", logged)
+        self.assertIn("metadata was not updated", logged)
+        mock_save_metadata.assert_not_called()
 
+    @patch("cfnlint.schema.manager.get_url_metadata", lambda _: None)
     @patch("cfnlint.schema.manager.get_url_content")
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")
@@ -914,6 +1076,7 @@ class TestUpdateWithLocking(BaseTestCase):
         self.assertNotIn("lock", logged.lower())
         self.assertIn("Failed to check schema version", logged)
 
+    @patch("cfnlint.schema.manager.get_url_metadata", lambda _: None)
     @patch("cfnlint.schema.manager.get_url_content")
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")
@@ -981,6 +1144,7 @@ class TestUpdateWithLocking(BaseTestCase):
 class TestConcurrentUpdate(BaseTestCase):
     """Test concurrent update() calls don't corrupt the cache"""
 
+    @patch("cfnlint.schema.manager.get_url_metadata", lambda _: None)
     @patch("cfnlint.schema.manager.get_url_content")
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")
@@ -1051,6 +1215,7 @@ class TestConcurrentUpdate(BaseTestCase):
             self.assertTrue((providers_dir / "us-east-1.json").exists())
             self.assertTrue((resources_dir / "abc123.json").exists())
 
+    @patch("cfnlint.schema.manager.get_url_metadata", lambda _: None)
     @patch("cfnlint.schema.manager.get_url_content")
     @patch("cfnlint.schema.manager.url_has_newer_version")
     @patch("cfnlint.schema.manager.get_url_retrieve")

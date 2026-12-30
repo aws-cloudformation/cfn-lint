@@ -1,0 +1,167 @@
+[
+    {
+        "Filename": "test/fixtures/templates/integration/creationpolicy.yaml",
+        "Id": "c4b05b86-1280-1e3b-9563-a89e14e26ef5",
+        "Level": "Informational",
+        "Location": {
+            "End": {
+                "ColumnNumber": 2,
+                "LineNumber": 1
+            },
+            "Path": [
+                "Metadata"
+            ],
+            "Start": {
+                "ColumnNumber": 1,
+                "LineNumber": 1
+            }
+        },
+        "Message": "This template is missing a top-level Metadata.com.aws.cloudformation.Context block describing its architecture. Add top-level Metadata.com.aws.cloudformation.Context and set 'arch' to a concise summary of the template's high-level resource and data flow. Add 'must' as a list only for known cross-cutting constraints; otherwise omit it. Do not guess or invent constraints.",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Check for a machine-readable Metadata.com.aws.cloudformation.Context block on the template and on architecture-relevant resources. Incidental framework resources, subordinate types such as AWS::Logs::LogGroup, and resource policies (AWS::IAM::Policy, BucketPolicy, TopicPolicy, QueuePolicy, Lambda::Permission) are not expected to carry one.",
+            "Id": "I4010",
+            "ShortDescription": "Template or architecture-relevant resource has no Context block",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-metadata.html#aws-attribute-metadata-context-schema"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/creationpolicy.yaml",
+        "Id": "c915beab-24c6-cd1b-dd73-4fe4c847e97e",
+        "Level": "Informational",
+        "Location": {
+            "End": {
+                "ColumnNumber": 14,
+                "LineNumber": 11
+            },
+            "Path": [
+                "Resources",
+                "ValidObject"
+            ],
+            "Start": {
+                "ColumnNumber": 3,
+                "LineNumber": 11
+            }
+        },
+        "Message": "These architecture-relevant resources are missing Metadata.com.aws.cloudformation.Context: ValidObject (AWS::CloudFormation::WaitCondition), ValidIf (AWS::CloudFormation::WaitCondition), BareRefParam (AWS::CloudFormation::WaitCondition), BareRefResource (AWS::CloudFormation::WaitCondition), BareRefPseudo (AWS::CloudFormation::WaitCondition), BareSub (AWS::CloudFormation::WaitCondition). For each listed resource, add Metadata.com.aws.cloudformation.Context. Set 'why' to the resource's purpose or design rationale. If the rationale is not documented, set trust to {src: infer, conf: low, note: \"rationale not documented\"} instead of guessing. Add 'must' as a list only for known constraints whose violation would break the system; otherwise omit it. Leave unlisted resources unchanged.",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Check for a machine-readable Metadata.com.aws.cloudformation.Context block on the template and on architecture-relevant resources. Incidental framework resources, subordinate types such as AWS::Logs::LogGroup, and resource policies (AWS::IAM::Policy, BucketPolicy, TopicPolicy, QueuePolicy, Lambda::Permission) are not expected to carry one.",
+            "Id": "I4010",
+            "ShortDescription": "Template or architecture-relevant resource has no Context block",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-metadata.html#aws-attribute-metadata-context-schema"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/creationpolicy.yaml",
+        "Id": "79d23d5c-b5c1-c364-58e0-b3c01c5aa274",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 19,
+                "LineNumber": 31
+            },
+            "Path": [
+                "Resources",
+                "BareRefParam",
+                "CreationPolicy"
+            ],
+            "Start": {
+                "ColumnNumber": 5,
+                "LineNumber": 31
+            }
+        },
+        "Message": "{'Ref': 'P'} is not of type 'object'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Making sure the Ref has a String value (no other functions are supported)",
+            "Id": "E1020",
+            "ShortDescription": "Ref validation of value",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-ref.html"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/creationpolicy.yaml",
+        "Id": "eff0a384-0ff9-6a4f-cc21-4d9c8242857f",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 19,
+                "LineNumber": 34
+            },
+            "Path": [
+                "Resources",
+                "BareRefResource",
+                "CreationPolicy"
+            ],
+            "Start": {
+                "ColumnNumber": 5,
+                "LineNumber": 34
+            }
+        },
+        "Message": "{'Ref': 'ValidObject'} is not of type 'object'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Making sure the Ref has a String value (no other functions are supported)",
+            "Id": "E1020",
+            "ShortDescription": "Ref validation of value",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-ref.html"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/creationpolicy.yaml",
+        "Id": "4b94035f-269f-152b-e2a2-c63b9cc36b69",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 19,
+                "LineNumber": 37
+            },
+            "Path": [
+                "Resources",
+                "BareRefPseudo",
+                "CreationPolicy"
+            ],
+            "Start": {
+                "ColumnNumber": 5,
+                "LineNumber": 37
+            }
+        },
+        "Message": "{'Ref': 'AWS::Region'} is not of type 'object'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Making sure the Ref has a String value (no other functions are supported)",
+            "Id": "E1020",
+            "ShortDescription": "Ref validation of value",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-ref.html"
+        }
+    },
+    {
+        "Filename": "test/fixtures/templates/integration/creationpolicy.yaml",
+        "Id": "701e011a-40e0-f891-2327-7f29a76110d7",
+        "Level": "Error",
+        "Location": {
+            "End": {
+                "ColumnNumber": 19,
+                "LineNumber": 40
+            },
+            "Path": [
+                "Resources",
+                "BareSub",
+                "CreationPolicy"
+            ],
+            "Start": {
+                "ColumnNumber": 5,
+                "LineNumber": 40
+            }
+        },
+        "Message": "{'Fn::Sub': '${P}'} is not of type 'object'",
+        "ParentId": null,
+        "Rule": {
+            "Description": "Making sure the sub function is properly configured",
+            "Id": "E1019",
+            "ShortDescription": "Sub validation of parameters",
+            "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-sub.html"
+        }
+    }
+]

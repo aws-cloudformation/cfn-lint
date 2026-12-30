@@ -11,8 +11,9 @@ from __future__ import annotations
 import fileinput
 import logging
 import sys
+from typing import Any, NamedTuple
 
-from yaml import MappingNode, SafeLoader, ScalarNode, SequenceNode
+from yaml import AliasToken, MappingNode, SafeLoader, ScalarNode, SequenceNode, scan
 
 try:
     from yaml import CSafeLoader
@@ -33,7 +34,23 @@ from cfnlint.rules.errors import ParseError
 UNCONVERTED_SUFFIXES = ["Ref", "Condition"]
 FN_PREFIX = "Fn::"
 
+# CloudFormation rejects YAML aliases; the AWS CLI "package" command and SAM
+# resolve them client-side, so cfn-lint resolves them too.  A small template
+# using nested aliases ("billion laughs") can expand to an exponentially large
+# structure that exhausts CPU in any consumer that walks the template.  Reject
+# templates whose alias-resolved size exceeds this many nodes.
+_MAX_EXPANDED_NODES = 250_000
+
 LOGGER = logging.getLogger(__name__)
+
+
+class YamlAlias(NamedTuple):
+    """A YAML alias ("*name") used in the source template"""
+
+    name: str
+    path: list[str | int]
+    start_mark: Mark
+    end_mark: Mark
 
 
 class CfnParseError(ConstructorError):
@@ -290,6 +307,140 @@ def multi_constructor(loader: CfnFullLoader, tag_suffix, node):
     raise Exception(f"Bad tag: !{tag_suffix}")
 
 
+def _guard_alias_expansion(template, filename):
+    """Reject templates whose YAML aliases resolve to an excessive size.
+
+    Computes the alias-resolved (flattened) node count in O(distinct nodes)
+    using memoization on object identity, and raises CfnParseError if it
+    exceeds _MAX_EXPANDED_NODES.  This bounds YAML alias amplification at the
+    single point where the template is loaded, protecting every downstream
+    consumer that walks the template.
+    """
+    size_memo: dict[int, int] = {}
+
+    def size(node):
+        nid = id(node)
+        cached = size_memo.get(nid)
+        if cached is not None:
+            return cached
+        if isinstance(node, dict):
+            children = node.values()
+        elif isinstance(node, list):
+            children = node
+        else:
+            size_memo[nid] = 1
+            return 1
+        total = 1
+        for child in children:
+            total += size(child)
+            if total > _MAX_EXPANDED_NODES:
+                raise CfnParseError(
+                    filename,
+                    [
+                        build_match(
+                            filename=filename,
+                            message=(
+                                "Template resolves to more than "
+                                f"{_MAX_EXPANDED_NODES} nodes once YAML aliases "
+                                "are expanded; this is not supported and may "
+                                "indicate YAML alias amplification"
+                            ),
+                            line_number=0,
+                            column_number=0,
+                            key="",
+                        )
+                    ],
+                )
+        size_memo[nid] = total
+        return total
+
+    size(template)
+
+
+def _position(mark) -> tuple[int, int]:
+    return (mark.line, mark.column)
+
+
+def _spans(node: Any, position: tuple[int, int]) -> bool:
+    """Whether position falls inside the source span of a decoded node"""
+    start = getattr(node, "start_mark", None)
+    end = getattr(node, "end_mark", None)
+    if start is None or end is None:
+        return False
+    return _position(start) <= position < _position(end)
+
+
+def _alias_path(template: Any, mark) -> list[str | int]:
+    """Find the template path of the value an alias at mark stands in for.
+
+    An alias resolves to the anchored node itself, so the aliased value
+    carries the anchor's marks, not the alias's.  Instead descend from the
+    root through the nodes whose source span contains the alias.  Within a
+    mapping, the entry holding the alias is the last key that starts before
+    it; keys from a merge ("<<") lie outside the mapping's span and are
+    skipped.  Stops at the deepest node that can be located.
+    """
+    position = _position(mark)
+    path: list[str | int] = []
+    node = template
+    while True:
+        if isinstance(node, dict):
+            # Keys without marks (e.g. "Fn::Sub" from a "!Sub" tag) start
+            # where their mapping does
+            node_start = getattr(node, "start_mark")
+            keys = [
+                (_position(getattr(key, "start_mark", node_start)), key) for key in node
+            ]
+            keys = [
+                (start, key)
+                for start, key in keys
+                if start <= position and _spans(node, start)
+            ]
+            if not keys:
+                return path
+            _, key = max(keys, key=lambda entry: entry[0])
+            path.append(key)
+            child = node[key]
+        elif isinstance(node, list):
+            index = next(
+                (i for i, item in enumerate(node) if _spans(item, position)), None
+            )
+            if index is None:
+                return path
+            path.append(index)
+            child = node[index]
+        else:
+            return path
+
+        if not _spans(child, position):
+            return path
+        node = child
+
+
+def _find_aliases(yaml_string: str, template: Any) -> list[YamlAlias]:
+    """Record where each YAML alias is used in yaml_string.
+
+    Aliases are resolved while the document is composed, which the C loader
+    does natively, so the decoded template cannot tell an aliased value from
+    a literal one.  Scan the tokens to recover each alias's own location.
+    """
+    aliases = []
+    for token in scan(yaml_string, Loader=FastLoader):
+        if isinstance(token, AliasToken):
+            start, end = token.start_mark, token.end_mark
+            if start is None or end is None:
+                continue
+            aliases.append(
+                YamlAlias(
+                    name=token.value,
+                    path=_alias_path(template, start),
+                    start_mark=Mark(start.line, start.column),
+                    end_mark=Mark(end.line, end.column),
+                )
+            )
+    return aliases
+
+
 def loads(yaml_string, fname=None):
     """
     Load the given YAML string
@@ -302,6 +453,19 @@ def loads(yaml_string, fname=None):
         # Convert an empty file to an empty dict
         if template is None:
             template = dict_node({}, Mark(0, 0), Mark(0, 0))
+        # A YAML alias ("*x") is only valid if a matching anchor ("&x") is
+        # defined, so a source with no "&" cannot contain aliases and needs no
+        # expansion check.  This keeps the guard off the hot path for the vast
+        # majority of templates (which define no anchors) -- only templates
+        # that actually use anchors pay for the walk.
+        if isinstance(yaml_string, str) and "&" in yaml_string:
+            _guard_alias_expansion(template, fname)
+            # CloudFormation rejects aliases, so record where they are used
+            # for rule W1101
+            if isinstance(template, dict):
+                aliases = _find_aliases(yaml_string, template)
+                if aliases:
+                    setattr(template, "yaml_aliases", aliases)
         return template
     except CfnParseError:
         raise
@@ -332,9 +496,7 @@ def load(filename):
 
     if (filename is None) and (not sys.stdin.isatty()):
         filename = "-"  # no filename provided, it's stdin
-        fileinput_args = {"files": filename}
-        if sys.version_info.major <= 3 and sys.version_info.minor >= 10:
-            fileinput_args["encoding"] = "utf-8"
+        fileinput_args = {"files": filename, "encoding": "utf-8"}
         with fileinput.input(**fileinput_args) as f:
             for line in f:
                 content = content + line

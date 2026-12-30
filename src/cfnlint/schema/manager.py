@@ -10,18 +10,20 @@ import logging
 import os
 import re
 import shutil
-import sys
 import tempfile
 import zipfile
 from functools import lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Iterator, Sequence
 
+from cfnlint.exceptions import SchemaPatchError
 from cfnlint.helpers import (
     REGIONS,
     get_cache_dir,
     get_url_content,
+    get_url_metadata,
     get_url_retrieve,
+    save_metadata,
     url_has_newer_version,
 )
 from cfnlint.schema._exceptions import ResourceNotFoundError
@@ -197,14 +199,24 @@ class ProviderSchemaManager:
             Iterator[tuple[list[str], Schema]]: the unique schemas with
               their associated regions
         """
-        resource_type = self._normalize_resource_type(resource_type)
+        # Match get_resource_schema: registry schemas are looked up before
+        # the type is normalized, so a registry "::MODULE" type keeps its
+        # own schema.
+        is_registry_type = resource_type in self._registry_schemas
+        if not is_registry_type:
+            resource_type = self._normalize_resource_type(resource_type)
 
         hash_to_regions: dict[str, list[str]] = {}
         hash_to_schema: dict[str, Schema] = {}
 
         for region in regions:
-            provider_types = self._load_provider_module(region)
-            schema_hash = provider_types.get(resource_type)
+            if is_registry_type:
+                # Registry schemas are not in any region's provider mapping,
+                # and one schema covers every region.
+                schema_hash: str | None = resource_type
+            else:
+                provider_types = self._load_provider_module(region)
+                schema_hash = provider_types.get(resource_type)
 
             if not schema_hash:
                 continue
@@ -366,9 +378,13 @@ class ProviderSchemaManager:
             return 2
 
         try:
-            filehandle = get_url_retrieve(_ENHANCED_SCHEMAS_URL, caching=True)
+            pending_metadata = get_url_metadata(_ENHANCED_SCHEMAS_URL)
+            filehandle = get_url_retrieve(_ENHANCED_SCHEMAS_URL)
         except Exception as e:
-            LOGGER.error("Failed to download enhanced schemas: %s", e)
+            LOGGER.error(
+                "Failed to download enhanced schemas; metadata was not updated: %s",
+                e,
+            )
             return 2
 
         providers_dir = cache_dir / "providers"
@@ -402,8 +418,24 @@ class ProviderSchemaManager:
                 self._atomic_replace_dir(tmp_providers, providers_dir)
                 self._atomic_replace_dir(tmp_resources, resources_dir)
         except (OSError, zipfile.BadZipFile) as e:
-            LOGGER.error("Failed to extract and install schema cache: %s", e)
+            LOGGER.error(
+                "Failed to extract and install schemas; metadata was not updated: %s",
+                e,
+            )
             return 2
+
+        if pending_metadata:
+            try:
+                save_metadata(*pending_metadata)
+                LOGGER.debug("Schema cache metadata updated after installation")
+            except OSError as e:
+                LOGGER.error(
+                    "Schemas installed but failed to update schema cache metadata: %s",
+                    e,
+                )
+                return 2
+        else:
+            LOGGER.debug("No schema ETag returned; cache metadata was not updated")
 
         try:
             version_content = get_url_content(_VERSION_URL)
@@ -503,8 +535,9 @@ class ProviderSchemaManager:
             try:
                 schema.patch(patches=patches)
             except Exception as e:
-                print(f"Error applying patch {patches} for {resource_type}: {e}")
-                sys.exit(1)
+                raise SchemaPatchError(
+                    f"Error applying patch {patches} for {resource_type}: {e}"
+                ) from e
 
     @lru_cache(maxsize=None)
     def get_type_getatts(self, resource_type: str, region: str) -> AttributeDict:

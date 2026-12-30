@@ -5,6 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 import copy
 from functools import reduce  # pylint: disable=redefined-builtin
+from typing import Any
 
 import regex as re
 
@@ -26,6 +27,10 @@ class SubNeeded(CloudFormationLintRule):
     tags = ["functions", "sub"]
 
     exceptions = ["TemplateBody"]
+
+    # CloudFormation doesn't evaluate intrinsic functions in these template
+    # sections, so a "${...}" there is plain text and Fn::Sub can't be used
+    excluded_sections = ["Description", "Parameters", "Mappings"]
 
     def __init__(self):
         """Init"""
@@ -65,10 +70,103 @@ class SubNeeded(CloudFormationLintRule):
         results.extend(self._match_values(cfn.template.get("Globals", {}), []))
         return results
 
-    def _api_exceptions(self, value):
-        """Key value exceptions"""
-        parameter_search = re.compile(r"^\$\{stageVariables\..*\}$")
-        return re.match(parameter_search, value)
+    # API Gateway resolves these variables itself when it imports an
+    # OpenAPI definition, so they need no Fn::Sub inside an API body
+    # https://docs.aws.amazon.com/apigateway/latest/developerguide/import-api-aws-variables.html
+    _api_gateway_variables = ["AWS::AccountId", "AWS::Partition", "AWS::Region"]
+
+    # Resource type to the property holding its OpenAPI body
+    _api_gateway_body_keys = {
+        "AWS::ApiGateway::RestApi": "Body",
+        "AWS::ApiGatewayV2::Api": "Body",
+        "AWS::Serverless::Api": "DefinitionBody",
+        "AWS::Serverless::HttpApi": "DefinitionBody",
+    }
+
+    # Functions that pass their result into the API body, so a variable
+    # inside them is still resolved by API Gateway on import. Any other
+    # Fn:: function between the body key and the string (Fn::Transform,
+    # Fn::ImportValue) is read by CloudFormation itself first, so the
+    # variable still needs Fn::Sub.
+    _api_gateway_body_functions = (
+        "Fn::If",
+        "Fn::Join",
+        "Fn::Select",
+        "Fn::Split",
+        "Fn::ToJsonString",
+    )
+
+    def _is_apigateway_body(self, path: list[Any], cfn: Template) -> bool:
+        """Check if a path sits inside an API Gateway OpenAPI body"""
+        if len(path) < 4 or path[0] != "Resources" or path[2] != "Properties":
+            return False
+        resource = cfn.template.get("Resources", {}).get(path[1])
+        if not isinstance(resource, dict):
+            return False
+        resource_type = resource.get("Type")
+        if not isinstance(resource_type, str):
+            return False
+        body_key = self._api_gateway_body_keys.get(resource_type)
+        if not body_key:
+            return False
+        # Walk past Fn::If branches under Properties. The first real
+        # key must be the body property itself, not a key nested deeper
+        # inside another property.
+        index = 3
+        while index < len(path) - 1:
+            if path[index] == "Fn::If" and isinstance(path[index + 1], int):
+                index += 2
+                continue
+            if path[index] != body_key:
+                return False
+            return not any(
+                isinstance(key, str)
+                and key.startswith("Fn::")
+                and key not in self._api_gateway_body_functions
+                for key in path[index + 1 : -1]
+            )
+        return False
+
+    def _in_dynamic_reference(self, value: str, path: list[Any], cfn: Template) -> bool:
+        """Check if a variable sits inside a {{resolve:...}} dynamic reference
+
+        CloudFormation resolves dynamic references itself before API Gateway
+        imports the body, so a variable inside one is never resolved by
+        API Gateway and still needs Fn::Sub.
+        """
+        node: Any = cfn.template
+        try:
+            for key in path[:-1]:
+                node = node[key]
+        except (KeyError, IndexError, TypeError):
+            return False
+        if not isinstance(node, str):
+            return False
+        return bool(
+            re.search(
+                r"\{\{resolve:[^}]*" + re.escape(value) + r"[^}]*\}\}",
+                node,
+            )
+        )
+
+    def _api_exceptions(self, value: str, path: list[Any], cfn: Template) -> bool:
+        """Variables API Gateway resolves without Fn::Sub"""
+        exempt = False
+        if re.match(r"^\$\{stageVariables\..*\}$", value):
+            # stageVariables is only an API Gateway variable inside an
+            # API body. Elsewhere it can be a real GetAtt target (a
+            # resource literally named stageVariables) or a Step
+            # Functions DefinitionString variable, so it still needs
+            # Fn::Sub there.
+            exempt = self._is_apigateway_body(path, cfn)
+        elif value[2:-1].strip() in self._api_gateway_variables:
+            exempt = self._is_apigateway_body(path, cfn)
+        if exempt:
+            # A variable inside a {{resolve:...}} dynamic reference is
+            # resolved by CloudFormation itself, not by API Gateway,
+            # so the exemption does not apply to it.
+            return not self._in_dynamic_reference(value, path, cfn)
+        return False
 
     def _variable_custom_excluded(self, value):
         """User-defined exceptions for variables, anywhere in the file"""
@@ -102,6 +200,37 @@ class SubNeeded(CloudFormationLintRule):
 
         return False
 
+    def _parent_key(self, path: list[Any]) -> Any:
+        """
+        Return the key holding the string, looking through Fn::If branches
+        so a value picked by a condition is treated like the value itself
+        """
+        index = len(path) - 2
+        while index >= 2 and path[index - 1] == "Fn::If" and path[index] in (1, 2):
+            index -= 2
+        return path[index]
+
+    def _is_macro_parameter(self, path: list[Any], cfn: Template) -> bool:
+        """
+        Fn::Transform passes its parameters to the macro without evaluating
+        them, except for AWS::Include, whose Location can use Fn::Sub
+        """
+        if "Fn::Transform" not in path:
+            return False
+        index = path.index("Fn::Transform") + 1
+        # Fn::Transform can also hold a list of transforms
+        if index < len(path) and isinstance(path[index], int):
+            index += 1
+        transform: Any = cfn.template
+        try:
+            for key in path[:index]:
+                transform = transform[key]
+        except (KeyError, IndexError, TypeError):
+            return True
+        return not (
+            isinstance(transform, dict) and transform.get("Name") == "AWS::Include"
+        )
+
     def match(self, cfn: Template) -> RuleMatches:
         matches = []
 
@@ -117,6 +246,12 @@ class SubNeeded(CloudFormationLintRule):
             # Get variable
             var = parameter_string_path[-1]
 
+            if parameter_string_path[0] in self.excluded_sections:
+                continue
+
+            if self._is_macro_parameter(parameter_string_path, cfn):
+                continue
+
             if self._validate_step_functions(var, parameter_string_path, cfn):
                 continue
 
@@ -124,6 +259,11 @@ class SubNeeded(CloudFormationLintRule):
             # (for third-party tools that pre-process templates
             # before uploading them to AWS)
             if self._variable_custom_excluded(var):
+                continue
+
+            # Exclude variables API Gateway resolves itself when it
+            # imports an OpenAPI definition
+            if self._api_exceptions(var, parameter_string_path, cfn):
                 continue
 
             # Exclude literals (https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/intrinsic-function-reference-sub.html)
@@ -135,7 +275,7 @@ class SubNeeded(CloudFormationLintRule):
             # containing a ${parameter} may not be evaluated correctly
             if (
                 "Fn::Sub" not in parameter_string_path
-                and parameter_string_path[-2] not in self.exceptions
+                and self._parent_key(parameter_string_path) not in self.exceptions
             ):
                 try:
                     if (

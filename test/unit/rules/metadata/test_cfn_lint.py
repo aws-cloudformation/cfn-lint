@@ -26,6 +26,22 @@ def rule():
             [],
         ),
         (
+            "Every setting the template metadata supports",
+            {
+                "config": {
+                    "append_rules": ["rules"],
+                    "configure_rules": {"E3012": {"strict": True}},
+                    "ignore_bad_template": True,
+                    "ignore_checks": ["E3002"],
+                    "include_checks": ["I1022"],
+                    "include_experimental": True,
+                    "parameters": [{"Key": "Value"}],
+                    "regions": ["us-east-1"],
+                }
+            },
+            [],
+        ),
+        (
             "Extra properties",
             {"config": {"ignore_bad_key": ["E3002"]}},
             [

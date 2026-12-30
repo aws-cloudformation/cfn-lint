@@ -22,12 +22,21 @@ def template():
     return {
         "AWSTemplateFormatVersion": "2010-09-09",
         "Conditions": {
-            "IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]}
+            "IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]},
+            "IsStaticFalse": {"Fn::Equals": ["false", "true"]},
+            # Env can only be prod, so this comparison can never be true
+            # (issue #5075).
+            "IsDev": {"Fn::Equals": [{"Ref": "Env"}, "dev"]},
         },
         "Parameters": {
             "MyParameter": {
                 "Type": "String",
                 "Default": "foobar",
+            },
+            "Env": {
+                "Type": "String",
+                "Default": "prod",
+                "AllowedValues": ["prod"],
             },
         },
         "Resources": {},
@@ -89,7 +98,8 @@ def validator(cfn, context):
             {"type": "string"},
             [
                 ValidationError(
-                    "{'Ref': 'MyParameter'} is not one of ['IsUsEast1']",
+                    "{'Ref': 'MyParameter'} is not one of "
+                    "['IsUsEast1', 'IsStaticFalse', 'IsDev']",
                     path=deque(["Fn::If", 0]),
                     schema_path=deque(
                         [
@@ -142,7 +152,7 @@ def validator(cfn, context):
             {"type": "boolean"},
             [
                 ValidationError(
-                    "'foo' is not one of ['IsUsEast1']",
+                    "'foo' is not one of ['IsUsEast1', 'IsStaticFalse', 'IsDev']",
                     path=deque(["Fn::If", 0]),
                     schema_path=deque(
                         [
@@ -172,11 +182,38 @@ def validator(cfn, context):
                     schema_path=deque(["fn_if"]),
                     validator="fn_if",
                 ),
+                # The unreachable branch is not validated: CloudFormation
+                # never passes its value to the resource (issue #5075).
+            ],
+        ),
+        (
+            # The true branch can never be chosen: IsStaticFalse is a
+            # constant Fn::Equals of two unequal literals. Only W1028
+            # reports the dead branch; the invalid value inside it is
+            # not validated (issue #5074).
+            "Dead true branch of an always-false condition is not validated",
+            {"Fn::If": ["IsStaticFalse", "foo", True]},
+            {"type": "boolean"},
+            [
                 ValidationError(
-                    "'foo' is not of type 'boolean'",
-                    path=deque(["Fn::If", 2, "Fn::If", 1]),
-                    schema_path=deque(["fn_if", "type"]),
-                    validator="type",
+                    "['Fn::If', 1] is not reachable. When setting condition "
+                    "'IsStaticFalse' to True",
+                    path=deque(["Fn::If", 1]),
+                ),
+            ],
+        ),
+        (
+            # The true branch can never be chosen: Env can only be prod,
+            # so IsDev compares it against a value outside AllowedValues.
+            # Only W1028 reports the dead branch (issue #5075).
+            "Dead true branch outside AllowedValues is not validated",
+            {"Fn::If": ["IsDev", "foo", True]},
+            {"type": "boolean"},
+            [
+                ValidationError(
+                    "['Fn::If', 1] is not reachable. When setting condition "
+                    "'IsDev' to True",
+                    path=deque(["Fn::If", 1]),
                 ),
             ],
         ),
@@ -184,4 +221,49 @@ def validator(cfn, context):
 )
 def test_validate(name, instance, schema, expected, rule, validator):
     errs = list(rule.fn_if(validator, schema, instance, {}))
+    assert errs == expected, f"Test {name!r} got {errs!r}"
+
+
+@pytest.mark.parametrize(
+    "name,assumed,expected",
+    [
+        (
+            # The condition was pinned by condition-scenario enumeration
+            # (assumed), e.g. a schema if/then.  The contradicting branch is
+            # still reachable in its own scenario, so W1028 must not fire.
+            # Regression test for issue #4673.
+            "Condition pinned by scenario enumeration is not unreachable",
+            True,
+            [],
+        ),
+        (
+            # The condition is a forced fact (e.g. a resource-level Condition
+            # or an enclosing Fn::If), so the branch that contradicts it is
+            # truly dead.
+            "Condition pinned as a fact is unreachable",
+            False,
+            [
+                ValidationError(
+                    "['Fn::If', 1] is not reachable. When setting condition "
+                    "'IsUsEast1' to True from current status False",
+                    path=deque(["Fn::If", 1]),
+                ),
+            ],
+        ),
+    ],
+)
+def test_validate_pinned_condition(name, assumed, expected, rule, validator):
+    # Pin IsUsEast1 to False, mirroring how the walk arrives at an Fn::If with
+    # a condition already fixed.  When the pin is only assumed (enumeration)
+    # the contradicting branch stays reachable; when it is a fact the branch is
+    # unreachable.
+    pinned_validator = validator.evolve(
+        context=validator.context.evolve(
+            conditions=validator.context.conditions.evolve(
+                {"IsUsEast1": False}, assumed=assumed
+            ),
+        )
+    )
+    instance = {"Fn::If": ["IsUsEast1", "foo", "bar"]}
+    errs = list(rule.fn_if(pinned_validator, {"type": "string"}, instance, {}))
     assert errs == expected, f"Test {name!r} got {errs!r}"

@@ -83,36 +83,16 @@ def additionalProperties(
 def allOf(
     validator: Validator, allOf: Any, instance: Any, schema: dict[str, Any]
 ) -> ValidationResult:
+    # allOf is conjunctive: every subschema must hold and there is no branch to
+    # select, so an unresolvable intrinsic function creates no ambiguity here
+    # (unlike anyOf/oneOf/if). Validate each subschema and yield all errors.
     validator = validator.evolve(
         function_filter=validator.function_filter.evolve(
             add_cfn_lint_keyword=False,
         ),
-        context=validator.context.evolve(
-            unresolvable_function_mode=True,
-        ),
     )
-    has_unknown = False
-    known_errors = []
-
     for index, subschema in enumerate(allOf):
-        errs = list(validator.descend(instance, subschema, schema_path=index))
-
-        if any(getattr(err, "unknown", False) for err in errs):
-            has_unknown = True
-        else:
-            known_errors.extend(errs)
-
-    # If we have unknown branches, we can't determine if allOf is satisfied
-    if has_unknown:
-        yield ValidationError(
-            f"Cannot determine allOf for {instance!r}",
-            unknown=True,
-        )
-        return
-
-    # Yield all known errors
-    for err in known_errors:
-        yield err
+        yield from validator.descend(instance, subschema, schema_path=index)
 
 
 def anyOf(
@@ -253,6 +233,13 @@ def dependencies(
             )
 
 
+def _is_property_present(instance: dict[str, Any], prop: str) -> bool:
+    if prop not in instance:
+        return False
+    val = instance[prop]
+    return not (isinstance(val, list) and len(val) == 0)
+
+
 def dependentRequired(
     validator: Validator,
     dependentRequired: dict[str, Sequence[str]],
@@ -263,11 +250,11 @@ def dependentRequired(
         return
 
     for property, dependency in dependentRequired.items():
-        if property not in instance:
+        if not _is_property_present(instance, property):
             continue
 
         for each in dependency:
-            if each not in instance:
+            if not _is_property_present(instance, each):
                 message = f"{each!r} is a dependency of {property!r}"
                 yield ValidationError(message)
 
@@ -282,11 +269,11 @@ def dependentExcluded(
         return
 
     for property, dependency in dependentExcluded.items():
-        if property not in instance:
+        if not _is_property_present(instance, property):
             continue
 
         for each in dependency:
-            if each in instance:
+            if _is_property_present(instance, each):
                 message = f"{each!r} should not be included with {property!r}"
                 yield ValidationError(message, path=[each])
 
@@ -731,7 +718,7 @@ def requiredOr(
 ) -> ValidationResult:
     if not validator.is_type(instance, "object"):
         return
-    matches = set(required).intersection(instance.keys())
+    matches = {prop for prop in required if _is_property_present(instance, prop)}
     if not matches:
         yield ValidationError(f"One of {required!r} is a required property")
         return
@@ -742,7 +729,7 @@ def requiredXor(
 ) -> ValidationResult:
     if not validator.is_type(instance, "object"):
         return
-    matches = set(required).intersection(instance.keys())
+    matches = {prop for prop in required if _is_property_present(instance, prop)}
     if not matches:
         yield ValidationError(f"Only one of {required!r} is a required property")
         return

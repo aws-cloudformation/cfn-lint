@@ -32,6 +32,7 @@ class GetAttFormat(CfnLintKeyword):
         self._resource_type_exceptions = [
             "AWS::CloudFormation::CustomResource",
             "AWS::CloudFormation::Stack",
+            "AWS::Serverless::Application",
             "AWS::ServiceCatalog::CloudFormationProvisionedProduct",
         ]
 
@@ -41,12 +42,18 @@ class GetAttFormat(CfnLintKeyword):
         self, validator: Validator, _, instance: Any, schema: Any
     ) -> ValidationResult:
         fmt = schema.get("format")
-        if not fmt or fmt in self._exceptions:
+        if fmt in self._exceptions:
             return
 
         resource, attr = instance[0:2]
 
-        t = validator.context.resources[resource].type
+        if not isinstance(resource, str) or not isinstance(attr, str):
+            return
+
+        if resource not in validator.context.resources:
+            return
+
+        t = validator.context.resources[resource].attributes_type
         for (
             regions,
             resource_schema,

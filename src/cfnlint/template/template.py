@@ -44,6 +44,7 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
         template (dict[str, Any]): The dictionary representing the CloudFormation template.
         sections (list[str]): A list of CloudFormation template sections.
         transform_pre (dict[str, Any]): A dictionary containing pre-processed transformation data.
+        yaml_aliases (list[YamlAlias]): The YAML aliases used in the template source.
         conditions (Conditions): An instance of the Conditions class used for managing conditions.
         graph (Graph): An instance of the Graph class used for representing the template structure.
     """
@@ -79,6 +80,9 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
         self.transform_pre["Fn::ForEach"] = self.search_deep_keys(
             cfnlint.helpers.FUNCTION_FOR_EACH
         )
+        # Recorded by the YAML decoder.  Transforms replace self.template, so
+        # capture them before any transform runs.
+        self.yaml_aliases = list(getattr(template, "yaml_aliases", []))
 
         self.conditions = cfnlint.conditions.Conditions(self)
         self.graph = None
@@ -159,6 +163,10 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
     def is_cdk_template(self) -> bool:
         """Check if the template was created by the AWS Cloud Development Kit (CDK).
 
+        Detected via the AWS::CDK::Metadata resource type, the CDKMetadata
+        logical ID, or any resource carrying an aws:cdk:path metadata entry
+        (covers stacks synthesized with analyticsReporting disabled).
+
         Returns:
             bool: True if the template was created by CDK, False otherwise.
         """
@@ -166,13 +174,16 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
         if not isinstance(resources, dict):
             return False
 
-        for _, properties in resources.items():
+        for logical_id, properties in resources.items():
             if not isinstance(properties, dict):
                 continue
             resource_type = properties.get("Type")
-            if not isinstance(resource_type, str):
-                continue
-            if resource_type == "AWS::CDK::Metadata":
+            if isinstance(resource_type, str) and resource_type == "AWS::CDK::Metadata":
+                return True
+            if str(logical_id) == "CDKMetadata":
+                return True
+            metadata = properties.get("Metadata")
+            if isinstance(metadata, dict) and "aws:cdk:path" in metadata:
                 return True
 
         return False
@@ -230,6 +241,18 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                         yield node_name
                 else:
                     yield node_name
+
+    def get_parameters(self) -> dict[str, Any]:
+        """Get the parameters section of the template.
+
+        Returns:
+            dict[str, Any]: A dictionary containing the template parameters, or an
+                empty dictionary if the Parameters section is missing or not a mapping.
+        """
+        parameters = self.template.get("Parameters", {})
+        if isinstance(parameters, dict):
+            return parameters
+        return {}
 
     def get_parameters_valid(self) -> dict[str, dict[str, Any]]:
         """Get the valid parameters in the template.
@@ -335,13 +358,21 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
         if resources:
             for resource_name, resource_values in resources.items():
                 if isinstance(resource_values, dict):
-                    ignore_rule_ids = (
-                        resource_values.get("Metadata", {})
-                        .get("cfn-lint", {})
-                        .get("config", {})
-                        .get("ignore_checks", [])
-                    )
+                    metadata = resource_values.get("Metadata")
+                    if not isinstance(metadata, dict):
+                        continue
+                    cfn_lint_metadata = metadata.get("cfn-lint", {})
+                    if not isinstance(cfn_lint_metadata, dict):
+                        continue
+                    config = cfn_lint_metadata.get("config", {})
+                    if not isinstance(config, dict):
+                        continue
+                    ignore_rule_ids = config.get("ignore_checks", [])
+                    if not isinstance(ignore_rule_ids, list):
+                        continue
                     for ignore_rule_id in ignore_rule_ids:
+                        if not isinstance(ignore_rule_id, str):
+                            continue
                         if ignore_rule_id not in results:
                             results[ignore_rule_id] = []
                         results[ignore_rule_id].append(resource_name)
@@ -877,6 +908,16 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
             self.template.get("Resources", {}).get(resource, {}).get("Condition")
         )
         if isinstance(resource_condition, str):
+            # CloudFormation accepts an empty string Condition and
+            # creates the resource, so it is always available
+            if resource_condition == "":
+                return []
+
+            # a condition that is provably always true means the resource
+            # always exists, so there is no scenario where it is unavailable
+            if self.conditions.is_always_true(resource_condition):
+                return []
+
             # if path conditions are empty that means its always true
             if not path_conditions:
                 return [{resource_condition: False}]
@@ -947,14 +988,14 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                 for k, v in value.items():
                     new_v = get_value(v, scenario)
                     if new_v is not None:
-                        new_object[k] = get_value(v, scenario)
+                        new_object[k] = new_v
                 return new_object
             if isinstance(value, list):
                 new_list = []
                 for item in value:
                     new_value = get_value(item, scenario)
                     if new_value is not None:
-                        new_list.append(get_value(item, scenario))
+                        new_list.append(new_value)
 
                 return new_list
 
@@ -1012,7 +1053,7 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                 for item in value:
                     new_value = get_value(item, scenario)
                     if new_value is not None:
-                        new_list.append(get_value(item, scenario))
+                        new_list.append(new_value)
 
                 return new_list
 
@@ -1162,7 +1203,9 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                     )
                     for condition_name, condition_values in result.items():
                         if condition_name in results:
-                            results[condition_name].union(condition_values)
+                            results[condition_name] = results[condition_name].union(
+                                condition_values
+                            )
                         else:
                             results[condition_name] = condition_values
 
@@ -1267,7 +1310,9 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
             if len(path) >= 2:
                 if path[0] in ["Resources", "Outputs"]:
                     condition = text.get(path[0], {}).get(path[1], {}).get("Condition")
-                    if isinstance(condition, str):
+                    # CloudFormation accepts an empty string Condition,
+                    # so it is not a condition that can gate a resource
+                    if isinstance(condition, str) and condition != "":
                         if not results.get(condition):
                             results[condition] = set()
                         results[condition].add(True)

@@ -37,9 +37,57 @@ def template():
     [
         (
             "Valid Fn::Select with array",
-            {"Fn::Select": [1, ["bar"]]},
+            {"Fn::Select": [0, ["bar"]]},
             {"type": "string"},
             [],
+        ),
+        (
+            "Invalid Fn::Select with an out of bounds index",
+            {"Fn::Select": [1, ["bar"]]},
+            {"type": "string"},
+            [
+                ValidationError(
+                    "1 is greater than the maximum of 0",
+                    path=deque(["Fn::Select", 0]),
+                    schema_path=deque(
+                        [
+                            "cfnContext",
+                            "schema",
+                            "else",
+                            "prefixItems",
+                            0,
+                            "cfnContext",
+                            "schema",
+                            "maximum",
+                        ]
+                    ),
+                    validator="fn_select",
+                ),
+            ],
+        ),
+        (
+            "Invalid Fn::Select with an out of bounds index and functions",
+            {"Fn::Select": [5, [{"Ref": "AWS::Region"}, "bar"]]},
+            {"type": "string"},
+            [
+                ValidationError(
+                    "5 is greater than the maximum of 1",
+                    path=deque(["Fn::Select", 0]),
+                    schema_path=deque(
+                        [
+                            "cfnContext",
+                            "schema",
+                            "else",
+                            "prefixItems",
+                            0,
+                            "cfnContext",
+                            "schema",
+                            "maximum",
+                        ]
+                    ),
+                    validator="fn_select",
+                ),
+            ],
         ),
         (
             "Invalid Fn::Select is NOT a array",
@@ -50,6 +98,30 @@ def template():
                     "'foo' is not of type 'array'",
                     path=deque(["Fn::Select"]),
                     schema_path=deque(["cfnContext", "schema", "type"]),
+                    validator="fn_select",
+                ),
+            ],
+        ),
+        (
+            "Invalid Fn::Select with a negative index",
+            {"Fn::Select": [-1, ["foo", "bar"]]},
+            {"type": "string"},
+            [
+                ValidationError(
+                    "-1 is less than the minimum of 0",
+                    path=deque(["Fn::Select", 0]),
+                    schema_path=deque(
+                        [
+                            "cfnContext",
+                            "schema",
+                            "else",
+                            "prefixItems",
+                            0,
+                            "cfnContext",
+                            "schema",
+                            "minimum",
+                        ]
+                    ),
                     validator="fn_select",
                 ),
             ],
@@ -135,6 +207,23 @@ def template():
         (
             "Valid Fn::Select with a valid function (FindInMap)",
             {"Fn::Select": [1, ["foo", {"Fn::FindInMap": ["A", "B", "C"]}]]},
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid Fn::Select with Fn::If as the index",
+            {"Fn::Select": [{"Fn::If": ["IsSet", "1", "0"]}, ["zero", "one"]]},
+            {"type": "string"},
+            [],
+        ),
+        (
+            "Valid Fn::Select with a nested Fn::Select as the index",
+            {
+                "Fn::Select": [
+                    {"Fn::Select": [1, {"Fn::Split": [",", "0,1"]}]},
+                    ["zero", "one"],
+                ]
+            },
             {"type": "string"},
             [],
         ),
