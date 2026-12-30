@@ -159,6 +159,11 @@ _vpce_svc = "com.amazonaws.vpce.us-east-1.vpce-svc-0123456789abcdef0"
             [],
         ),
         (
+            "No service name",
+            {"VpcEndpointType": "Gateway"},
+            [],
+        ),
+        (
             "Gateway endpoint for SQS",
             {
                 "VpcEndpointType": "Gateway",
