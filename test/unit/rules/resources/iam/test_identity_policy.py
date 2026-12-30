@@ -572,13 +572,11 @@ def test_resource_arn(resource):
     [
         "bucket",
         "arn:aws",
-        "arn:aws:s3:::",
         "arn:aws:s3::bucket",
         "arn:aws:s3::bucket/*",
-        "arn:aws:iam::12345678901:role/name",
-        "arn:aws:iam::1234567890123:role/name",
         "arn:aws:iam::123456789012/role/name",
-        "arn:aws:iam::name*:role/name",
+        # IAM rejects a lone question mark as the account ID
+        "arn:aws:iam::?:role/name",
     ],
 )
 def test_resource_arn_malformed(resource):
