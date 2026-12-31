@@ -33,7 +33,8 @@ class RefWithPath(CloudFormationLintRule):
         matches = []
 
         iam_path = resources.get(value, {}).get("Properties", {}).get("Path")
-        if not iam_path:
+        # the value of a function such as Ref is not known
+        if not iam_path or not isinstance(iam_path, str):
             return matches
 
         if iam_path != "/":
