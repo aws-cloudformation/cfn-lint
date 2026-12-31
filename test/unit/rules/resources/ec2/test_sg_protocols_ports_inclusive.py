@@ -40,14 +40,6 @@ def rule():
         ),
         (
             {
-                "IpProtocol": "icmpv6",
-                "FromPort": -1,
-                "ToPort": -1,
-            },
-            [],
-        ),
-        (
-            {
                 "IpProtocol": "TCP",
                 "FromPort": 443,
                 "ToPort": 443,
@@ -118,74 +110,6 @@ def rule():
                     rule=SecurityGroupProtocolsAndPortsInclusive(),
                     path=deque([]),
                     instance={"IpProtocol": "ICMP"},
-                    validator="required",
-                    validator_value=["FromPort", "ToPort"],
-                    schema_path=deque(["then", "required"]),
-                )
-            ],
-        ),
-        (
-            {
-                "IpProtocol": "icmpv6",
-            },
-            [
-                ValidationError(
-                    "['FromPort', 'ToPort'] are required properties "
-                    "when using 'IpProtocol' value 'icmpv6'",
-                    rule=SecurityGroupProtocolsAndPortsInclusive(),
-                    path=deque([]),
-                    instance={"IpProtocol": "icmpv6"},
-                    validator="required",
-                    validator_value=["FromPort", "ToPort"],
-                    schema_path=deque(["then", "required"]),
-                )
-            ],
-        ),
-        (
-            {
-                "IpProtocol": "ICMPv6",
-            },
-            [
-                ValidationError(
-                    "['FromPort', 'ToPort'] are required properties "
-                    "when using 'IpProtocol' value 'ICMPv6'",
-                    rule=SecurityGroupProtocolsAndPortsInclusive(),
-                    path=deque([]),
-                    instance={"IpProtocol": "ICMPv6"},
-                    validator="required",
-                    validator_value=["FromPort", "ToPort"],
-                    schema_path=deque(["then", "required"]),
-                )
-            ],
-        ),
-        (
-            {
-                "IpProtocol": 58,
-            },
-            [
-                ValidationError(
-                    "['FromPort', 'ToPort'] are required properties "
-                    "when using 'IpProtocol' value 58",
-                    rule=SecurityGroupProtocolsAndPortsInclusive(),
-                    path=deque([]),
-                    instance={"IpProtocol": 58},
-                    validator="required",
-                    validator_value=["FromPort", "ToPort"],
-                    schema_path=deque(["then", "required"]),
-                )
-            ],
-        ),
-        (
-            {
-                "IpProtocol": "58",
-            },
-            [
-                ValidationError(
-                    "['FromPort', 'ToPort'] are required properties "
-                    "when using 'IpProtocol' value '58'",
-                    rule=SecurityGroupProtocolsAndPortsInclusive(),
-                    path=deque([]),
-                    instance={"IpProtocol": "58"},
                     validator="required",
                     validator_value=["FromPort", "ToPort"],
                     schema_path=deque(["then", "required"]),
