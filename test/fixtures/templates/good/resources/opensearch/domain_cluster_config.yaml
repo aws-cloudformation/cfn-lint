@@ -1,0 +1,39 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Resources:
+  TwoZoneDomain:
+    Type: AWS::OpenSearchService::Domain
+    Properties:
+      ClusterConfig:
+        InstanceType: m6g.large.search
+        InstanceCount: 4
+        DedicatedMasterEnabled: true
+        DedicatedMasterType: m6g.large.search
+        DedicatedMasterCount: 3
+        ZoneAwarenessEnabled: true
+        ZoneAwarenessConfig:
+          AvailabilityZoneCount: 2
+  StandbyDomain:
+    Type: AWS::OpenSearchService::Domain
+    Properties:
+      ClusterConfig:
+        InstanceType: m6g.large.search
+        InstanceCount: 6
+        DedicatedMasterEnabled: true
+        DedicatedMasterType: m6g.large.search
+        DedicatedMasterCount: 3
+        ZoneAwarenessEnabled: true
+        ZoneAwarenessConfig:
+          AvailabilityZoneCount: 3
+        MultiAZWithStandbyEnabled: true
+  ThreeZoneDomain:
+    Type: AWS::OpenSearchService::Domain
+    Properties:
+      ClusterConfig:
+        InstanceType: m6g.large.search
+        InstanceCount: 20
+        DedicatedMasterEnabled: true
+        DedicatedMasterType: m6g.large.search
+        DedicatedMasterCount: 5
+        ZoneAwarenessEnabled: true
+        ZoneAwarenessConfig:
+          AvailabilityZoneCount: 3
