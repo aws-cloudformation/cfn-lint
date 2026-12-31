@@ -138,7 +138,7 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
         except ImportError:
             LOGGER.error(
                 "Could not write the graph in DOT format. "
-                "Please install either `pygraphviz` or `pydot` modules."
+                "Please install the graph extra (`pip install cfn-lint[graph]`), which provides `networkx` and `pydot`."
             )
 
     def has_language_extensions_transform(self) -> bool:

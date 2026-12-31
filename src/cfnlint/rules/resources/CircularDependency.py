@@ -5,8 +5,7 @@ SPDX-License-Identifier: MIT-0
 
 from copy import copy
 
-import networkx
-
+from cfnlint._graph import MultiDiGraph
 from cfnlint._typing import RuleMatches
 from cfnlint.graph import Graph
 from cfnlint.rules import CloudFormationLintRule, RuleMatch
@@ -283,11 +282,10 @@ class CircularDependency(CloudFormationLintRule):
                         if name in names
                     )
                 ]
-                present_graph = networkx.DiGraph()
-                present_graph.add_edges_from(
-                    (source, target) for source, target, _ in present
-                )
-                for scc in networkx.strongly_connected_components(present_graph):
+                present_graph = MultiDiGraph()
+                for source, target, _ in present:
+                    present_graph.add_edge(source, target)
+                for scc in present_graph.strongly_connected_components():
                     if len(scc) == 1:
                         (node,) = scc
                         for edge in present:
@@ -320,7 +318,7 @@ class CircularDependency(CloudFormationLintRule):
             return []
         graph = self._dependency_graph(cfn, cfn.graph)
         cycle_edges: list[tuple[str, str, int]] = []
-        for component in networkx.strongly_connected_components(graph.graph):
+        for component in graph.graph.strongly_connected_components():
             cycle_edges.extend(self._realizable_cycle_edges(cfn, graph, component))
         for source, target, key in sorted(cycle_edges):
             message = (
