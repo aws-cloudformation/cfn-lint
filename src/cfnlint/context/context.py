@@ -106,6 +106,18 @@ class Path:
         elif isinstance(kwargs.get("cfn_path"), int):
             raise ValueError(f"{kwargs['cfn_path']!r} cannot be an integer")
 
+        if cls is Path and kwargs.keys() <= _PATH_FIELDS:
+            # This runs for every value the validator walks into. Fill the
+            # new frozen instance directly instead of going through
+            # __init__. Unchanged deques are shared, as before.
+            new = object.__new__(cls)
+            state = new.__dict__
+            for name in _PATH_FIELDS:
+                value = kwargs.get(name)
+                current = self.__dict__[name]
+                state[name] = current if value is None else current + deque([value])
+            return new
+
         for f in fields(Path):
             if kwargs.get(f.name) is not None:
                 kwargs[f.name] = getattr(self, f.name) + deque([kwargs[f.name]])
@@ -215,6 +227,19 @@ class Context:
             new_ref_values.update(kwargs["ref_values"])
             kwargs["ref_values"] = new_ref_values
 
+        if cls is Context and kwargs.keys() <= _CONTEXT_FIELDS:
+            # This runs for every value the validator walks into. Copy the
+            # fields into a new frozen instance instead of going through
+            # __init__. Cached properties are dropped so they are worked
+            # out again for the new values, as a new instance would.
+            new = object.__new__(cls)
+            state = new.__dict__
+            state.update(self.__dict__)
+            for name in _CONTEXT_CACHED_PROPERTIES:
+                state.pop(name, None)
+            state.update(kwargs)
+            return new
+
         for f in fields(Context):
             if f.init:
                 kwargs.setdefault(f.name, getattr(self, f.name))
@@ -313,6 +338,13 @@ class Context:
             + pseudo_params
             + list(self.ref_values.keys())
         )
+
+
+_PATH_FIELDS = frozenset(f.name for f in fields(Path))
+_CONTEXT_FIELDS = frozenset(f.name for f in fields(Context) if f.init)
+_CONTEXT_CACHED_PROPERTIES = tuple(
+    name for name, value in vars(Context).items() if isinstance(value, cached_property)
+)
 
 
 def _get_pseudo_value(parameter: str) -> str | list[str] | None:
@@ -616,7 +648,12 @@ def _inject(
 # on the generated resource (for example, AWS::Serverless::WebFunction
 # generates AWS::Lambda::WebFunction).
 _SAM_GENERATED_RESOURCE_TYPES = {
+    "AWS::Serverless::CapacityProvider": "AWS::Lambda::CapacityProvider",
+    "AWS::Serverless::GraphQLApi": "AWS::AppSync::GraphQLApi",
+    "AWS::Serverless::MicrovmImage": "AWS::Lambda::MicrovmImage",
+    "AWS::Serverless::NetworkConnector": "AWS::Lambda::NetworkConnector",
     "AWS::Serverless::WebFunction": "AWS::Lambda::WebFunction",
+    "AWS::Serverless::WebSocketApi": "AWS::ApiGatewayV2::Api",
 }
 
 
