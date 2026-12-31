@@ -874,6 +874,323 @@ def test_static_equals_condition():
     conditions.evolve({"NeverTrue": False, "AlwaysTrue": True})
 
 
+_SETTINGS = {"Settings": {"Current": {"Mode": "standard"}}}
+_INCLUDE = {"Fn::Transform": {"Name": "AWS::Include"}}
+
+
+def _lookup_equals(value, *keys):
+    keys = keys or ("Settings", "Current", "Mode")
+    return {"Fn::Equals": [value, {"Fn::FindInMap": list(keys)}]}
+
+
+_LOOKUP_CONDITIONS = [
+    pytest.param(_SETTINGS, _lookup_equals("standard"), True, id="the value found"),
+    pytest.param(_SETTINGS, _lookup_equals("extended"), False, id="another value"),
+    pytest.param(
+        {"Settings": {"Current": {"Mode": True}}},
+        _lookup_equals("true"),
+        True,
+        id="a boolean value",
+    ),
+    pytest.param(
+        {"Settings": {"Current": {"Mode": True}}},
+        _lookup_equals("True"),
+        False,
+        id="a boolean value in another case",
+    ),
+    pytest.param(
+        {"Settings": {"Current": {"Mode": 5}}},
+        _lookup_equals("5"),
+        True,
+        id="a number value",
+    ),
+    pytest.param(
+        {"Settings": {"Current": {"Mode": 1.5}}},
+        _lookup_equals("1.5"),
+        True,
+        id="a decimal value",
+    ),
+    pytest.param(
+        {"Settings": {"Current": {"Mode": "standard", "Other": "standard"}}},
+        _lookup_equals(
+            {"Fn::FindInMap": ["Settings", "Current", "Other"]},
+        ),
+        True,
+        id="two lookups",
+    ),
+    pytest.param(
+        _SETTINGS,
+        _lookup_equals("extended", "Settings", "Current", "Mode", {"DefaultValue": 1}),
+        None,
+        id="a DefaultValue",
+    ),
+    pytest.param(
+        {"Settings": {"Current": {"Mode": {"Deep": "standard"}}}},
+        _lookup_equals("extended", "Settings", "Current", "Mode", "Deep"),
+        None,
+        id="four values",
+    ),
+    pytest.param(
+        {"a": {"b": {"c": "standard"}}},
+        {"Fn::Equals": ["extended", {"Fn::FindInMap": "abc"}]},
+        None,
+        id="a lookup that is a string",
+    ),
+    pytest.param(
+        _SETTINGS,
+        {
+            "Fn::Equals": [
+                "extended",
+                {"Fn::FindInMap": ["Settings", "Current", "Mode"], "Fn::Sub": "a"},
+            ]
+        },
+        None,
+        id="a lookup beside another key",
+    ),
+    pytest.param(
+        _SETTINGS,
+        _lookup_equals("extended", {"Fn::Sub": "Settings"}, "Current", "Mode"),
+        None,
+        id="a map name that is a function",
+    ),
+    pytest.param(
+        _SETTINGS,
+        _lookup_equals("extended", "Settings", {"Fn::Sub": "Current"}, "Mode"),
+        None,
+        id="a top level key that is a function",
+    ),
+    pytest.param(
+        _SETTINGS,
+        _lookup_equals("extended", "Settings", "Current", {"Fn::Sub": "Mode"}),
+        None,
+        id="a second level key that is a function",
+    ),
+    pytest.param(
+        _SETTINGS,
+        _lookup_equals("extended", "Other", "Current", "Mode"),
+        None,
+        id="no mapping",
+    ),
+    pytest.param(
+        _SETTINGS,
+        _lookup_equals("extended", "Settings", "Other", "Mode"),
+        None,
+        id="no top level key",
+    ),
+    pytest.param(
+        _SETTINGS,
+        _lookup_equals("extended", "Settings", "Current", "Size"),
+        None,
+        id="no second level key",
+    ),
+    pytest.param(
+        {"Settings": {"Current": {"Mode": ["standard"]}}},
+        _lookup_equals("extended"),
+        None,
+        id="a list value",
+    ),
+    pytest.param([], _lookup_equals("extended"), None, id="Mappings not an object"),
+    pytest.param(
+        {**_SETTINGS, **_INCLUDE},
+        _lookup_equals("extended"),
+        None,
+        id="Fn::Transform in Mappings",
+    ),
+    pytest.param(
+        {"Settings": {**_SETTINGS["Settings"], **_INCLUDE}},
+        _lookup_equals("extended"),
+        None,
+        id="Fn::Transform in the mapping",
+    ),
+    pytest.param(
+        {"Settings": {"Current": {"Mode": "standard", **_INCLUDE}}},
+        _lookup_equals("extended"),
+        None,
+        id="Fn::Transform in the top-level entry",
+    ),
+]
+
+
+def _lookup_template(mappings, condition):
+    return Template(
+        None,
+        {
+            "Parameters": {"Env": {"Type": "String", "AllowedValues": ["dev", "prod"]}},
+            "Mappings": mappings,
+            "Conditions": {
+                "Lookup": condition,
+                "NotLookup": {"Fn::Not": [{"Condition": "Lookup"}]},
+            },
+            "Resources": {},
+        },
+        regions=["us-east-1"],
+    )
+
+
+@pytest.mark.parametrize(
+    "mappings,condition,expected",
+    [
+        *_LOOKUP_CONDITIONS,
+        pytest.param(
+            _SETTINGS,
+            _lookup_equals({"Ref": "Env"}),
+            False,
+            id="a Ref outside its AllowedValues",
+        ),
+    ],
+)
+def test_find_in_map_literal_keys(mappings, condition, expected):
+    """A Fn::Equals on a Fn::FindInMap whose map name and keys are strings
+    compares the value Mappings holds.  A lookup that cannot be read from
+    the template leaves the condition open."""
+    cfn = _lookup_template(mappings, condition)
+    conditions = create_context_for_template(cfn).conditions
+
+    assert conditions.is_reachable("Lookup", True) is (expected is not False)
+    assert conditions.is_reachable("Lookup", False) is (expected is not True)
+    assert conditions.is_reachable("NotLookup", True) is (expected is not True)
+    if expected is not None:
+        with pytest.raises(Unsatisfiable):
+            conditions.evolve({"Lookup": not expected})
+
+
+@pytest.mark.parametrize("mappings,condition,expected", _LOOKUP_CONDITIONS)
+def test_find_in_map_literal_keys_agree_with_the_conditions_solver(
+    mappings, condition, expected
+):
+    """The conditions of the context and the conditions solver of the
+    template (cfnlint.conditions) decide a comparison with a
+    Fn::FindInMap the same way.  The decimal case has no CloudFormation
+    result behind it: its expected value is what the conditions solver
+    decides."""
+    cfn = _lookup_template(mappings, condition)
+    conditions = create_context_for_template(cfn).conditions
+
+    for status in (True, False):
+        decided = expected is None or expected is status
+        assert conditions.is_reachable("Lookup", status) is decided
+        assert cfn.conditions.satisfiable({"Lookup": status}, {}) is decided
+
+
+def _lint(template):
+    matches = lint(json.dumps(template), config=ManualArgs(regions=["us-east-1"]))
+    return sorted((m.rule.id, m.message) for m in matches)
+
+
+_DELAY_TOO_LONG = ("E3034", "9999 is greater than the maximum of 900")
+
+
+def _queue(delay, condition=None):
+    queue = {"Type": "AWS::SQS::Queue", "Properties": {"DelaySeconds": delay}}
+    return {**queue, "Condition": condition} if condition else queue
+
+
+def test_find_in_map_literal_keys_decide_what_is_validated():
+    """A condition on a literal-key Fn::FindInMap has one value.  A
+    resource whose Condition is true is validated, and an output whose
+    Condition is false is not."""
+    template = {
+        "Mappings": {
+            **_SETTINGS,
+            "DelayByRegion": {"us-east-1": {"extended": 600}},
+        },
+        "Conditions": {
+            "UseExtended": _lookup_equals("extended"),
+            "UseStandard": _lookup_equals("standard"),
+        },
+        "Resources": {"Queue": _queue(9999, "UseStandard")},
+        "Outputs": {
+            "Delay": {
+                "Condition": "UseExtended",
+                "Value": {
+                    "Fn::FindInMap": [
+                        "DelayByRegion",
+                        {"Ref": "AWS::Region"},
+                        "standard",
+                    ]
+                },
+            },
+            "Mode": {"Condition": "UseStandard", "Value": "standard"},
+        },
+    }
+
+    assert _lint(template) == [_DELAY_TOO_LONG]
+
+
+def test_find_in_map_literal_keys_compare_values_as_strings():
+    """Two Fn::Equals that compare a Ref with the mapped values 1 and true
+    are different comparisons: CloudFormation compares "1" and "true"."""
+    template = {
+        "Parameters": {"Level": {"Type": "String"}},
+        "Mappings": {"Settings": {"Current": {"Count": 1, "Enabled": True}}},
+        "Conditions": {
+            "IsCount": _lookup_equals({"Ref": "Level"}, "Settings", "Current", "Count"),
+            "IsEnabled": _lookup_equals(
+                {"Ref": "Level"}, "Settings", "Current", "Enabled"
+            ),
+        },
+        "Resources": {
+            "Queue": _queue(
+                {"Fn::If": ["IsCount", {"Fn::If": ["IsEnabled", 1, 9999]}, 2]}
+            )
+        },
+    }
+
+    assert _lint(template) == [
+        _DELAY_TOO_LONG,
+        (
+            "W1028",
+            "['Fn::If', 1] is not reachable. When setting condition 'IsEnabled' "
+            "to True. Where existing status for condition 'IsCount' is True",
+        ),
+    ]
+
+
+def test_find_in_map_literal_keys_keep_the_equals_order():
+    """The operands of a Fn::Equals are in the order the conditions sort
+    them into, which W8003 prints and the path of a finding on an operand
+    counts, with or without a lookup elsewhere in the section.  A
+    Fn::Equals whose lookup is replaced keeps the order it is written in."""
+    template = {
+        "Mappings": _SETTINGS,
+        "Conditions": {
+            "Lookup": _lookup_equals("extended"),
+            "LookupAndRef": _lookup_equals({"Ref": "Absent"}),
+            "Literals": {"Fn::Equals": ["true", "false"]},
+            "All": {
+                "Fn::And": [
+                    {"Fn::Equals": ["b", "a"]},
+                    {"Fn::Equals": [{"Ref": "Missing"}, "a"]},
+                    _lookup_equals("extended"),
+                ]
+            },
+        },
+        "Resources": {
+            "Handle": {
+                "Type": "AWS::CloudFormation::WaitConditionHandle",
+                "Condition": "All",
+            },
+        },
+        "Outputs": {
+            "Mode": {"Condition": "Lookup", "Value": "extended"},
+            "Other": {"Condition": "LookupAndRef", "Value": "extended"},
+            "Flag": {"Condition": "Literals", "Value": "true"},
+        },
+    }
+    matches = lint(json.dumps(template), config=ManualArgs(regions=["us-east-1"]))
+
+    assert sorted((m.rule.id, m.path) for m in matches) == [
+        ("E1020", ["Conditions", "All", "Fn::And", 1, "Fn::Equals", 1, "Ref"]),
+        ("E1020", ["Conditions", "LookupAndRef", "Fn::Equals", 0, "Ref"]),
+        ("W8003", ["Conditions", "All", "Fn::And", 0]),
+        ("W8003", ["Conditions", "Literals"]),
+    ]
+    assert sorted(m.message for m in matches if m.rule.id == "W8003") == [
+        "['a', 'b'] will always return False",
+        "['false', 'true'] will always return False",
+    ]
+
+
 @pytest.mark.parametrize("allowed_values", [5, True, "dev,prod", {"dev": "prod"}])
 def test_allowed_values_not_a_list(allowed_values):
     """AllowedValues that is not a list adds no constraint."""

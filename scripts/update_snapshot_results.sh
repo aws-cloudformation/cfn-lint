@@ -77,6 +77,7 @@ run_lint "$TEMPLATES_DIR/integration/cfn-gather.yaml" "$RESULTS_DIR/integration/
 run_lint "$TEMPLATES_DIR/integration/aws-lambda-function.yaml" "$RESULTS_DIR/integration/aws-lambda-function_yaml.json"
 run_lint "$TEMPLATES_DIR/integration/module-sub-resources.yaml" "$RESULTS_DIR/integration/module-sub-resources_yaml.json"
 run_lint "$TEMPLATES_DIR/integration/get-stack-output.yaml" "$RESULTS_DIR/integration/get-stack-output_yaml.json"
+run_lint "$TEMPLATES_DIR/integration/findinmap-unreachable.yaml" "$RESULTS_DIR/integration/findinmap-unreachable_yaml.json"
 
 # integration/ special name mapping (template has typo: metdata)
 run_lint "$TEMPLATES_DIR/integration/metdata.yaml" "$RESULTS_DIR/integration/metadata_yaml.json"

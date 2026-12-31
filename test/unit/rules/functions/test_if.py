@@ -8,6 +8,7 @@ from collections import deque
 import pytest
 
 from cfnlint.jsonschema import CfnTemplateValidator, ValidationError
+from cfnlint.rules.functions.FindInMap import FindInMap
 from cfnlint.rules.functions.If import If
 
 
@@ -18,9 +19,15 @@ def rule():
 
 
 @pytest.fixture
-def template():
+def template(request):
+    if hasattr(request, "param"):
+        return request.param
     return {
         "AWSTemplateFormatVersion": "2010-09-09",
+        "Mappings": {
+            "DelayByMode": {"standard": {"Seconds": 9999}},
+            "DelayByRegion": {"us-east-1": {"extended": 600}},
+        },
         "Conditions": {
             "IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]},
             "IsStaticFalse": {"Fn::Equals": ["false", "true"]},
@@ -39,7 +46,14 @@ def template():
                 "AllowedValues": ["prod"],
             },
         },
-        "Resources": {},
+        "Resources": {
+            "Queue": {"Type": "AWS::SQS::Queue", "Condition": "IsUsEast1"},
+            "Off": {"Type": "AWS::SQS::Queue", "Condition": "IsStaticFalse"},
+        },
+        "Outputs": {
+            "Delays": {"Value": "0"},
+            "Off": {"Condition": "IsStaticFalse", "Value": "0"},
+        },
     }
 
 
@@ -48,6 +62,7 @@ def validator(cfn, context):
     validator = CfnTemplateValidator({}).extend(
         validators={
             "fn_if": If().fn_if,
+            "fn_findinmap": FindInMap().fn_findinmap,
         }
     )
     return validator(
@@ -267,3 +282,142 @@ def test_validate_pinned_condition(name, assumed, expected, rule, validator):
     instance = {"Fn::If": ["IsUsEast1", "foo", "bar"]}
     errs = list(rule.fn_if(pinned_validator, {"type": "string"}, instance, {}))
     assert errs == expected, f"Test {name!r} got {errs!r}"
+
+
+_NO_EXTENDED = {"Fn::FindInMap": ["DelayByMode", "extended", "Seconds"]}
+_NO_REGION_KEY = {
+    "Fn::FindInMap": ["DelayByRegion", {"Ref": "AWS::Region"}, "standard"]
+}
+_LOOKUPS = [
+    (
+        "'extended' is not one of ['standard'] for mapping 'DelayByMode'",
+        ["Fn::If", 1, 0, "Fn::FindInMap", 1],
+    ),
+    (
+        "'standard' is not a second level key when {'Ref': 'AWS::Region'} "
+        "is resolved for mapping 'DelayByRegion'",
+        ["Fn::If", 1, 1, "Fn::FindInMap", 2],
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "path,expected",
+    [
+        ({"path": ["Resources", "Queue", "Properties", "Delays"]}, _LOOKUPS),
+        ({"path": ["Outputs", "Delays", "Value", "Fn::If", 2]}, _LOOKUPS),
+        ({"path": ["Resources", "Queue", "Properties", "Fn::Join", 1]}, _LOOKUPS),
+        ({"path": ["Resources", "Queue", "Metadata", "Delays"]}, _LOOKUPS),
+        ({"path": ["Outputs", "Delays", "Export", "Name"]}, _LOOKUPS),
+        ({"path": []}, _LOOKUPS),
+        ({"path": ["Resources", "Off", "Metadata", "Delays"]}, _LOOKUPS[:1]),
+        ({"path": ["Outputs", "Off", "Export", "Name"]}, _LOOKUPS[:1]),
+    ],
+    ids=[
+        "resource properties",
+        "output value, in another Fn::If",
+        "resource properties, in another function",
+        "resource metadata",
+        "output export name",
+        "no path",
+        "metadata of a resource whose Condition is false",
+        "export name of an output whose Condition is false",
+    ],
+    indirect=["path"],
+)
+def test_validate_lookups_on_unreachable_branch(path, expected, rule, validator):
+    """On a branch that is never selected a Fn::FindInMap that fails is
+    reported, with string keys or a pseudo parameter as its top level key.
+    In a resource or an output whose Condition is false only the one with
+    string keys is.  Nothing else on the branch is reported."""
+    instance = {
+        "Fn::If": ["IsStaticFalse", [_NO_EXTENDED, _NO_REGION_KEY, {"Ref": "A"}], 0]
+    }
+    errs = list(rule.fn_if(validator, {"type": "integer"}, instance, {}))
+    assert [(err.message, list(err.path)) for err in errs] == [
+        (
+            "['Fn::If', 1] is not reachable. When setting condition "
+            "'IsStaticFalse' to True",
+            ["Fn::If", 1],
+        ),
+        *expected,
+    ]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        {
+            "Mappings": {
+                "DelayByMode": {"standard": {"Seconds": 9999}},
+                "DelayByRegion": {"us-east-1": {"extended": 600}},
+            },
+            "Conditions": {"IsStaticFalse": {"Fn::Equals": ["false", "true"]}},
+            "Resources": {
+                "Text": "Queue",
+                "Listed": {"Type": "AWS::SQS::Queue", "Condition": ["IsStaticFalse"]},
+            },
+        }
+    ],
+    indirect=True,
+)
+@pytest.mark.parametrize(
+    "path",
+    [
+        {"path": ["Outputs"]},
+        {"path": ["Outputs", "Delays", "Value"]},
+        {"path": ["Resources", "Queue", "Metadata"]},
+        {"path": ["Resources", "Text", "Metadata"]},
+        {"path": ["Resources", "Listed", "Metadata"]},
+    ],
+    ids=[
+        "a section",
+        "a section the template does not have",
+        "a resource the template does not have",
+        "a resource that is not an object",
+        "a Condition that is not a string",
+    ],
+    indirect=True,
+)
+def test_validate_lookups_on_unreachable_branch_without_a_condition(rule, validator):
+    """Where no Condition of a resource or an output can be read, a
+    Fn::FindInMap with a pseudo parameter as its top level key is
+    reported like one with string keys."""
+    instance = {"Fn::If": ["IsStaticFalse", [_NO_EXTENDED, _NO_REGION_KEY], 0]}
+    errs = list(rule.fn_if(validator, {"type": "integer"}, instance, {}))
+    assert [(err.message, list(err.path)) for err in errs][1:] == _LOOKUPS
+
+
+@pytest.mark.parametrize(
+    "path",
+    [{"path": ["Resources", "Queue", "Metadata", "Delays"]}],
+    indirect=True,
+)
+def test_validate_lookups_on_branch_unreachable_in_another_fn_if(rule, validator):
+    """A branch that an enclosing Fn::If on the resource's own Condition
+    makes unreachable is still in a resource that can be created, so a
+    lookup keyed by a pseudo parameter is reported there."""
+    instance = {
+        "Fn::If": ["IsUsEast1", 0, {"Fn::If": ["IsUsEast1", _NO_REGION_KEY, 0]}]
+    }
+    errs = list(rule.fn_if(validator, {"type": "integer"}, instance, {}))
+    assert [(err.message, list(err.path)) for err in errs] == [
+        (
+            "['Fn::If', 1] is not reachable. When setting condition "
+            "'IsUsEast1' to True from current status False",
+            ["Fn::If", 2, "Fn::If", 1],
+        ),
+        (_LOOKUPS[1][0], ["Fn::If", 2, "Fn::If", 1, "Fn::FindInMap", 2]),
+    ]
+
+
+def test_validate_lookups_on_unreachable_branch_at_their_path(rule, validator):
+    def context_path(validator, s, instance, schema):
+        yield ValidationError(validator.context.path.path_string)
+
+    validator = validator.extend(validators={"fn_findinmap": context_path})(
+        schema={}, context=validator.context, cfn=validator.cfn
+    )
+    instance = {"Fn::If": ["IsStaticFalse", {"Delays": [_NO_EXTENDED]}, 0]}
+    errs = list(rule.fn_if(validator, {"type": "integer"}, instance, {}))
+    assert [err.message for err in errs][1:] == ["Fn::If/1/Delays/0"]

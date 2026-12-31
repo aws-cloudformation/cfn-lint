@@ -1,0 +1,66 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  Fn::FindInMap lookups that fail in a resource or an output whose
+  Condition is false and on the Fn::If branch that is not selected.
+  CloudFormation resolves them and rejects the template.
+Mappings:
+  Settings:
+    Current:
+      Mode: standard
+  IntervalByMode:
+    extended:
+      Seconds: 300
+  IntervalByRegion:
+    us-east-1:
+      extended: 300
+    us-west-2:
+      extended: 120
+Conditions:
+  UseExtended: !Equals [extended, !FindInMap [Settings, Current, Mode]]
+  UseStandard: !Equals [extended, standard]
+Resources:
+  # Values on the Fn::If branch that is not selected and on the one that is
+  Values:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      HealthCheckIntervalSeconds: !If [UseExtended, 9999, 30]
+      HealthCheckTimeoutSeconds: !If [UseExtended, 10, 9999]
+  # Lookups with literal keys in a resource that is not created
+  LiteralKeys:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: UseStandard
+    Properties:
+      HealthCheckIntervalSeconds: !FindInMap [IntervalByMode, standard, Seconds]
+  LiteralKeysInJoin:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Condition: UseExtended
+    Properties:
+      HealthCheckIntervalSeconds: !Join
+        - ""
+        - - !FindInMap [IntervalByMode, standard, Seconds]
+  # Lookups on the Fn::If branch that is not selected
+  RegionKeyOnBranch:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      HealthCheckIntervalSeconds: !If
+        - UseExtended
+        - !FindInMap [IntervalByRegion, !Ref AWS::Region, standard]
+        - 30
+  RegionKeyOnBranchOfLiterals:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      HealthCheckIntervalSeconds: !If
+        - UseStandard
+        - !FindInMap [IntervalByRegion, !Ref AWS::Region, standard]
+        - 30
+  LiteralKeysOnBranchInMetadata:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Metadata:
+      Interval: !If
+        - UseExtended
+        - !FindInMap [IntervalByMode, standard, Seconds]
+        - 30
+Outputs:
+  LiteralKeys:
+    Condition: UseExtended
+    Value: !FindInMap [IntervalByMode, standard, Seconds]

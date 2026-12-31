@@ -9,6 +9,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from cfnlint.jsonschema import ValidationError
+from cfnlint.rules.functions.FindInMap import FindInMap
 from cfnlint.rules.resources.properties.Properties import Properties
 from cfnlint.schema._schema import Schema
 
@@ -161,8 +162,8 @@ def test_validate_with_unsatisfiable_condition(rule, validator, condition):
     # A resource whose own condition can never be true must not raise
     # Unsatisfiable (previously surfaced as an E3001 exception).  It is
     # not validated either: CloudFormation ignores entities associated
-    # with a false condition and never evaluates their properties, so a
-    # property error on such a resource cannot occur at deploy time.
+    # with a false condition, so a property error on such a resource
+    # cannot occur at deploy time.
     instance = {
         "Type": "MyType",
         "Condition": condition,
@@ -193,6 +194,53 @@ def test_validate_with_unsatisfiable_condition(rule, validator, condition):
     assert not any("raised while validating" in message for message in messages), (
         f"crash surfaced: {messages!r}"
     )
+
+
+@pytest.mark.parametrize(
+    "template,validators",
+    [
+        (
+            {
+                "Mappings": {
+                    "DelayByMode": {"extended": {"Seconds": 600}},
+                    "DelayByRegion": {"us-east-1": {"extended": 600}},
+                },
+                "Conditions": {"NeverTrue": {"Fn::Equals": ["a", "b"]}},
+            },
+            {"fn_findinmap": FindInMap().fn_findinmap},
+        )
+    ],
+    indirect=True,
+)
+def test_validate_lookups_with_unsatisfiable_condition(rule, validator):
+    # CloudFormation resolves a Fn::FindInMap whose map name and keys are
+    # strings in a resource whose condition can never be true, also inside
+    # another function, and not one whose top level key is a pseudo
+    # parameter.
+    lookup = {"Fn::FindInMap": ["DelayByMode", "standard", "Seconds"]}
+    instance = {
+        "Type": "MyType",
+        "Condition": "NeverTrue",
+        "Properties": {
+            "BogusProperty": 1,
+            "Delay": lookup,
+            "JoinedDelay": {"Fn::Join": ["", [lookup]]},
+            "RegionDelay": {
+                "Fn::FindInMap": ["DelayByRegion", {"Ref": "AWS::Region"}, "standard"]
+            },
+        },
+    }
+    errs = list(rule.validate(validator, {}, instance, {}))
+
+    message = "'standard' is not one of ['extended'] for mapping 'DelayByMode'"
+    assert [(err.message, list(err.path), err.validator) for err in errs] == [
+        (message, ["Properties", "Delay", "Fn::FindInMap", 1], "fn_findinmap"),
+        (
+            message,
+            ["Properties", "JoinedDelay", "Fn::Join", 1, 0, "Fn::FindInMap", 1],
+            "fn_join",
+        ),
+    ]
 
 
 @pytest.mark.parametrize(
