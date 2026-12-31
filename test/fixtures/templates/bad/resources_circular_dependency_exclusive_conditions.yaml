@@ -1,0 +1,28 @@
+---
+AWSTemplateFormatVersion: "2010-09-09"
+Description: A cycle in one condition branch beside a reference in a mutually exclusive branch
+Parameters:
+  Env:
+    Type: String
+    Default: prod
+    AllowedValues:
+      - dev
+      - prod
+Conditions:
+  IsDev: !Equals [!Ref Env, dev]
+  IsProd: !Equals [!Ref Env, prod]
+Resources:
+  First:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags:
+        - Key: peer
+          Value: !If [IsProd, !Ref Second, none]
+  Second:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags:
+        - Key: peer
+          Value: !If [IsProd, !GetAtt First.Arn, !GetAtt First.QueueName]
+        - Key: dev-peer
+          Value: !If [IsDev, !Ref First, none]
