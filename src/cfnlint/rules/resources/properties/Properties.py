@@ -10,6 +10,7 @@ from typing import Any
 from cfnlint.context.conditions.exceptions import Unsatisfiable
 from cfnlint.helpers import FUNCTIONS, is_function
 from cfnlint.jsonschema import ValidationError, ValidationResult, Validator
+from cfnlint.rules.helpers import validate_skipped_references
 from cfnlint.rules.jsonschema.CfnLintJsonSchema import CfnLintJsonSchema
 from cfnlint.schema.manager import PROVIDER_SCHEMA_MANAGER
 
@@ -129,6 +130,8 @@ class Properties(CfnLintJsonSchema):
             )
             return
 
+        skipped = None
+        validated = False
         for regions, schema in PROVIDER_SCHEMA_MANAGER.get_resource_schemas_by_regions(
             t, validator.context.regions
         ):
@@ -136,7 +139,9 @@ class Properties(CfnLintJsonSchema):
                 region_conditions = validator.context.conditions.evolve_regions(regions)
             except Unsatisfiable:
                 # The resource's Condition is false in all of these regions.
+                skipped = skipped or (regions, schema)
                 continue
+            validated = True
             region_validator = validator.evolve(
                 context=validator.context.evolve(
                     regions=regions,
@@ -153,3 +158,23 @@ class Properties(CfnLintJsonSchema):
             for err in self._validate(region_validator, properties):
                 err.path.appendleft("Properties")
                 yield err
+
+        if skipped and not validated:
+            # The resource is only created in other regions, so only the
+            # references in its properties are validated.
+            regions, schema = skipped
+            skipped_validator = validator.evolve(
+                context=validator.context.evolve(
+                    regions=regions,
+                    path=validator.context.path.evolve(
+                        cfn_path=deque(["Resources", t, "Properties"]),
+                    ),
+                ),
+            )
+            skipped_validator = self.extend_validator(
+                skipped_validator, schema.schema, skipped_validator.context.evolve()
+            )
+            for err in validate_skipped_references(
+                skipped_validator, properties, "Properties"
+            ):
+                yield self._clean_error(err)

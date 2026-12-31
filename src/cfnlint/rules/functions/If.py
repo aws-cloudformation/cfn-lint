@@ -11,6 +11,7 @@ from typing import Any
 from cfnlint.context.conditions.exceptions import Unsatisfiable
 from cfnlint.jsonschema import ValidationError, ValidationResult, Validator
 from cfnlint.rules.functions._BaseFn import BaseFn, all_types
+from cfnlint.rules.helpers import validate_skipped_references
 
 
 class If(BaseFn):
@@ -108,7 +109,26 @@ class If(BaseFn):
                     value[0], True if i == 1 else False, regional=True
                 ):
                     # The branch is only chosen in regions other than the
-                    # ones being validated.
+                    # ones being validated, so only its references are
+                    # validated, as they are in the regions that choose it.
+                    try:
+                        conditions = validator.context.conditions.evolve_regions(
+                            ()
+                        ).evolve({value[0]: True if i == 1 else False})
+                    except Unsatisfiable:
+                        continue
+                    for err in validate_skipped_references(
+                        validator.evolve(
+                            context=validator.context.evolve(
+                                conditions=conditions,
+                                path=validator.context.path.descend(path=key),
+                            ),
+                        ),
+                        value[i],
+                        i,
+                    ):
+                        err.path.appendleft(key)
+                        yield err
                     continue
                 element_validator = validator.evolve(
                     context=validator.context.evolve(

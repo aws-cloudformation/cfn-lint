@@ -1,0 +1,84 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Env:
+    Type: String
+Conditions:
+  IsUsWest2: !Equals [!Ref "AWS::Region", us-west-2]
+  IsProd: !Equals [!Ref Env, prod]
+Resources:
+  IfGetAtt:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !If [IsUsWest2, !GetAtt Missing.Arn, ok]
+  ConditionGetAtt:
+    Type: AWS::SQS::Queue
+    Condition: IsUsWest2
+    Properties:
+      QueueName: !GetAtt Missing.Arn
+  IfRef:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !If [IsUsWest2, !Ref MissingRef, ok]
+  IfSub:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !If [IsUsWest2, !Sub "${NoSuchVar}-x", ok]
+  IfCondition:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !If [IsUsWest2, !If [NoSuchCondition, a, b], c]
+  IfJoinGetAtt:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !If [IsUsWest2, !Join ["-", [!GetAtt Missing.Arn, x]], ok]
+  IfListNestedIf:
+    Type: AWS::SQS::Queue
+    Properties:
+      Tags: !If
+        - IsUsWest2
+        - - !If
+            - IsProd
+            - Key: a
+              Value: !Ref MissingRef
+            - !Ref AWS::NoValue
+        - !Ref AWS::NoValue
+  ConditionNestedIf:
+    Type: AWS::SQS::Queue
+    Condition: IsUsWest2
+    Properties:
+      RedrivePolicy: !If
+        - IsProd
+        - deadLetterTargetArn: !GetAtt Missing.Arn
+          maxReceiveCount: 3
+        - !Ref AWS::NoValue
+  ConditionValid:
+    Type: AWS::SQS::Queue
+    Condition: IsUsWest2
+    Properties:
+      QueueName: !If [IsProd, prod-queue, !Sub "${AWS::Region}-queue"]
+      RedriveAllowPolicy: !If
+        - IsProd
+        - redrivePermission: allowAll
+        - !Ref AWS::NoValue
+      Tags: !If
+        - IsProd
+        - - Key: env
+            Value: !Ref Env
+        - !Ref AWS::NoValue
+  Vault:
+    Type: AWS::Backup::BackupVault
+    Properties:
+      BackupVaultName: vault
+  Plan:
+    Type: AWS::Backup::BackupPlan
+    Properties:
+      BackupPlan:
+        BackupPlanName: plan
+        BackupPlanRule:
+          - RuleName: rule
+            TargetBackupVault: !Ref Vault
+            Lifecycle: !If
+              - IsUsWest2
+              - DeleteAfterDays: !If [IsProd, 120, 100]
+                MoveToColdStorageAfterDays: 7
+              - !Ref AWS::NoValue

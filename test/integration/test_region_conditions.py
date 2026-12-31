@@ -82,3 +82,52 @@ def test_required_property_in_region_fn_if_branch(regions, expected):
     )
 
     assert matches == sorted(expected), matches
+
+
+_REFERENCES = [
+    ("E1010", "Resources/IfGetAtt/Properties/QueueName/Fn::If/1/Fn::GetAtt/0", 12),
+    ("E1010", "Resources/ConditionGetAtt/Properties/QueueName/Fn::GetAtt/0", 17),
+    ("E1020", "Resources/IfRef/Properties/QueueName/Fn::If/1/Ref", 21),
+    ("E1019", "Resources/IfSub/Properties/QueueName/Fn::If/1/Fn::Sub", 25),
+    ("E1028", "Resources/IfCondition/Properties/QueueName/Fn::If/1/Fn::If/0", 29),
+    (
+        "E1022",
+        "Resources/IfJoinGetAtt/Properties/QueueName/Fn::If/1/Fn::Join/1/0/Fn::GetAtt/0",
+        33,
+    ),
+    (
+        "E1020",
+        "Resources/IfListNestedIf/Properties/Tags/Fn::If/1/0/Fn::If/1/Value/Ref",
+        42,
+    ),
+    (
+        "E3024",
+        "Resources/IfListNestedIf/Properties/Tags/Fn::If/1/0/Fn::If/1/Value/Ref",
+        42,
+    ),
+    (
+        "E1010",
+        "Resources/ConditionNestedIf/Properties/RedrivePolicy/Fn::If/1/"
+        "deadLetterTargetArn/Fn::GetAtt/0",
+        51,
+    ),
+]
+
+
+# The branches and the resources are only used in us-west-2, but
+# CloudFormation rejects their references in every region.  ConditionValid
+# and Plan have none, so they have no findings.
+@pytest.mark.parametrize(
+    "regions", [["us-east-1"], ["us-west-2"], ["us-east-1", "us-west-2"]]
+)
+def test_references_in_region_skipped_values(regions):
+    template = Path(
+        "test/fixtures/templates/issues/region_conditions_references.yaml"
+    ).read_text()
+
+    results = lint(template, regions=regions)
+    matches = [
+        (match.rule.id, match.path_string, match.linenumber) for match in results
+    ]
+
+    assert sorted(matches) == sorted(_REFERENCES), matches
