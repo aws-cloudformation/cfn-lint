@@ -8,6 +8,8 @@ import regex as re
 # pylint: disable=cyclic-import
 import cfnlint.rules
 from cfnlint._typing import RuleMatches
+from cfnlint.helpers import is_function
+from cfnlint.jsonschema._utils import equal
 
 OPERATOR = [
     "EQUALS",
@@ -17,6 +19,7 @@ OPERATOR = [
     "!=",
     "IN",
     "NOT_IN",
+    "LIST_CONTAINS",
     ">",
     "<",
     ">=",
@@ -540,7 +543,64 @@ def CreateNotInSetRule(rule_id, resourceType, prop, value, error_message):
     )
 
 
-def CreateInvalidRule(rule_id, operator):
+def CreateListContainsRule(rule_id, resourceType, prop, value, error_message):
+    class ListContainsRule(cfnlint.rules.CloudFormationLintRule):
+        shortdesc = "Check that a list contains a matching object"
+        description = "All specified fields must match the same item in the list."
+
+        def __init__(self):
+            super().__init__()
+            self.id = rule_id
+            self.property_chain = prop.split(".")
+            self.property_value = value
+            self.error_message = error_message
+
+        def _matches(self, item):
+            return isinstance(item, dict) and all(
+                k in item and equal(item[k], v) for k, v in self.property_value.items()
+            )
+
+        def _check_value(self, value, path, property_chain, cfn):
+            if not isinstance(value, dict):
+                return []
+            key = property_chain[0]
+            if len(property_chain) > 1:
+                return cfn.check_value(
+                    value,
+                    key,
+                    path,
+                    check_value=self._check_value,
+                    property_chain=property_chain[1:],
+                    cfn=cfn,
+                )
+
+            # check_value expands lists into individual items. Keep the final
+            # property intact so an empty list fails and one match is enough.
+            for scenario in cfn.get_object_without_conditions(value, [key]):
+                items = scenario["Object"].get(key)
+                if is_function(items)[0]:
+                    continue
+                if not isinstance(items, list) or not any(map(self._matches, items)):
+                    message = self.error_message or (
+                        f"List must contain an item matching {self.property_value}"
+                    )
+                    return [cfnlint.rules.RuleMatch(path + [key], message)]
+            return []
+
+        def match(self, cfn):
+            # Include resources that omit Properties altogether.
+            for name, resource in cfn.get_resources(resourceType).items():
+                yield from self._check_value(
+                    resource.get("Properties", {}),
+                    ["Resources", name, "Properties"],
+                    self.property_chain,
+                    cfn,
+                )
+
+    return ListContainsRule()
+
+
+def CreateInvalidRule(rule_id, operator, message=None):
     class InvalidRule(cfnlint.rules.CloudFormationLintRule):
         def __init__(self, rule_id, operator):
             super().__init__()
@@ -553,10 +613,12 @@ def CreateInvalidRule(rule_id, operator):
             self.shortdesc = "Invalid custom rule configuration"
 
         def match(self, _) -> RuleMatches:
-            message = '"{0}" not in supported operators: [{1}]'
+            unsupported = '"{0}" not in supported operators: [{1}]'
             return [
                 cfnlint.rules.RuleMatch(
-                    [], message.format(str(self.operator), ", ".join(OPERATOR))
+                    [],
+                    message
+                    or unsupported.format(str(self.operator), ", ".join(OPERATOR)),
                 )
             ]
 

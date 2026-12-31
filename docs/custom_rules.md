@@ -45,6 +45,7 @@ The specified operator to be used for this rule. The supported values are define
 | REGEX_MATCH | Checks the specified property matches regex given (using python `regex` module) |
 | IN | Checks the specified property is equal to or contained by the array value |
 | NOT_IN | Checks the specified property is not equal to or not contained by the array value |
+| LIST_CONTAINS | Checks that at least one object in the list matches every field in the given JSON object |
 | \>= | Checks the specified property is greater than or equal to the value given |
 | \> | Checks the specified property is greater than the value given |
 | < | Checks the specified property is less than the value given |
@@ -58,6 +59,14 @@ The value which the operator is comparing against (e.g `CompareMe`).
 Multi-word inputs are accepted  (e.g `Compare Me`). Array inputs are also accepted for set operations (e.g `[Apples, Oranges, Pears]`).
 
 For operator `IS`, the value must be one of `DEFINED` or `NOT_DEFINED`.
+
+For `LIST_CONTAINS`, supply a JSON object. The matching item can have additional
+fields and appear anywhere in the list. For example, this rule requires a
+`service-name` tag regardless of its value or position.
+
+```
+AWS::Lambda::Function Tags LIST_CONTAINS {"Key":"service-name"} ERROR "Set the service-name tag"
+```
 
 #### Error Level (Optional)
 
