@@ -39,3 +39,9 @@ Resources:
           Arn: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/my-role"
         - Id: ConditionalTarget
           Arn: !If [IsUsEast1, !GetAtt Function.Arn, !GetAtt Role.Arn]
+  Permission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref Function
+      Principal: events.amazonaws.com
