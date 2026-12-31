@@ -58,7 +58,10 @@ class CreationPolicy(CfnLintJsonSchema):
                     },
                 },
             }
-        if resource_type == "AWS::CloudFormation::WaitCondition":
+        if resource_type in [
+            "AWS::CloudFormation::WaitCondition",
+            "AWS::EC2::Instance",
+        ]:
             return {
                 "type": "object",
                 "additionalProperties": False,
