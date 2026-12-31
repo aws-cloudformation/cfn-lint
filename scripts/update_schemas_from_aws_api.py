@@ -14,10 +14,14 @@ import boto3
 from botocore.client import Config
 from botocore.exceptions import BotoCoreError, ClientError
 
+from cfnlint.helpers import REGIONS
+
 LOGGER = logging.getLogger("cfnlint")
 
 session = boto3.session.Session()
 config = Config(retries={"max_attempts": 10})
+# Regions the account has not opted in to can hang, so fail fast
+regional_config = Config(connect_timeout=10, retries={"max_attempts": 3})
 rds_client = session.client("rds", region_name="us-east-1", config=config)
 elasticache_client = session.client(
     "elasticache", region_name="us-east-1", config=config
@@ -250,7 +254,9 @@ def write_db_instance(results):
                 if major_engine_version not in engine_versions:
                     engine_versions.append(major_engine_version)
             engine_versions = sorted(engine_versions)
-        if engine in ("aurora-mysql", "mariadb", "mysql"):
+        if engine in ("aurora-mysql", "mariadb", "mysql") or engine.startswith(
+            "sqlserver-"
+        ):
             for engine_version in engine_versions.copy():
                 sub_engine_version = ".".join(engine_version.split(".")[0:2])
                 if sub_engine_version not in engine_versions:
@@ -504,6 +510,48 @@ def rds_api():
     write_db_instance_version_dbinstanceclass(results_db_instance_class)
 
 
+def get_rds_client(region):
+    return session.client("rds", region_name=region, config=regional_config)
+
+
+def write_neptune_db_instance_class(results):
+    schema = {}
+    for region, instance_classes in sorted(results.items()):
+        if instance_classes:
+            schema[region] = {"enum": sorted(instance_classes)}
+
+    write_output("aws_neptune_dbinstance", "dbinstanceclass_enum", schema)
+
+
+def neptune_api():
+    existing = read_output("aws_neptune_dbinstance", "dbinstanceclass_enum")
+    results = {}
+    for region in REGIONS:
+        LOGGER.info(f"Starting Neptune DB options collection for region {region!r}")
+        region_client = get_rds_client(region)
+        classes = set()
+        try:
+            for page in region_client.get_paginator(
+                "describe_orderable_db_instance_options"
+            ).paginate(Engine="neptune"):
+                for options in page.get("OrderableDBInstanceOptions", []):
+                    db_instance_class = options.get("DBInstanceClass")
+                    if db_instance_class:
+                        classes.add(db_instance_class)
+        except (BotoCoreError, ClientError) as err:
+            LOGGER.warning(
+                f"Failed to get Neptune DB options for region {region!r}: {err}"
+            )
+            # keep the existing values for a region that cannot be queried
+            if region in existing:
+                results[region] = set(existing[region]["enum"])
+            continue
+        if classes:
+            results[region] = classes
+
+    write_neptune_db_instance_class(results)
+
+
 def get_ec2_instance_types(region):
     """Instance types EC2 offers in a region (#4748, #5072)"""
     client = session.client("ec2", region_name=region, config=config)
@@ -531,6 +579,7 @@ def _replace_regional_enum(resource_file, get_types, label):
 
     results = {}
     fallback = []
+    superset = set()
     for region, value in sorted(existing.items()):
         # "all" is a pricing placeholder, not a region
         if region == "all":
@@ -543,12 +592,9 @@ def _replace_regional_enum(resource_file, get_types, label):
             instance_types = set()
         if instance_types:
             results[region] = {"enum": sorted(instance_types)}
+            superset.update(instance_types)
         else:
             fallback.append(region)
-
-    superset = set()
-    for value in results.values():
-        superset.update(value["enum"])
 
     for region in fallback:
         if superset:
@@ -609,11 +655,22 @@ _SAGEMAKER_INSTANCE_TYPE_SHAPES = {
     "aws_sagemaker_transform": "TransformInstanceType",
 }
 
+# SageMaker retired the P2 and P3 generations, but the service model still
+# enumerates them, so unioning the shape enum admits values the service
+# refuses (#5080). Families do not un-retire, so exclude by prefix rather
+# than listing sizes. This is the smaller fix from #5080: it does not cover
+# sizes a property does not offer (for example ml.c8i.large for processing),
+# which needs the EC2 offerings and service quotas passes described there.
+_RETIRED_SAGEMAKER_INSTANCE_PREFIXES = ("ml.p2.", "ml.p3.")
+
 
 def sagemaker_api():
     """Add types the API accepts to the pricing derived enums (#4884).
 
     Runs after update_specs_from_pricing, which only sees priced products.
+    Retired generations are dropped from the union (#5080): the service
+    model enumerates every value the API has ever accepted, including ones
+    the service now refuses.
     """
     service_model = sagemaker_client.meta.service_model
 
@@ -624,7 +681,13 @@ def sagemaker_api():
             resource,
             "instancetype_enum",
             {
-                region: {"enum": sorted(set(values["enum"]) | instance_types)}
+                region: {
+                    "enum": sorted(
+                        value
+                        for value in set(values["enum"]) | instance_types
+                        if not value.startswith(_RETIRED_SAGEMAKER_INSTANCE_PREFIXES)
+                    )
+                }
                 for region, values in schema.items()
                 if region != "description"
             },
@@ -636,6 +699,8 @@ def main():
     configure_logging()
     LOGGER.info("Starting RDS data collection")
     rds_api()
+    LOGGER.info("Starting Neptune data collection")
+    neptune_api()
     LOGGER.info("Starting Elasticache data collection")
     elasticache_api()
     LOGGER.info("Starting EC2 data collection")

@@ -8,6 +8,7 @@ from collections import deque
 import pytest
 
 from cfnlint.context import Path
+from cfnlint.helpers import load_resource
 from cfnlint.jsonschema import CfnTemplateValidator, ValidationError
 from cfnlint.rules.functions.Cidr import Cidr
 from cfnlint.rules.functions.ImportValue import ImportValue
@@ -16,6 +17,12 @@ from cfnlint.rules.functions.Ref import Ref
 from cfnlint.rules.functions.RefResolved import RefResolved
 from cfnlint.rules.outputs.ImportValue import ImportValue as OutputsImportValue
 from cfnlint.rules.outputs.Value import Value  # pylint: disable=E0401
+
+# The expected message for the bad-CIDR case is built from the schema so it
+# cannot drift from the pattern in cidr.json again.
+_CIDR_PATTERN = load_resource("cfnlint.data.schemas.other.functions", "cidr.json")[
+    "cfnContext"
+]["schema"]["prefixItems"][0]["cfnContext"]["schema"]["pattern"]
 
 
 @pytest.fixture
@@ -177,11 +184,11 @@ def validator(cfn, context):
             },
             [
                 ValidationError(
-                    "{'Ref': 'badAdditionalVpcCidr'} does not match"
-                    " '^(([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])\\\\.)"
-                    "{3}([0-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])"
-                    "(\\\\/([0-9]|[1-2][0-9]|3[0-2]))$'"
-                    " when 'Ref' is resolved",
+                    # The message embeds repr(pattern), so build it the
+                    # same way instead of pasting the pattern.
+                    "{'Ref': 'badAdditionalVpcCidr'} does not match "
+                    + repr(_CIDR_PATTERN)
+                    + " when 'Ref' is resolved",
                     validator="ref",
                     schema_path=deque(
                         [

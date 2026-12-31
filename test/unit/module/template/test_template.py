@@ -136,6 +136,29 @@ ElasticLoadBalancer -> MyEC2Instance [key=0, source_paths="[\\"Properties\\", \\
             valid_ref_count, len(refs)
         )
 
+    def test_get_valid_refs_skips_non_mappings(self):
+        """Parameters, Resources and resources that are not mappings are skipped"""
+        bucket = {"Type": "AWS::S3::Bucket"}
+        templates = [
+            {"Parameters": ["Env"], "Resources": {"Bucket": bucket}},
+            {"Parameters": "Env", "Resources": {"Bucket": bucket}},
+            {"Resources": {"Foo": "bar", "Bucket": bucket}},
+            {
+                "Resources": {
+                    "Fn::ForEach::Buckets": ["Id", ["A"], {}],
+                    "Bucket": bucket,
+                }
+            },
+        ]
+        for template in templates:
+            with self.subTest(template=template):
+                refs = Template("test.yaml", template).get_valid_refs()
+                self.assertEqual(refs["Bucket"]["Type"], "AWS::S3::Bucket")
+                self.assertNotIn("Foo", refs)
+
+        refs = Template("test.yaml", {"Resources": ["Bucket"]}).get_valid_refs()
+        self.assertNotIn("Bucket", refs)
+
     def test_conditions_return_object_success(self):
         """Test condition object response and nested IFs"""
         template = [
@@ -517,6 +540,52 @@ ElasticLoadBalancer -> MyEC2Instance [key=0, source_paths="[\\"Properties\\", \\
         )
         # a condition the template does not define is not provably always true
         self.assertFalse(template.conditions.is_always_true("NoSuchCondition"))
+
+    def test_is_resource_available_empty_condition(self):
+        """CloudFormation accepts an empty string Condition and creates
+        the resource, so it is always available"""
+        temp_obj = convert_dict(
+            {
+                "Conditions": {
+                    "IsUsEast1": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-east-1"]},
+                },
+                "Resources": {
+                    "EmptyTopic": {
+                        "Condition": "",
+                        "Type": "AWS::SNS::Topic",
+                    },
+                    "RegionTopic": {
+                        "Condition": "IsUsEast1",
+                        "Type": "AWS::SNS::Topic",
+                    },
+                    "DependentTopic": {
+                        "Type": "AWS::SNS::Topic",
+                    },
+                    "EmptyDependentTopic": {
+                        "Condition": "",
+                        "Type": "AWS::SNS::Topic",
+                    },
+                },
+            }
+        )
+        template = Template("test.yaml", temp_obj)
+        # a resource with an empty string Condition is always available
+        self.assertEqual(
+            template.is_resource_available(
+                ["Resources", "DependentTopic", "DependsOn"],
+                "EmptyTopic",
+            ),
+            [],
+        )
+        # an empty string Condition on the path does not hide a real
+        # condition on the resource being referenced
+        self.assertEqual(
+            template.is_resource_available(
+                ["Resources", "EmptyDependentTopic", "DependsOn"],
+                "RegionTopic",
+            ),
+            [{"IsUsEast1": False}],
+        )
 
     def test_get_conditions_from_path(self):
         """Test is resource available"""

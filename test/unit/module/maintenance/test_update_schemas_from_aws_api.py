@@ -8,6 +8,8 @@ from pathlib import Path
 from test.testlib.testcase import BaseTestCase
 from unittest.mock import patch
 
+from botocore.exceptions import ClientError, ConnectTimeoutError
+
 _ENGINE_VERSIONS = [
     {"Engine": "mysql", "EngineVersion": "8.0.42", "Status": "available"},
     {"Engine": "mysql", "EngineVersion": "5.7.44", "Status": "deprecated"},
@@ -110,6 +112,127 @@ class TestRdsEngineVersionStatus(BaseTestCase):
         self.assertEqual(deprecated_results, {"mysql": {"5.7.44": {}}})
 
 
+class _NeptuneOrderablePaginator:
+    def __init__(self, options):
+        self._options = options
+
+    def paginate(self, Engine):
+        if Engine != "neptune":
+            raise AssertionError(f"unexpected engine {Engine!r}")
+        if isinstance(self._options, Exception):
+            raise self._options
+        return iter([{"OrderableDBInstanceOptions": self._options}])
+
+
+class _StubNeptuneRdsClient:
+    def __init__(self, options):
+        self._options = options
+
+    def get_paginator(self, operation_name):
+        if operation_name == "describe_orderable_db_instance_options":
+            return _NeptuneOrderablePaginator(self._options)
+        raise AssertionError(f"unexpected operation {operation_name!r}")
+
+
+class TestNeptuneDbInstanceClass(BaseTestCase):
+    """Neptune DBInstanceClass enums come from DescribeOrderableDBInstanceOptions."""
+
+    def test_neptune_api_writes_per_region_instance_classes(self):
+        """Each region gets only the DBInstanceClass values returned for that region."""
+        module = _load_update_schemas_from_aws_api()
+        region_options = {
+            "us-east-1": [
+                {"DBInstanceClass": "db.r6g.large"},
+                {"DBInstanceClass": "db.x2iezn.2xlarge"},
+                {"DBInstanceClass": "db.serverless"},
+            ],
+            "us-west-2": [
+                {"DBInstanceClass": "db.r6g.large"},
+                {"DBInstanceClass": "db.x2iezn.2xlarge"},
+            ],
+            "eu-west-1": [
+                {"DBInstanceClass": "db.r6g.large"},
+            ],
+            "ap-southeast-1": [
+                {"DBInstanceClass": "db.r6g.large"},
+                {"DBInstanceClass": "db.x2iedn.xlarge"},
+            ],
+            "af-south-1": ClientError(
+                {"Error": {"Code": "OptInRequired", "Message": "Opt-in required"}},
+                "DescribeOrderableDBInstanceOptions",
+            ),
+        }
+
+        with (
+            patch.object(module, "REGIONS", list(region_options.keys())),
+            patch.object(
+                module,
+                "get_rds_client",
+                side_effect=lambda region: _StubNeptuneRdsClient(
+                    region_options[region]
+                ),
+            ),
+            patch.object(module, "read_output", return_value={}),
+            patch.object(module, "write_output") as write_output,
+        ):
+            module.neptune_api()
+
+        write_output.assert_called_once_with(
+            "aws_neptune_dbinstance",
+            "dbinstanceclass_enum",
+            {
+                "ap-southeast-1": {"enum": ["db.r6g.large", "db.x2iedn.xlarge"]},
+                "eu-west-1": {"enum": ["db.r6g.large"]},
+                "us-east-1": {
+                    "enum": ["db.r6g.large", "db.serverless", "db.x2iezn.2xlarge"]
+                },
+                "us-west-2": {"enum": ["db.r6g.large", "db.x2iezn.2xlarge"]},
+            },
+        )
+
+    def test_neptune_api_keeps_existing_data_for_unreachable_region(self):
+        """A region that times out keeps its existing values and the run completes."""
+        module = _load_update_schemas_from_aws_api()
+        region_options = {
+            "us-east-1": [{"DBInstanceClass": "db.r6g.large"}],
+            "me-south-1": ConnectTimeoutError(
+                endpoint_url="https://rds.me-south-1.amazonaws.com/"
+            ),
+            "af-south-1": ClientError(
+                {"Error": {"Code": "InvalidClientTokenId", "Message": "bad token"}},
+                "DescribeOrderableDBInstanceOptions",
+            ),
+        }
+        existing = {
+            "description": "Automatically updated using aws api",
+            "us-east-1": {"enum": ["db.old"]},
+            "me-south-1": {"enum": ["db.r5.large", "db.r6g.large"]},
+        }
+
+        with (
+            patch.object(module, "REGIONS", list(region_options.keys())),
+            patch.object(
+                module,
+                "get_rds_client",
+                side_effect=lambda region: _StubNeptuneRdsClient(
+                    region_options[region]
+                ),
+            ),
+            patch.object(module, "read_output", return_value=existing),
+            patch.object(module, "write_output") as write_output,
+        ):
+            module.neptune_api()
+
+        write_output.assert_called_once_with(
+            "aws_neptune_dbinstance",
+            "dbinstanceclass_enum",
+            {
+                "me-south-1": {"enum": ["db.r5.large", "db.r6g.large"]},
+                "us-east-1": {"enum": ["db.r6g.large"]},
+            },
+        )
+
+
 class _StubShape:
     def __init__(self, enum):
         self.enum = enum
@@ -183,6 +306,33 @@ class TestSageMakerInstanceTypes(BaseTestCase):
             # write_output owns the description, so the pricing one must not persist
             self.assertNotIn("description", outputs[resource], resource)
 
+    def test_retired_generations_are_dropped(self):
+        """Retired P2 and P3 values never reach the enums (#5080)."""
+        module = _load_update_schemas_from_aws_api()
+        enums = {
+            shape: ["ml.m5.large", "ml.p2.xlarge", "ml.p3.2xlarge"]
+            for shape in module._SAGEMAKER_INSTANCE_TYPE_SHAPES.values()
+        }
+        schema = {
+            "description": "Automatically updated using update_specs_from_pricing",
+            "us-east-1": {"enum": ["ml.p2.8xlarge", "ml.priced.one"]},
+        }
+
+        with (
+            patch.object(module, "sagemaker_client", _StubSageMakerClient(enums)),
+            patch.object(module, "read_output", return_value=schema),
+            patch.object(module, "write_output") as write_output,
+        ):
+            module.sagemaker_api()
+
+        outputs = {call.args[0]: call.args[2] for call in write_output.call_args_list}
+        for resource in module._SAGEMAKER_INSTANCE_TYPE_SHAPES:
+            self.assertEqual(
+                outputs[resource],
+                {"us-east-1": {"enum": ["ml.m5.large", "ml.priced.one"]}},
+                resource,
+            )
+
     def test_main_collects_sagemaker(self):
         """sagemaker_api is wired into main."""
         module = _load_update_schemas_from_aws_api()
@@ -190,12 +340,50 @@ class TestSageMakerInstanceTypes(BaseTestCase):
         with (
             patch.object(module, "configure_logging"),
             patch.object(module, "rds_api"),
+            patch.object(module, "neptune_api"),
             patch.object(module, "elasticache_api"),
+            patch.object(module, "ec2_api"),
+            patch.object(module, "gamelift_api"),
             patch.object(module, "sagemaker_api") as sagemaker_api,
         ):
             module.main()
 
         sagemaker_api.assert_called_once_with()
+
+
+class TestDbInstanceEngineVersionPrefixes(BaseTestCase):
+    """RDS resolves a SQL Server major version to a recent release.
+
+    write_db_instance must derive the major-only value (such as 16.00)
+    for every sqlserver-* engine from its full versions, so E3691 does
+    not flag it (issue 5174). RDS Custom engines keep full versions only.
+    """
+
+    def test_write_db_instance_sqlserver_major_versions(self):
+        module = _load_update_schemas_from_aws_api()
+
+        with patch.object(module, "write_output") as write_output:
+            module.write_db_instance(
+                {
+                    "sqlserver-ex": {"16.00.4305.5.v1": {}, "15.00.4500.2.v1": {}},
+                    "sqlserver-web": {"16.00.4305.5.v1": {}},
+                    "custom-sqlserver-ee": {"16.00.4305.5.v1": {}},
+                }
+            )
+
+        schema = write_output.call_args.args[2]
+        enums = {}
+        for entry in schema["allOf"]:
+            engine = entry["if"]["properties"]["Engine"].get("const")
+            if engine:
+                enums[engine] = entry["then"]["properties"]["EngineVersion"]["enum"]
+
+        self.assertEqual(
+            enums["sqlserver-ex"],
+            ["15.00", "15.00.4500.2.v1", "16.00", "16.00.4305.5.v1"],
+        )
+        self.assertEqual(enums["sqlserver-web"], ["16.00", "16.00.4305.5.v1"])
+        self.assertEqual(enums["custom-sqlserver-ee"], ["16.00.4305.5.v1"])
 
 
 def _deprecated_enums(write_output, engine):

@@ -42,6 +42,11 @@ class EqualParameter:
         return self.hash == __o.hash
 
     @property
+    def value(self) -> dict:
+        """The operand as written in the template"""
+        return self._value
+
+    @property
     def satisfiable(self) -> bool:
         """Returns a boolean value if the parameter can be True or False
 

@@ -301,7 +301,7 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
         """
         results = cfnlint.helpers.RegexDict()
         parameters = self.template.get("Parameters", {})
-        if parameters:
+        if isinstance(parameters, dict):
             for name, value in parameters.items():
                 if isinstance(value, dict):
                     if "Type" in value:
@@ -310,8 +310,10 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                         element["From"] = "Parameters"
                         results[name] = element
         resources = self.template.get("Resources", {})
-        if resources:
+        if isinstance(resources, dict):
             for name, value in resources.items():
+                if not isinstance(value, dict):
+                    continue
                 resource_type = value.get("Type", "")
                 if not isinstance(resource_type, str):
                     continue
@@ -908,6 +910,11 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
             self.template.get("Resources", {}).get(resource, {}).get("Condition")
         )
         if isinstance(resource_condition, str):
+            # CloudFormation accepts an empty string Condition and
+            # creates the resource, so it is always available
+            if resource_condition == "":
+                return []
+
             # a condition that is provably always true means the resource
             # always exists, so there is no scenario where it is unavailable
             if self.conditions.is_always_true(resource_condition):
@@ -1305,7 +1312,9 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
             if len(path) >= 2:
                 if path[0] in ["Resources", "Outputs"]:
                     condition = text.get(path[0], {}).get(path[1], {}).get("Condition")
-                    if isinstance(condition, str):
+                    # CloudFormation accepts an empty string Condition,
+                    # so it is not a condition that can gate a resource
+                    if isinstance(condition, str) and condition != "":
                         if not results.get(condition):
                             results[condition] = set()
                         results[condition].add(True)

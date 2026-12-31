@@ -1,3 +1,48 @@
+### v1.64.0
+## What's Changed
+* fix(rules): skip [E3601](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3601) on strings holding a DefinitionSubstitutions placeholder by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5149
+* fix(rules): count VectorIndexes SearchSchema attributes in [E3039](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3039) by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5150
+* fix(conditions): resolve Fn::FindInMap with literal keys inside Fn::Equals by @pcbeingused33 in https://github.com/aws-cloudformation/cfn-lint/pull/5130
+* fix(scripts): use a raw f-string for the RDS engine version pattern by @esetnik in https://github.com/aws-cloudformation/cfn-lint/pull/5141
+* fix(conditions): only exclude shared-parameter Equals pairs when both compare to literals by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5143
+* test: cover every Fn::If target in launch template VPC checks by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5138
+* test: cover boolean operands in Equal.is_static by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5142
+* fix([E3015](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3015)): accept an empty string resource Condition by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5159
+* fix([E3051](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3051)): exclude ChangeCalendar SSM documents by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5160
+* fix([E3023](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3023)): allow escaped quotes in TXT records and empty CAA issue values by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5154
+* fix([E3001](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3001)): allow a string resource-level Version on non-custom resources by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5155
+* fix([E3064](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3064)): include GetAtt attribute and Sub variables in endpoint key by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5156
+* test([E3064](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3064)): cover _resolve_key fallback branches by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5169
+* fix(conditions): accept empty string Condition in [E6005](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E6005), [W1001](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#W1001) and [E3005](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3005) by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5162
+* fix(parameters): check quoted, float and zero-bound Default constraints in [E2015](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E2015) by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5168
+* fix: handle empty, zero and non-string values in Fn::ForEach collections by @pcbeingused33 in https://github.com/aws-cloudformation/cfn-lint/pull/5121
+* fix([E3019](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3019)): report duplicate DataZone project memberships for the same member by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5123
+* fix([E1029](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E1029)): exempt AWS variables API Gateway resolves in OpenAPI bodies by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5003
+* fix([E3635](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3635)): add Neptune x2iezn and x2iedn instance classes missing from pricing data by @pcbeingused33 in https://github.com/aws-cloudformation/cfn-lint/pull/4973
+* fix([E3601](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3601)): resolve Fn::If branches when checking StartAt targets by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/4892
+* fix([E3004](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3004)): ignore cycles that cannot occur under Fn::If branches and resource Conditions by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/4916
+* fix([E3695](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3695)): compare ElastiCache Engine without regard to case by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5177
+* fix(rds): accept SQL Server major-only EngineVersion in [E3691](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3691) by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5180
+* fix(iam): allow wildcard partition in SQS and SNS resource policy ARNs ([E3514](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3514)) by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5184
+* fix([E3004](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3004)): ignore Serverless::Api Tags cycle unless PropagateTags is enabled by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5193
+* fix([E1021](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E1021),[E1022](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E1022)): allow Fn::ToJsonString as a Fn::Join list item by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5196
+* fix([E1024](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E1024)): accept IPv6 CIDR notation in Fn::Cidr ipBlock by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/4863
+* fix(conditions): relate Fn::Equals through Fn::FindInMap on a Ref by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5179
+* fix(transforms): resolve Fn::Join and Fn::Split in Fn::ForEach collections by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5197
+* fix(scripts): skip unreachable Regions in the Neptune instance class update by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5206
+* fix(custom-rules): read the level after the value by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5198
+* fix(cli): lint once per parameter file, not again without parameters by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5199
+* fix(config): command line wins over the config file for merged dicts by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5200
+* fix(metadata): accept include_checks and parameters in template metadata by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5201
+* docs: use the override spec key names the code reads by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5203
+* perf(rules): look up child rules by key by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5204
+* test([E2015](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E2015)): cover quoted, float and zero-bound Default cases by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5171
+* fix(cli): read the template from standard input when given a dash by @kddejong in https://github.com/aws-cloudformation/cfn-lint/pull/5202
+* fix([E3002](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3002)): accept canonicalised CIDRs, keep prefix list entries strict by @Varshith-Kali in https://github.com/aws-cloudformation/cfn-lint/pull/5195
+* Update CloudFormation schemas to 2026-12-17 by @github-actions[bot] in https://github.com/aws-cloudformation/cfn-lint/pull/5146
+
+**Full Changelog**: https://github.com/aws-cloudformation/cfn-lint/compare/v1.63.0...v1.64.0
+
 ### v1.63.0
 ## What's Changed
 * fix([E3638](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3638),[E3639](https://github.com/aws-cloudformation/cfn-python-lint/blob/main/docs/rules.md#E3639)): do not relabel other rules' warnings as findings by @hoganbr-amzn in https://github.com/aws-cloudformation/cfn-lint/pull/5118

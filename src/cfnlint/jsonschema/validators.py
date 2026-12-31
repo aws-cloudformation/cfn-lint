@@ -340,6 +340,25 @@ def create(
             StandardValidator(schema={'type': 'number'}, format_checker=None)
             """
             cls = self.__class__
+            if (
+                cls is Validator
+                and kwargs.keys() <= init_fields
+                and kwargs.get("context", self.context) is not None
+                and kwargs.get("resolver", self.resolver) is not None
+            ):
+                # evolve runs for every value the validator walks into.
+                # Fill the new instance the way __init__ would, without
+                # the field loop and __post_init__ (which only fills a
+                # missing context or resolver).
+                new = object.__new__(cls)
+                state = new.__dict__
+                state.update(non_init_defaults)
+                for name in init_fields:
+                    state[name] = (
+                        kwargs[name] if name in kwargs else getattr(self, name)
+                    )
+                return new
+
             for f in fields(Validator):
                 if f.init:
                     kwargs.setdefault(f.name, getattr(self, f.name))
@@ -370,13 +389,70 @@ def create(
             if fn_resolvers is not None:
                 all_fn_resolvers.update(fn_resolvers)
 
-            return create(  # type: ignore
-                validators=all_validators,
-                function_filter=function_filter,
-                fn_resolvers=all_fn_resolvers,
-            )
+            try:
+                key = _extend_key(all_validators, function_filter, all_fn_resolvers)
+                cls = _extend_cache.get(key)
+                hashable = True
+            except TypeError:
+                # an input that can't be hashed (or a filter that is not a
+                # dataclass); build without the cache
+                key, cls, hashable = (), None, False
+            if cls is None:
+                cls = create(
+                    validators=all_validators,
+                    function_filter=function_filter,
+                    fn_resolvers=all_fn_resolvers,
+                )
+                if hashable:
+                    if len(_extend_cache) >= _EXTEND_CACHE_MAX:
+                        _extend_cache.pop(next(iter(_extend_cache), ()), None)
+                    _extend_cache[key] = cls
+            return cls  # type: ignore
+
+    init_fields = frozenset(f.name for f in fields(Validator) if f.init)
+    # the values the default factories of the init=False fields return
+    non_init_defaults = {
+        "_type_checker": cfn_type_checker,
+        "format_checker": cfn_format_checker,
+        "validators": validators_arg,
+        "fn_resolvers": fn_resolvers_arg,
+    }
 
     return Validator
+
+
+# ``extend`` is called once per rule per checked value, and building a
+# validator class costs a lot more than a dict lookup.  The class only
+# depends on the keyword functions, the function filter settings and the
+# function resolvers, so classes are reused for equal inputs.  ``extend``
+# always builds new dicts, so nothing can change a cached class's inputs.
+# Only the dataclass fields of the ``FunctionFilter`` are part of the key, so
+# a filter must not be changed in place once it is used (``evolve`` it).
+# The size bound keeps rule objects from older runs from piling up in
+# long running processes.
+_EXTEND_CACHE_MAX = 1024
+_extend_cache: dict[tuple, Any] = {}
+
+
+def _freeze(value: Any) -> Any:
+    if isinstance(value, (list, tuple)):
+        return tuple(value)
+    return value
+
+
+def _extend_key(
+    validators: Mapping[str, V],
+    function_filter: FunctionFilter,
+    fn_resolvers: Mapping[str, Any],
+) -> tuple:
+    return (
+        tuple(validators.items()),
+        type(function_filter),
+        tuple(
+            _freeze(getattr(function_filter, f.name)) for f in fields(function_filter)
+        ),
+        tuple(fn_resolvers.items()),
+    )
 
 
 _standard_validators: dict[str, V] = {
