@@ -33,6 +33,44 @@ def _ref_name(instance: Any) -> str | None:
     return None
 
 
+def _resolve_region_value(instance: Any, region: str) -> str | list[str] | None:
+    """Resolve string expressions using only known region/partition values.
+
+    Unsupported functions and invalid arguments stay unknown rather than
+    making a condition false and suppressing resource type errors.
+    """
+    if isinstance(instance, str):
+        return instance
+    if isinstance(instance, list) and all(isinstance(v, str) for v in instance):
+        return instance
+    fn_k, fn_v = is_function(instance)
+    if fn_k == "Ref":
+        if fn_v == "AWS::Region":
+            return region
+        if fn_v == "AWS::Partition":
+            return get_partition(region)
+    if fn_k not in ("Fn::Select", "Fn::Split"):
+        return None
+    if not isinstance(fn_v, list) or len(fn_v) != 2:
+        return None
+    value = _resolve_region_value(fn_v[1], region)
+    if fn_k == "Fn::Split":
+        delimiter = fn_v[0]
+        if isinstance(delimiter, str) and delimiter and isinstance(value, str):
+            return value.split(delimiter)
+    elif isinstance(value, list):
+        index = fn_v[0]
+        if isinstance(index, bool) or not isinstance(index, (str, int)):
+            return None
+        try:
+            index = int(index)
+        except ValueError:
+            return None
+        if 0 <= index < len(value):
+            return value[index]
+    return None
+
+
 def _is_literal_map(instance: Any) -> bool:
     # A key the YAML decoder kept as a non-string (an unquoted account ID)
     # could be the one a Ref resolves to, so such a map is not read.  This
@@ -639,21 +677,17 @@ class Conditions:
         if condition_name not in self._conditions:
             return [True, False]
 
-        # A region fixes the partition too, so an Equals against
-        # Ref AWS::Partition is decided the same way as one against Ref AWS::Region
-        partition = get_partition(region)
+        # Pin comparisons whose operand can be resolved for this region,
+        # including Select/Split expressions on region and partition Refs.
         for eql in self._conditions[condition_name].equals:
-            is_region, equal_region = eql.is_region
-            if is_region:
+            for param, other in ((eql.left, eql.right), (eql.right, eql.left)):
+                if not isinstance(param, EqualParameter) or not isinstance(other, str):
+                    continue
+                value = _resolve_region_value(param.value, region)
+                if not isinstance(value, str):
+                    continue
                 found_pseudo = True
-                if equal_region == region:
-                    cnf_region.add_prop(And(self._solver_params[eql.hash]))
-                else:
-                    cnf_region.add_prop(Not(self._solver_params[eql.hash]))
-            is_partition, equal_partition = eql.is_partition
-            if is_partition:
-                found_pseudo = True
-                if equal_partition == partition:
+                if value == other:
                     cnf_region.add_prop(And(self._solver_params[eql.hash]))
                 else:
                     cnf_region.add_prop(Not(self._solver_params[eql.hash]))
