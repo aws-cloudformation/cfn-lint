@@ -444,6 +444,26 @@ class TestConditions(TestCase):
             with self.subTest(condition=name):
                 self.assertEqual(scenarios(name, "us-west-1"), [True, False])
 
+    def test_region_select_split_literal_arguments(self):
+        expressions = [
+            {"Fn::Select": [1, ["us", "east", "1"]]},
+            {"Fn::Select": [1, {"Fn::Split": ["-", "us-east-1"]}]},
+        ]
+        for expression in expressions:
+            with self.subTest(expression=expression):
+                cfn = Template(
+                    "",
+                    {
+                        "Conditions": {
+                            "IsEast": {"Fn::Equals": ["east", expression]},
+                            "IsWest": {"Fn::Equals": ["west", expression]},
+                        }
+                    },
+                )
+                scenarios = cfn.conditions.build_scenerios_on_region
+                self.assertEqual(scenarios("IsEast", "us-west-1"), [True])
+                self.assertEqual(scenarios("IsWest", "us-west-1"), [False])
+
     def test_region_select_split_invalid_arguments(self):
         split = {"Fn::Split": ["-", {"Ref": "AWS::Region"}]}
         expressions = [
