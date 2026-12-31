@@ -1,0 +1,27 @@
+{
+ "additionalProperties": true,
+ "description": "When using the mariadb engine don't specify 'Domain', 'DomainAuthSecretArn', 'DomainDnsIps', 'DomainFqdn', or 'DomainOu'",
+ "if": {
+  "properties": {
+   "Engine": {
+    "enum": [
+     "mariadb"
+    ],
+    "type": "string"
+   }
+  },
+  "required": [
+   "Engine"
+  ],
+  "type": "object"
+ },
+ "then": {
+  "properties": {
+   "Domain": false,
+   "DomainAuthSecretArn": false,
+   "DomainDnsIps": false,
+   "DomainFqdn": false,
+   "DomainOu": false
+  }
+ }
+}

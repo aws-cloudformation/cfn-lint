@@ -29,6 +29,14 @@ def rule():
         # a region whose Price List carries only 24 processing products
         ("API valid in a thin region", "ml.g7e.2xlarge", ["ap-east-2"], 0),
         ("Priced but absent from the API enum", "ml.c6i.large", ["ap-southeast-6"], 0),
+        ("Current GPU type, g5", "ml.g5.xlarge", ["us-east-1"], 0),
+        # retired generations the service refuses (#5080)
+        ("Retired P2, smallest", "ml.p2.xlarge", ["us-east-1"], 1),
+        ("Retired P2, middle", "ml.p2.8xlarge", ["us-east-1"], 1),
+        ("Retired P2, largest", "ml.p2.16xlarge", ["us-east-1"], 1),
+        ("Retired P3, smallest", "ml.p3.2xlarge", ["us-east-1"], 1),
+        ("Retired P3, middle", "ml.p3.8xlarge", ["us-east-1"], 1),
+        ("Retired P3, largest", "ml.p3.16xlarge", ["us-east-1"], 1),
         # the API lists ml.c8i.* from xlarge up
         ("Size the API does not list", "ml.c8i.large", ["us-east-2"], 1),
         ("Size above the API range", "ml.c8i.128xlarge", ["us-east-2"], 1),
