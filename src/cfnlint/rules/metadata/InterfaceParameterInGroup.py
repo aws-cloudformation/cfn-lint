@@ -44,11 +44,16 @@ class InterfaceParameterInGroup(CfnLintKeyword):
             if not isinstance(group, dict):
                 continue
             params = group.get("Parameters")
-            if not isinstance(params, list):
+            if params is None:
                 continue
+            if not isinstance(params, list):
+                # Can't tell what is grouped (e.g. Fn::If), stay silent
+                return
             for param in params:
-                if isinstance(param, str):
-                    grouped.add(param)
+                # YAML reads a parameter named 123 as an int; W4001 accepts it
+                if isinstance(param, bool) or not isinstance(param, (str, int, float)):
+                    return
+                grouped.add(str(param))
 
         for param_name in validator.context.parameters:
             if param_name not in grouped:

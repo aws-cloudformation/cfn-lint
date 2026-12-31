@@ -8,9 +8,7 @@ from collections import deque
 import pytest
 
 from cfnlint.jsonschema import ValidationError
-from cfnlint.rules.metadata.InterfaceParameterInGroup import (
-    InterfaceParameterInGroup,
-)
+from cfnlint.rules.metadata.InterfaceParameterInGroup import InterfaceParameterInGroup
 
 
 @pytest.fixture(scope="module")
@@ -90,14 +88,42 @@ def _err(param: str, rule: InterfaceParameterInGroup) -> ValidationError:
             (),
         ),
         (
+            "Group without Parameters",
+            {"ParameterGroups": [{"Label": {"default": "Net"}}]},
+            ("VpcId", "SubnetId"),
+        ),
+        (
             "Non-list group Parameters",
             {"ParameterGroups": [{"Parameters": "VpcId"}]},
-            ("VpcId", "SubnetId"),
+            (),
+        ),
+        (
+            "Fn::If group Parameters",
+            {
+                "ParameterGroups": [
+                    {"Parameters": {"Fn::If": ["C", ["VpcId"], ["SubnetId"]]}}
+                ]
+            },
+            (),
         ),
         (
             "Non-string entry in Parameters",
             {"ParameterGroups": [{"Parameters": [{"Ref": "VpcId"}, "SubnetId"]}]},
-            ("VpcId",),
+            (),
+        ),
+        (
+            "Fn::If entry in Parameters",
+            {
+                "ParameterGroups": [
+                    {"Parameters": ["VpcId", {"Fn::If": ["C", "SubnetId", "VpcId"]}]}
+                ]
+            },
+            (),
+        ),
+        (
+            "Boolean entry in Parameters",
+            {"ParameterGroups": [{"Parameters": [True, "VpcId", "SubnetId"]}]},
+            (),
         ),
     ],
 )
@@ -114,3 +140,17 @@ def test_validate_no_parameters(rule, validator):
         "ParameterGroups": [{"Label": {"default": "Network"}, "Parameters": []}]
     }
     assert list(rule.validate(validator, "", instance, {})) == []
+
+
+@pytest.mark.parametrize(
+    "template",
+    [{"Parameters": {"123": {"Type": "String"}, "VpcId": {"Type": "String"}}}],
+    indirect=True,
+)
+def test_validate_numeric_parameter_name(rule, validator):
+    # YAML reads the group entry 123 as an int
+    instance = {"ParameterGroups": [{"Parameters": [123, "VpcId"]}]}
+    assert list(rule.validate(validator, "", instance, {})) == []
+
+    instance = {"ParameterGroups": [{"Parameters": ["VpcId"]}]}
+    assert list(rule.validate(validator, "", instance, {})) == [_err("123", rule)]
