@@ -28,6 +28,47 @@ class TestPreviousGenerationInstanceType(BaseRuleTestCase):
         )
 
 
+def test_fleets():
+    template = """
+Resources:
+  Fleet:
+    Type: AWS::EC2::EC2Fleet
+    Properties:
+      TargetCapacitySpecification: {TotalTargetCapacity: 1}
+      LaunchTemplateConfigs:
+        - Overrides:
+            - InstanceType: m5.large
+            - InstanceType: m3.large
+  SpotFleet:
+    Type: AWS::EC2::SpotFleet
+    Properties:
+      SpotFleetRequestConfigData:
+        IamFleetRole: arn:aws:iam::123456789012:role/fleet
+        TargetCapacity: 1
+        LaunchSpecifications:
+          - {ImageId: ami-12345678, InstanceType: c3.large}
+          - {ImageId: ami-12345678, InstanceType: c5.large}
+        LaunchTemplateConfigs:
+          - Overrides:
+              - InstanceType: !If [Old, r3.large, r5.large]
+              - InstanceType: t1.micro
+Conditions:
+  Old: !Equals [!Ref AWS::Region, us-east-1]
+"""
+    config = ManualArgs(regions=["us-east-1"], include_checks=["I"])
+    matches = lint(template, config=config)
+    assert not [m for m in matches if m.rule.id == "E3002"]
+    config_path = ["Resources", "SpotFleet", "Properties", "SpotFleetRequestConfigData"]
+    overrides = ["LaunchTemplateConfigs", 0, "Overrides", 1, "InstanceType"]
+    assert sorted(
+        [m.path for m in matches if m.rule.id == "I3100"], key=lambda path: str(path)
+    ) == [
+        ["Resources", "Fleet", "Properties", *overrides],
+        [*config_path, "LaunchSpecifications", 0, "InstanceType"],
+        [*config_path, *overrides],
+    ]
+
+
 @pytest.mark.parametrize(
     "properties",
     [
