@@ -10,7 +10,7 @@
 - **boto3** - AWS SDK for schema updates
 - **jsonschema** - Base for custom validator
 - **PyYAML** - YAML parsing
-- **networkx** - Dependency graph analysis
+- **networkx** - Graph drawing only (optional, `cfn-lint[graph]`)
 - **regex** - Advanced pattern matching
 
 ## Optional Dependencies

@@ -82,3 +82,30 @@ Notes that save time, confirmed against that repo:
 You do not have to wait for a release. Point cfn-lint at a locally built
 schema set with `XDG_CACHE_HOME`, making sure the built `version.json` date
 beats the bundled one. See `verification.md`.
+
+## A false positive from schema data is fixed in the schema
+
+When a wrong error comes from schema data (`requiredXor`, `oneOf`, `anyOf`,
+`enum`, `pattern`, `dependentRequired`, `required`, and similar), the fix goes
+in the schema data. It does not go in code.
+
+- Never add a resource-type special case to
+  `src/cfnlint/rules/resources/properties/Properties.py` or to any other
+  generic keyword validator to hide a schema bug. The exception stays in the
+  code forever, and the bad schema still gives the wrong answer to every other
+  consumer.
+- Reviewers: request changes on a PR that does this, and point to the schema
+  fix. Example: PR #4818 (ScalingPolicy `requiredXor`) should have been a
+  schema change.
+
+To tell which repo owns the data, find where the constraint is defined:
+
+| The wrong constraint comes from... | Fix it in |
+|---|---|
+| The raw registry schema (no patch touches it) | enhanced-schemas, a patch in `schemas/patches/extensions/<resource_type>/manual.json` |
+| An enhanced-schemas patch (`manual`, `smithy`, `format`, `lifecycle`) | enhanced-schemas, change that patch |
+| A cfn-lint extension under `src/cfnlint/data/schemas/extensions/` or a patch under `src/cfnlint/data/schemas/patches/` | This repo, edit that file |
+
+Check with `git grep` in both repos for the property name, and look at the
+built schema in `src/cfnlint/data/schemas/resources/`. Edits to `providers/`
+or `resources/` are overwritten by `--update-specs`.
