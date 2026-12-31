@@ -692,16 +692,28 @@ def is_custom_resource(resource_type):
     )
 
 
+def _lowercase_strings(value: Any) -> Any:
+    """Return a string, or the strings that a Fn::If can return, in lowercase"""
+    if isinstance(value, str):
+        return value.lower()
+    if isinstance(value, dict) and len(value) == 1:
+        branches = value.get(FUNCTION_IF)
+        if isinstance(branches, list) and len(branches) == 3:
+            condition, *values = branches
+            return {FUNCTION_IF: [condition, *map(_lowercase_strings, values)]}
+    return value
+
+
 def lowercase_engine(instance: Any) -> Any:
     """
-    Return the properties with a string Engine in lowercase.
+    Return the properties with the Engine in lowercase, also inside of Fn::If.
 
     RDS and ElastiCache accept engine names regardless of case. This returns a
     copy because the instance is the template itself, and changing it would make
     the result of other rules depend on the order the rules are loaded in.
     """
-    if isinstance(instance, dict) and isinstance(instance.get("Engine"), str):
-        return {**instance, "Engine": instance["Engine"].lower()}
+    if isinstance(instance, dict) and "Engine" in instance:
+        return {**instance, "Engine": _lowercase_strings(instance["Engine"])}
     return instance
 
 

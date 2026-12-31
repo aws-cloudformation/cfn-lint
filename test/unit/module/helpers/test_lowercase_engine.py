@@ -16,6 +16,14 @@ from cfnlint.helpers import lowercase_engine
         ({"Engine": "MySQL", "Port": 1}, {"Engine": "mysql", "Port": 1}),
         ({"Engine": "mysql"}, {"Engine": "mysql"}),
         ({"Engine": {"Ref": "Engine"}}, {"Engine": {"Ref": "Engine"}}),
+        (
+            {"Engine": {"Fn::If": ["Old", "MySQL", {"Fn::If": ["C", "A", "b"]}]}},
+            {"Engine": {"Fn::If": ["Old", "mysql", {"Fn::If": ["C", "a", "b"]}]}},
+        ),
+        (
+            {"Engine": {"Fn::If": ["Old", "MySQL"]}},
+            {"Engine": {"Fn::If": ["Old", "MySQL"]}},
+        ),
         ({"Port": 1}, {"Port": 1}),
         ([], []),
         ("MySQL", "MySQL"),
