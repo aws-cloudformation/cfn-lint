@@ -132,6 +132,7 @@ class _Transform:
     def __init__(self) -> None:
         self._collections: MutableMapping[str, str] = {}
         self._expanded_nodes = 0
+        self._keep_nulls = False
 
     def transform(self, cfn: Any) -> TransformResult:
         """Transform the template"""
@@ -178,6 +179,13 @@ class _Transform:
                     del obj[k]
                 elif k == "Fn::ToJsonString":
                     # extra special handing for this as {} could be a valid value
+                    if params:
+                        # CloudFormation replaces the Fn::ForEach identifier
+                        # before it converts the value to a JSON string, and
+                        # null is a valid value in there
+                        keep_nulls, self._keep_nulls = self._keep_nulls, True
+                        obj[k] = self._walk(v, params, cfn)
+                        self._keep_nulls = keep_nulls
                     return obj
                 elif k == "Fn::GetAtt":
                     if isinstance(v, (list, str)):
@@ -244,7 +252,7 @@ class _Transform:
                     # an empty object.  We don't want to remove empty
                     # strings "" or 0 (zeros)
                     # Remove `or sub_value == {}` for issue #2896
-                    if sub_value is None:
+                    if sub_value is None and not self._keep_nulls:
                         del obj[k]
                     else:
                         obj[k] = sub_value

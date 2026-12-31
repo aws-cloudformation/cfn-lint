@@ -1435,6 +1435,143 @@ class TestTransformFnIfWithStringCondition(TestCase):
             self.assertEqual(fn_if[2], 2)
 
 
+class TestTransformToJsonString(TestCase):
+    def _transform(self, value):
+        cfn = Template(
+            filename="",
+            template=convert_dict(
+                {
+                    "Transform": ["AWS::LanguageExtensions"],
+                    "Mappings": {"Sizes": {"A": {"Limit": 5}, "B": {"Limit": 9}}},
+                    "Resources": {
+                        "Fn::ForEach::Parameters": [
+                            "Name",
+                            ["A", "B"],
+                            {
+                                "Parameter${Name}": {
+                                    "Type": "AWS::SSM::Parameter",
+                                    "Properties": {
+                                        "Type": "String",
+                                        "Value": {"Fn::ToJsonString": value},
+                                    },
+                                },
+                            },
+                        ],
+                        "Single": {
+                            "Type": "AWS::SSM::Parameter",
+                            "Properties": {
+                                "Type": "String",
+                                "Value": {"Fn::ToJsonString": value},
+                            },
+                        },
+                    },
+                }
+            ),
+            regions=["us-east-1"],
+        )
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        return {
+            name: resource["Properties"]["Value"]["Fn::ToJsonString"]
+            for name, resource in template["Resources"].items()
+        }
+
+    def test_identifier_is_replaced(self):
+        value = {
+            "${Name}Queue": {"Fn::Sub": "${Name}-${AWS::Region}"},
+            "names": [{"Ref": "Name"}, "static"],
+            "limit": {"Fn::FindInMap": ["Sizes", {"Ref": "Name"}, "Limit"]},
+            "arn": {"Fn::GetAtt": [{"Fn::Sub": "Queue${Name}"}, "Arn"]},
+        }
+        values = self._transform(value)
+        self.assertDictEqual(
+            values["ParameterA"],
+            {
+                "AQueue": {"Fn::Sub": "A-${AWS::Region}"},
+                "names": ["A", "static"],
+                "limit": 5,
+                "arn": {"Fn::GetAtt": ["QueueA", "Arn"]},
+            },
+        )
+        self.assertEqual(values["ParameterB"]["names"], ["B", "static"])
+        self.assertEqual(values["ParameterB"]["limit"], 9)
+        # nothing to replace outside of the loop
+        self.assertDictEqual(values["Single"], value)
+
+    def test_empty_values_are_kept(self):
+        for value in [{}, [], {"Tags": {}, "Name": ""}]:
+            for result in self._transform(value).values():
+                self.assertEqual(result, value)
+
+    def test_null_values_are_kept(self):
+        values = self._transform(
+            {
+                "queue": {"Ref": "Name"},
+                "nothing": None,
+                "flag": True,
+                "num": 3,
+                "nested": {"nothing": None, "list": [None, {"nothing": None}]},
+            }
+        )
+        self.assertDictEqual(
+            values["ParameterA"],
+            {
+                "queue": "A",
+                "nothing": None,
+                "flag": True,
+                "num": 3,
+                "nested": {"nothing": None, "list": [None, {"nothing": None}]},
+            },
+        )
+
+    def test_nested_foreach_is_expanded(self):
+        values = self._transform(
+            {
+                "Fn::ForEach::Keys": [
+                    "Key",
+                    ["k1", "k2"],
+                    {"${Key}": {"Ref": "Name"}, "${Key}Nothing": None},
+                ]
+            }
+        )
+        self.assertDictEqual(
+            values["ParameterA"],
+            {"k1": "A", "k1Nothing": None, "k2": "A", "k2Nothing": None},
+        )
+
+    def test_null_values_are_removed_elsewhere(self):
+        cfn = Template(
+            filename="",
+            template=convert_dict(
+                {
+                    "Transform": ["AWS::LanguageExtensions"],
+                    "Resources": {
+                        "Fn::ForEach::Parameters": [
+                            "Name",
+                            ["A", "B"],
+                            {
+                                "Parameter${Name}": {
+                                    "Type": "AWS::SSM::Parameter",
+                                    "Properties": {
+                                        "Value": {"Fn::ToJsonString": {"a": None}},
+                                        "Description": None,
+                                    },
+                                },
+                            },
+                        ],
+                    },
+                }
+            ),
+            regions=["us-east-1"],
+        )
+        _, template = language_extension(cfn)
+        for name in ["ParameterA", "ParameterB"]:
+            self.assertDictEqual(
+                template["Resources"][name]["Properties"],
+                {"Value": {"Fn::ToJsonString": {"a": None}}},
+            )
+
+
 class TestTransformSubWithUnderscoreVariable(TestCase):
     def setUp(self) -> None:
         self.template_obj = convert_dict(
