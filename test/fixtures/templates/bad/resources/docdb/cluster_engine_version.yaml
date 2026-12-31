@@ -1,0 +1,21 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  UseNew:
+    Type: String
+    AllowedValues: ["true", "false"]
+Conditions:
+  IsNew: !Equals [!Ref UseNew, "true"]
+Resources:
+  Unknown:
+    Type: AWS::DocDB::DBCluster
+    Properties:
+      EngineVersion: "9.9.9"
+  # Major version only is not accepted
+  Major:
+    Type: AWS::DocDB::DBCluster
+    Properties:
+      EngineVersion: "8"
+  Condition:
+    Type: AWS::DocDB::DBCluster
+    Properties:
+      EngineVersion: !If [IsNew, "8.0.3", "2.0.0"]

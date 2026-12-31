@@ -71,6 +71,7 @@ def _run_rds_api(module, engine_versions):
         patch.object(module, "write_db_instance") as write_db_instance,
         patch.object(module, "write_db_instance_deprecated") as write_deprecated,
         patch.object(module, "write_db_instance_version_dbinstanceclass"),
+        patch.object(module, "write_docdb_cluster_engine_version"),
     ):
         module.rds_api()
 
@@ -110,6 +111,46 @@ class TestRdsEngineVersionStatus(BaseTestCase):
             },
         )
         self.assertEqual(deprecated_results, {"mysql": {"5.7.44": {}}})
+
+
+class TestDocDbEngineVersion(BaseTestCase):
+    """DocumentDB versions come from the same DescribeDBEngineVersions call."""
+
+    def test_rds_api_collects_docdb_versions(self):
+        module = _load_update_schemas_from_aws_api()
+        engine_versions = _ENGINE_VERSIONS + [
+            {"Engine": "docdb", "EngineVersion": "8.0.3", "Status": "available"},
+            {"Engine": "docdb", "EngineVersion": "5.0.0", "Status": "available"},
+        ]
+        client = _StubRdsClient(engine_versions)
+        with (
+            patch.object(module, "rds_client", client),
+            patch.object(module, "write_db_cluster"),
+            patch.object(module, "write_db_cluster_deprecated"),
+            patch.object(module, "write_db_instance") as write_db_instance,
+            patch.object(module, "write_db_instance_deprecated"),
+            patch.object(module, "write_db_instance_version_dbinstanceclass"),
+            patch.object(module, "write_docdb_cluster_engine_version") as write,
+        ):
+            module.rds_api()
+
+        write.assert_called_once_with({"8.0.3", "5.0.0"})
+        self.assertNotIn("docdb", write_db_instance.call_args.args[0])
+        self.assertNotIn(("docdb", "8.0.3"), client.orderable_calls)
+
+    def test_write_docdb_cluster_engine_version_adds_major_minor(self):
+        module = _load_update_schemas_from_aws_api()
+        with patch.object(module, "write_output") as write_output:
+            module.write_docdb_cluster_engine_version({"8.0.3", "8.0.0", "5.0.2"})
+
+        resource, filename, schema = write_output.call_args.args
+        self.assertEqual(
+            (resource, filename), ("aws_docdb_dbcluster", "engine_version")
+        )
+        self.assertEqual(
+            schema["then"]["properties"]["EngineVersion"]["enum"],
+            ["5.0", "5.0.2", "8.0", "8.0.0", "8.0.3"],
+        )
 
 
 class _NeptuneOrderablePaginator:

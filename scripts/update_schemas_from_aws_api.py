@@ -447,10 +447,30 @@ def write_elasticache_engines(results):
     write_output("aws_elasticache_cachecluster", "engine_version", schema)
 
 
+def write_docdb_cluster_engine_version(engine_versions):
+    # DocumentDB accepts major.minor (8.0) and picks a release under it
+    versions = set(engine_versions)
+    versions.update(".".join(v.split(".")[0:2]) for v in engine_versions)
+
+    # An empty string deploys with the default version
+    schema = {
+        "if": {
+            "properties": {
+                "EngineVersion": {"type": ["string", "number"], "minLength": 1}
+            },
+            "required": ["EngineVersion"],
+        },
+        "then": {"properties": {"EngineVersion": {"enum": sorted(versions)}}},
+    }
+
+    write_output("aws_docdb_dbcluster", "engine_version", schema)
+
+
 def rds_api():
     results = {}
     deprecated_results = {}
     available_results = {}
+    docdb_versions = set()
 
     # Get all versions including deprecated ones
     for page in rds_client.get_paginator("describe_db_engine_versions").paginate(
@@ -458,6 +478,9 @@ def rds_api():
     ):
         for version in page.get("DBEngineVersions"):
             engine = version.get("Engine")
+            if engine == "docdb":
+                docdb_versions.add(version.get("EngineVersion"))
+                continue
             if engine not in _ENGINE_SUPPORTED:
                 continue
             engine_version = version.get("EngineVersion")
@@ -478,6 +501,8 @@ def rds_api():
                     available_results[engine] = {}
                 available_results[engine][engine_version] = {}
 
+    if docdb_versions:
+        write_docdb_cluster_engine_version(docdb_versions)
     write_db_cluster(results)
     write_db_cluster_deprecated(deprecated_results, available_results)
     write_db_instance(results)
