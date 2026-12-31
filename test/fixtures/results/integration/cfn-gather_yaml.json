@@ -534,7 +534,7 @@
     },
     {
         "Filename": "test/fixtures/templates/integration/cfn-gather.yaml",
-        "Id": "0a4fe64a-1a45-67ca-c1ab-49c8ece73533",
+        "Id": "d45e8691-39c1-266d-eab9-89d3f5aadd0e",
         "Level": "Error",
         "Location": {
             "End": {
@@ -552,10 +552,10 @@
                 "LineNumber": 114
             }
         },
-        "Message": "10 is greater than the maximum of 0 when the event source is an SQS FIFO queue",
+        "Message": "10 is greater than the maximum of 0 when the event source is an SQS FIFO queue and ProvisionedPollerConfig is not set",
         "ParentId": null,
         "Rule": {
-            "Description": "When an EventSourceMapping references a FIFO SQS queue, MaximumBatchingWindowInSeconds must be omitted or 0. Lambda rejects the mapping with 'Batching window is not supported for FIFO queues'.",
+            "Description": "When an EventSourceMapping references a FIFO SQS queue, MaximumBatchingWindowInSeconds must be omitted or 0, unless ProvisionedPollerConfig is set (provisioned mode). Lambda rejects the mapping with 'Batching window is not supported for FIFO queues'.",
             "Id": "E3729",
             "ShortDescription": "Validate SQS FIFO queue EventSourceMapping has no batching window",
             "Source": "https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html"
@@ -753,35 +753,6 @@
             "Id": "E3707",
             "ShortDescription": "Validate RDS DBInstance Engine matches DBCluster Engine",
             "Source": "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-rds-dbinstance.html"
-        }
-    },
-    {
-        "Filename": "test/fixtures/templates/integration/cfn-gather.yaml",
-        "Id": "ce8d901d-2dd9-4bd1-9d5c-2a527f8370ad",
-        "Level": "Error",
-        "Location": {
-            "End": {
-                "ColumnNumber": 37,
-                "LineNumber": 135
-            },
-            "Path": [
-                "Resources",
-                "FifoProvisionedMapping",
-                "Properties",
-                "MaximumBatchingWindowInSeconds"
-            ],
-            "Start": {
-                "ColumnNumber": 7,
-                "LineNumber": 135
-            }
-        },
-        "Message": "5 is greater than the maximum of 0 when the event source is an SQS FIFO queue",
-        "ParentId": null,
-        "Rule": {
-            "Description": "When an EventSourceMapping references a FIFO SQS queue, MaximumBatchingWindowInSeconds must be omitted or 0. Lambda rejects the mapping with 'Batching window is not supported for FIFO queues'.",
-            "Id": "E3729",
-            "ShortDescription": "Validate SQS FIFO queue EventSourceMapping has no batching window",
-            "Source": "https://docs.aws.amazon.com/lambda/latest/dg/with-sqs.html"
         }
     },
     {

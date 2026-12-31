@@ -7,6 +7,9 @@
       "properties": {
        "MaximumBatchingWindowInSeconds": {
         "path": "/MaximumBatchingWindowInSeconds"
+       },
+       "ProvisionedPollerConfig": {
+        "path": "/ProvisionedPollerConfig"
        }
       }
      },
@@ -26,6 +29,13 @@
     "schema": {
      "if": {
       "properties": {
+       "local": {
+        "not": {
+         "required": [
+          "ProvisionedPollerConfig"
+         ]
+        }
+       },
        "queue": {
         "properties": {
          "FifoQueue": {
@@ -57,6 +67,11 @@
   },
   {
    "if": {
+    "not": {
+     "required": [
+      "ProvisionedPollerConfig"
+     ]
+    },
     "properties": {
      "EventSourceArn": {
       "pattern": "^arn:aws[a-zA-Z-]*:sqs:[^:]*:[^:]*:.+\\.fifo$",
