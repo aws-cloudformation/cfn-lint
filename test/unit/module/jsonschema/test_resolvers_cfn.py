@@ -180,6 +180,11 @@ def test_sub_escaped_literals(instance, expected):
             [],
         ),
         (
+            "Invalid Split with an empty delimiter",
+            {"Fn::Split": ["", "abc"]},
+            [],
+        ),
+        (
             "Invalid GetAZs with an invalid type ",
             {"Fn::GetAZs": {"a": "b"}},
             [],
