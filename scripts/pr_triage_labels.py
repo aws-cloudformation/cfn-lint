@@ -20,12 +20,10 @@ maintainer's latest APPROVED or CHANGES_REQUESTED review:
 
 "Responded since" means, after that review: the author pushed, force-pushed,
 commented, reviewed or reopened the PR, or anyone removed
-``response-requested`` or added ``needs-triage``. The label events cover
-comment-driven swaps made by the workflow's issue_comment job, and they keep
+``response-requested`` or added ``needs-triage``. The label events cover pushes
+whose commit date is older than the review or whose commit email has no GitHub
+account (the workflow's push job already swapped the labels), and they keep
 manual label edits from being undone.
-shortcut: a plain push whose commits carry an old commit date or an email with
-no GitHub account is not seen as a response (there is no push-event job, as
-pull_request_target is blocked by default); remove response-requested by hand.
 * No such review (none, or only COMMENTED ones): ``needs-triage`` on, unless
   the PR is a draft. This also backfills PRs opened before this workflow.
 
