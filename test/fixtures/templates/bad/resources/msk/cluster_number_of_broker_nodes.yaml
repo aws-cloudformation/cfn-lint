@@ -1,0 +1,16 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Resources:
+  Cluster:
+    Type: AWS::MSK::Cluster
+    Properties:
+      ClusterName: example
+      KafkaVersion: "3.6.0"
+      NumberOfBrokerNodes: 4
+      BrokerNodeGroupInfo:
+        ClientSubnets:
+          - subnet-11111111111111111
+          - subnet-22222222222222222
+          - subnet-33333333333333333
+        InstanceType: kafka.m5.large
+        SecurityGroups:
+          - sg-11111111111111111
