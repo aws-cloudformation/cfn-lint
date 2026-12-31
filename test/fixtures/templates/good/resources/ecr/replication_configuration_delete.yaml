@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  EnableDeleteReplication:
+    Type: String
+    AllowedValues:
+      - "true"
+      - "false"
+    Default: "true"
+Conditions:
+  EnableDeletes: !Equals [!Ref AWS::Region, us-east-1]
+Resources:
+  # Issue 5098 repro: DeleteReplication on a replication rule
+  ReplicationConfiguration:
+    Type: AWS::ECR::ReplicationConfiguration
+    Properties:
+      ReplicationConfiguration:
+        Rules:
+          - DeleteReplication:
+              Enabled: true
+            Destinations:
+              - Region: us-east-1
+                RegistryId: !Ref AWS::AccountId
+  DeleteReplicationDisabled:
+    Type: AWS::ECR::ReplicationConfiguration
+    Properties:
+      ReplicationConfiguration:
+        Rules:
+          - DeleteReplication:
+              Enabled: false
+            Destinations:
+              - Region: us-west-2
+                RegistryId: "123456789012"
+  DeleteReplicationOmitted:
+    Type: AWS::ECR::ReplicationConfiguration
+    Properties:
+      ReplicationConfiguration:
+        Rules:
+          - Destinations:
+              - Region: eu-west-1
+                RegistryId: "123456789012"
+  DeleteReplicationEnabledRef:
+    Type: AWS::ECR::ReplicationConfiguration
+    Properties:
+      ReplicationConfiguration:
+        Rules:
+          - DeleteReplication:
+              Enabled: !Ref EnableDeleteReplication
+            Destinations:
+              - Region: us-east-2
+                RegistryId: !Ref AWS::AccountId
+  DeleteReplicationEnabledIf:
+    Type: AWS::ECR::ReplicationConfiguration
+    Properties:
+      ReplicationConfiguration:
+        Rules:
+          - DeleteReplication:
+              Enabled: !If [EnableDeletes, true, false]
+            Destinations:
+              - Region: ap-southeast-1
+                RegistryId: !Ref AWS::AccountId
+            RepositoryFilters:
+              - Filter: prod
+                FilterType: PREFIX_MATCH
