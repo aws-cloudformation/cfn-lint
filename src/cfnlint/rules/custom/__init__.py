@@ -47,6 +47,26 @@ def make_rule(line, lineNumber):
         rule_id = lineNumber + 9000
         line = line.split(" ", 3)
         error_level = "E"
+        if len(line) >= 3 and line[2] == "LIST_CONTAINS":
+            # Decode the object first: WARN and ERROR can occur in JSON strings.
+            argument = line[3].lstrip() if len(line) == 4 else ""
+            try:
+                value, end = json.JSONDecoder().raw_decode(argument)
+            except ValueError:
+                value, end = None, 0
+            level_match = _LEVEL.match(argument, end)
+            if not isinstance(value, dict) or (end < len(argument) and not level_match):
+                return cfnlint.rules.custom.Operators.CreateInvalidRule(
+                    "E" + str(rule_id), line[2], "LIST_CONTAINS requires a JSON object"
+                )
+            error_message = None
+            if level_match:
+                error_level = "W" if level_match.group("level") == "WARN" else "E"
+                error_message = (level_match.group("message") or "").strip().strip('"')
+            return cfnlint.rules.custom.Operators.CreateListContainsRule(
+                error_level + str(rule_id), line[0], line[1], value, error_message
+            )
+
         if len(line) == 4:
             resourceType = line[0]
             prop = line[1]
