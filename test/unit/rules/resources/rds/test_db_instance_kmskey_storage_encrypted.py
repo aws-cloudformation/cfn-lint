@@ -87,6 +87,47 @@ def rule():
                 ),
             ],
         ),
+        (
+            {
+                "Engine": "postgres",
+                "KmsKeyId": "arn:aws:kms:us-east-1:123456789012:key/1234",
+                "SourceDBInstanceIdentifier": "my-source-db",
+            },
+            [],
+        ),
+        (
+            {
+                "Engine": "postgres",
+                "KmsKeyId": "arn:aws:kms:us-east-1:123456789012:key/1234",
+                "SourceDbiResourceId": "db-ABCDEFGHIJKLMNOP",
+            },
+            [],
+        ),
+        (
+            {
+                "Engine": "postgres",
+                "KmsKeyId": "arn:aws:kms:us-east-1:123456789012:key/1234",
+                "StorageEncrypted": True,
+                "SourceDBInstanceIdentifier": "my-source-db",
+            },
+            [],
+        ),
+        (
+            # RDS accepts engine names regardless of case
+            {
+                "Engine": "Custom-Oracle-EE",
+                "KmsKeyId": "arn:aws:kms:us-east-1:123456789012:key/1234",
+            },
+            [],
+        ),
+        (
+            [],
+            [],
+        ),
+        (
+            {"Engine": {"Ref": "Engine"}, "KmsKeyId": "alias/example"},
+            [],
+        ),
     ],
 )
 def test_validate(instance, expected, rule, validator):

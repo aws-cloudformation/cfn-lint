@@ -24,6 +24,16 @@ class Document(CfnLintJsonSchema):
     source_url = "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_elements.html"
     tags = ["properties", "ssm", "document"]
 
+    # Document types whose Content is not an SSM document, so the
+    # Automation document schema does not apply to them. AppConfig
+    # types hold configuration data or a JSON Schema, and ChangeCalendar
+    # documents hold iCalendar text.
+    _EXCLUDED_DOCUMENT_TYPES = (
+        "ApplicationConfiguration",
+        "ApplicationConfigurationSchema",
+        "ChangeCalendar",
+    )
+
     def __init__(self):
         super().__init__(
             ["Resources/AWS::SSM::Document/Properties/Content"],
@@ -50,6 +60,19 @@ class Document(CfnLintJsonSchema):
         # First time child rules are configured against the rule
         # so we can run this now
 
+        # An excluded DocumentType makes the Automation schema inapplicable
+        for document_type, _ in validator.cfn.get_cfn_path(
+            [
+                "Resources",
+                str(validator.context.path.path[1]),
+                "Properties",
+                "DocumentType",
+            ],
+            validator.context,
+        ):
+            if document_type in self._EXCLUDED_DOCUMENT_TYPES:
+                return
+
         if validator.is_type(instance, "string"):
             ssm_validator = validator.evolve(
                 context=validator.context.evolve(
@@ -60,7 +83,8 @@ class Document(CfnLintJsonSchema):
                 schema=self.schema,
             )
 
-            instance, errs = decode_str(instance)
+            # The C YAML loader rejects str subclasses, so flatten the str_node
+            instance, errs = decode_str(str(instance))
             if errs:
                 yield ValidationError(
                     f"Document is not valid ({errs[0].message!r})",

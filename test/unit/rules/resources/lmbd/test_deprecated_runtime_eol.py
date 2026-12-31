@@ -43,8 +43,8 @@ def rule():
                 ValidationError(
                     "Runtime 'python3.7' was deprecated on "
                     "'2023-12-04'. Creation was disabled on "
-                    "'2024-01-09' and update on '2027-03-03'. "
-                    "Please consider updating to 'python3.14'",
+                    "'2024-01-09' and update on '2027-08-31'. "
+                    "Please consider updating to 'python3.15'",
                 )
             ],
         ),
@@ -60,6 +60,40 @@ def rule():
             datetime(2016, 10, 31),
             [],
         ),
+        (
+            "nodejs26.x",
+            datetime(2029, 4, 29),
+            [],
+        ),
+        (
+            "nodejs26.x",
+            datetime(2029, 4, 30),
+            [
+                ValidationError(
+                    "Runtime 'nodejs26.x' was deprecated on "
+                    "'2029-04-30'. Creation was disabled on "
+                    "'2029-06-01' and update on '2029-07-01'. "
+                    "Please consider updating to None",
+                )
+            ],
+        ),
+        (
+            "python3.15",
+            datetime(2029, 6, 29),
+            [],
+        ),
+        (
+            "python3.15",
+            datetime(2029, 6, 30),
+            [
+                ValidationError(
+                    "Runtime 'python3.15' was deprecated on "
+                    "'2029-06-30'. Creation was disabled on "
+                    "'2029-07-31' and update on '2029-08-31'. "
+                    "Please consider updating to None",
+                )
+            ],
+        ),
     ],
 )
 def test_lambda_runtime(instance, date, expected, rule, validator):
@@ -67,4 +101,86 @@ def test_lambda_runtime(instance, date, expected, rule, validator):
         mock_dt.today.return_value = date
         mock_dt.strptime = datetime.strptime
         errs = list(rule.validate(validator, "LambdaRuntime", instance, {}))
+    assert errs == expected, f"Expected {expected} got {errs}"
+
+
+@pytest.mark.parametrize(
+    "runtime_data,date,expected",
+    [
+        (
+            # blocking not scheduled, before deprecation
+            {
+                "create-block": None,
+                "deprecated": "2026-11-10",
+                "successor": "foo2",
+                "update-block": None,
+            },
+            datetime(2026, 11, 9),
+            [],
+        ),
+        (
+            # blocking not scheduled, on the deprecation date
+            {
+                "create-block": None,
+                "deprecated": "2026-11-10",
+                "successor": "foo2",
+                "update-block": None,
+            },
+            datetime(2026, 11, 10),
+            [
+                ValidationError(
+                    "Runtime 'foo1' was deprecated on '2026-11-10'. "
+                    "Creation and update blocking are not yet scheduled. "
+                    "Please consider updating to 'foo2'",
+                )
+            ],
+        ),
+        (
+            # update blocking not scheduled, creation already blocked
+            {
+                "create-block": "2026-11-20",
+                "deprecated": "2026-11-10",
+                "successor": "foo2",
+                "update-block": None,
+            },
+            datetime(2026, 11, 20),
+            [],
+        ),
+        (
+            # creation blocking not scheduled, update already blocked
+            {
+                "create-block": None,
+                "deprecated": "2026-11-10",
+                "successor": "foo2",
+                "update-block": "2026-11-20",
+            },
+            datetime(2026, 11, 20),
+            [],
+        ),
+        (
+            # creation blocking not scheduled, update blocking pending
+            {
+                "create-block": None,
+                "deprecated": "2026-11-10",
+                "successor": "foo2",
+                "update-block": "2026-11-20",
+            },
+            datetime(2026, 11, 19),
+            [
+                ValidationError(
+                    "Runtime 'foo1' was deprecated on '2026-11-10'. "
+                    "Creation blocking is not yet scheduled and update was "
+                    "disabled on '2026-11-20'. "
+                    "Please consider updating to 'foo2'",
+                )
+            ],
+        ),
+    ],
+)
+def test_lambda_runtime_unscheduled(runtime_data, date, expected, rule, validator):
+    with patch("cfnlint.rules.resources.lmbd.DeprecatedRuntimeEol.datetime") as mock_dt:
+        mock_dt.today.return_value = date
+        mock_dt.strptime = datetime.strptime
+        with patch.dict(rule.deprecated_runtimes, {"foo1": runtime_data}):
+            errs = list(rule.validate(validator, "LambdaRuntime", "foo1", {}))
     assert errs == expected, f"Expected {expected} got {errs}"

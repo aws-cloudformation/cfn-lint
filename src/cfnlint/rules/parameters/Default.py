@@ -3,12 +3,59 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
+from decimal import Decimal, InvalidOperation
+from typing import Any, Optional
+
 import regex as re
 
 from cfnlint._typing import RuleMatches
 from cfnlint.helpers import VALID_PARAMETER_TYPES_LIST
 from cfnlint.rules import CloudFormationLintRule, RuleMatch
 from cfnlint.template import Template
+
+
+def _to_parameter_string(value: Any) -> str:
+    """
+    Convert a scalar the way CloudFormation does before checking a
+    parameter Default (booleans become lowercase ``true``/``false``)
+    """
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    return str(value)
+
+
+def _to_number(value: Any) -> Optional[Decimal]:
+    """
+    Parse a scalar as a number the way CloudFormation reads it, so a
+    quoted ``"5"`` (the normal JSON form) and a float compare the same
+    as an int. Booleans and non-numeric values return None: they are
+    not numbers, and other rules report them.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float, Decimal)):
+        text = str(value)
+    elif isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+    else:
+        return None
+    try:
+        number = Decimal(text)
+    except InvalidOperation:
+        return None
+    if not number.is_finite():
+        return None
+    return number
+
+
+def _to_length(value: Any) -> Optional[int]:
+    """Parse a MinLength/MaxLength bound, quoted or not, as an int"""
+    number = _to_number(value)
+    if number is None or number != number.to_integral_value():
+        return None
+    return int(number)
 
 
 class Default(CloudFormationLintRule):
@@ -29,7 +76,7 @@ class Default(CloudFormationLintRule):
         """
         message = "Default should be allowed by AllowedPattern"
         try:
-            if not re.match(allowed_pattern, str(allowed_value)):
+            if not re.match(allowed_pattern, _to_parameter_string(allowed_value)):
                 return [RuleMatch(path, message)]
         except re.error as ex:
             self.logger.debug(
@@ -44,9 +91,10 @@ class Default(CloudFormationLintRule):
         """
         message = "Default should be equal to or higher than MinValue"
 
-        if isinstance(allowed_value, int) and isinstance(min_value, int):
-            if allowed_value < min_value:
-                return [RuleMatch(path, message)]
+        value = _to_number(allowed_value)
+        minimum = _to_number(min_value)
+        if value is not None and minimum is not None and value < minimum:
+            return [RuleMatch(path, message)]
 
         return []
 
@@ -56,9 +104,10 @@ class Default(CloudFormationLintRule):
         """
         message = "Default should be less than or equal to MaxValue"
 
-        if isinstance(allowed_value, int) and isinstance(max_value, int):
-            if allowed_value > max_value:
-                return [RuleMatch(path, message)]
+        value = _to_number(allowed_value)
+        maximum = _to_number(max_value)
+        if value is not None and maximum is not None and value > maximum:
+            return [RuleMatch(path, message)]
 
         return []
 
@@ -68,7 +117,9 @@ class Default(CloudFormationLintRule):
         """
         message = "Default should be a value within AllowedValues"
 
-        if allowed_value not in allowed_values:
+        if _to_parameter_string(allowed_value) not in [
+            _to_parameter_string(value) for value in allowed_values
+        ]:
             return [RuleMatch(path, message)]
 
         return []
@@ -79,10 +130,10 @@ class Default(CloudFormationLintRule):
         """
         message = "Default should have a length above or equal to MinLength"
 
-        value = allowed_value if isinstance(allowed_value, str) else str(allowed_value)
-        if isinstance(min_length, int):
-            if len(value) < min_length:
-                return [RuleMatch(path, message)]
+        value = _to_parameter_string(allowed_value)
+        minimum = _to_length(min_length)
+        if minimum is not None and len(value) < minimum:
+            return [RuleMatch(path, message)]
 
         return []
 
@@ -92,10 +143,10 @@ class Default(CloudFormationLintRule):
         """
         message = "Default should have a length below or equal to MaxLength"
 
-        value = allowed_value if isinstance(allowed_value, str) else str(allowed_value)
-        if isinstance(max_length, int):
-            if len(value) > max_length:
-                return [RuleMatch(path, message)]
+        value = _to_parameter_string(allowed_value)
+        maximum = _to_length(max_length)
+        if maximum is not None and len(value) > maximum:
+            return [RuleMatch(path, message)]
 
         return []
 
@@ -105,18 +156,18 @@ class Default(CloudFormationLintRule):
         if default_value is not None:
             path = ["Parameters", paramname, "Default"]
             allowed_pattern = paramvalue.get("AllowedPattern")
-            if allowed_pattern:
+            if allowed_pattern and isinstance(allowed_pattern, str):
                 matches.extend(
                     self.check_allowed_pattern(default_value, allowed_pattern, path)
                 )
             min_value = paramvalue.get("MinValue")
-            if min_value:
+            if min_value is not None:
                 matches.extend(self.check_min_value(default_value, min_value, path))
             max_value = paramvalue.get("MaxValue")
             if max_value is not None:
                 matches.extend(self.check_max_value(default_value, max_value, path))
             allowed_values = paramvalue.get("AllowedValues")
-            if allowed_values:
+            if allowed_values and isinstance(allowed_values, list):
                 matches.extend(
                     self.check_allowed_values(default_value, allowed_values, path)
                 )
@@ -140,7 +191,7 @@ class Default(CloudFormationLintRule):
             default_value = paramvalue.get("Default")
             if default_value is not None and self.is_list(paramvalue):
                 comma_delimited_default_values = [
-                    x.strip() for x in str(default_value).split(",")
+                    x.strip() for x in _to_parameter_string(default_value).split(",")
                 ]
                 for value in comma_delimited_default_values:
                     param_cdl_matches.extend(

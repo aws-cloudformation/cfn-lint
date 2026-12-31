@@ -16,6 +16,7 @@ from cfnlint.config import ConfigMixIn, configure_logging
 from cfnlint.exceptions import (
     CfnLintExitException,
     ConfigFileError,
+    TemplatesNotFoundError,
     UnexpectedRuleException,
 )
 from cfnlint.rules import Match, Rules
@@ -104,10 +105,12 @@ class Runner:
         self.formatter = get_formatter(self.config)
         self.rules: Rules = Rules()
         self._get_rules()
+        # recorded, not reported, so a library caller isn't exited mid-construction
+        self._templates_error: str | None = None
         try:
             self.config.templates
         except ValueError as e:
-            self._cli_output([Match(str(e), ConfigError(), None)])
+            self._templates_error = str(e)
         # load registry schemas before patching
         if self.config.registry_schemas:
             for path in self.config.registry_schemas:
@@ -158,12 +161,11 @@ class Runner:
         formatter = get_formatter(self.config)
         matches.sort(key=lambda x: (x.filename, x.linenumber, x.rule.id))
         output = formatter.print_matches(matches, self.rules, config=self.config)
-        if output:
-            if self.config.output_file:
-                with open(self.config.output_file, "w") as output_file:
-                    output_file.write(output)
-            else:
-                print(output)
+        if self.config.output_file:
+            with open(self.config.output_file, "w", encoding="utf-8") as output_file:
+                output_file.write(output or "")
+        elif output:
+            print(output)
 
         self._exit(matches)
 
@@ -219,8 +221,11 @@ class Runner:
             Match: The matches found by running the rules against the template.
 
         Raises:
-            None: This function does not raise any exceptions.
+            TemplatesNotFoundError: If the configured templates match no files.
         """
+
+        if self._templates_error:
+            raise TemplatesNotFoundError(self._templates_error)
 
         if (
             not sys.stdin.isatty()
@@ -240,12 +245,18 @@ class Runner:
             return
 
         if self.config.parameter_files:
+            linted = False
             for parameter_config, matches in expand_parameter_files(self.config):
                 if not parameter_config:
                     yield from matches
                     continue
 
+                linted = True
                 yield from run_template_by_file_paths(parameter_config, self.rules)
+
+            # without a usable parameter file, still lint the templates
+            if linted:
+                return
 
         yield from run_template_by_file_paths(self.config, self.rules)
 
@@ -265,6 +276,9 @@ class Runner:
         Raises:
             None: This function does not raise any exceptions.
         """
+        if self._templates_error:
+            self._cli_output([Match(self._templates_error, ConfigError(), None)])
+
         # Add our logging configuration when running CLI
         configure_logging(self.config.debug, self.config.info)
 
@@ -351,7 +365,11 @@ def main() -> None:
     except Exception as e:
         print(e)
         sys.exit(1)
-    runner = Runner(config)
+    try:
+        runner = Runner(config)
+    except CfnLintExitException as e:
+        LOGGER.error(str(e))
+        sys.exit(e.exit_code)
     runner.cli()
 
 

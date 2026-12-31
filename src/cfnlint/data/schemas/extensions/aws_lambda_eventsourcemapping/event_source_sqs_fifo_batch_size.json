@@ -5,6 +5,9 @@
     "properties": {
      "BatchSize": {
       "path": "/BatchSize"
+     },
+     "ProvisionedPollerConfig": {
+      "path": "/ProvisionedPollerConfig"
      }
     }
    },
@@ -42,9 +45,23 @@
    "then": {
     "properties": {
      "local": {
-      "properties": {
-       "BatchSize": {
-        "maximum": 10
+      "else": {
+       "properties": {
+        "BatchSize": {
+         "maximum": 10
+        }
+       }
+      },
+      "if": {
+       "required": [
+        "ProvisionedPollerConfig"
+       ]
+      },
+      "then": {
+       "properties": {
+        "BatchSize": {
+         "maximum": 10000
+        }
        }
       }
      }

@@ -30,6 +30,8 @@ class AttributeMismatch(CloudFormationLintRule):
             return keys
 
         for properties in key_schemas_sets:
+            if not isinstance(properties, dict):
+                continue
             attribute_name = properties.get("AttributeName")
             if not isinstance(attribute_name, str):
                 continue
@@ -50,6 +52,21 @@ class AttributeMismatch(CloudFormationLintRule):
 
         return keys
 
+    def _get_vector_index_attributes(self, vector_indexes):
+        """Get the attributes a vector index declares in its SearchSchema"""
+        keys = set()
+
+        if not isinstance(vector_indexes, list):
+            return keys
+
+        for index in vector_indexes:
+            if isinstance(index, dict):
+                keys = keys.union(
+                    self._get_key_schema_attributes(index.get("SearchSchema", []))
+                )
+
+        return keys
+
     def check_property_set(self, property_set, path):
         """Check a property set"""
         matches = []
@@ -59,9 +76,18 @@ class AttributeMismatch(CloudFormationLintRule):
         key_schema = properties.get("KeySchema", [])
         gsi = properties.get("GlobalSecondaryIndexes", [])
         lsi = properties.get("LocalSecondaryIndexes", [])
+        vector_indexes = properties.get("VectorIndexes", [])
 
         if not all(
-            isinstance(p, list) for p in [attribute_definitions, key_schema, gsi, lsi]
+            isinstance(p, list)
+            for p in [attribute_definitions, key_schema, gsi, lsi, vector_indexes]
+        ):
+            return matches
+
+        # other rules report the wrong type
+        if not all(
+            isinstance(item, dict)
+            for item in [*attribute_definitions, *key_schema, *gsi, *lsi]
         ):
             return matches
 
@@ -79,6 +105,7 @@ class AttributeMismatch(CloudFormationLintRule):
         keys = keys.union(self._get_key_schema_attributes(key_schema))
         keys = keys.union(self._get_attribute_secondary(gsi))
         keys = keys.union(self._get_attribute_secondary(lsi))
+        keys = keys.union(self._get_vector_index_attributes(vector_indexes))
 
         if attributes != keys:
             message = (
@@ -109,6 +136,7 @@ class AttributeMismatch(CloudFormationLintRule):
                 "KeySchema",
                 "GlobalSecondaryIndexes",
                 "LocalSecondaryIndexes",
+                "VectorIndexes",
             ],
         )
         for property_set in property_sets:

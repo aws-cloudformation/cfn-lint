@@ -115,9 +115,65 @@
       }
      ]
     },
+    "AutoPublishAliasAllProperties": {
+     "type": "boolean"
+    },
     "CapacityProviderConfig": {},
-    "CodeUri": {
+    "CodeSigningConfigArn": {
      "type": "string"
+    },
+    "CodeUri": {
+     "anyOf": [
+      {
+       "type": "string"
+      },
+      {
+       "additionalProperties": false,
+       "properties": {
+        "Bucket": {
+         "anyOf": [
+          {
+           "type": "object"
+          },
+          {
+           "type": "string"
+          }
+         ]
+        },
+        "Key": {
+         "anyOf": [
+          {
+           "type": "object"
+          },
+          {
+           "type": "string"
+          }
+         ]
+        },
+        "StorageMode": {
+         "anyOf": [
+          {
+           "type": "object"
+          },
+          {
+           "type": "string"
+          }
+         ]
+        },
+        "Version": {
+         "anyOf": [
+          {
+           "type": "object"
+          },
+          {
+           "type": "string"
+          }
+         ]
+        }
+       },
+       "type": "object"
+      }
+     ]
     },
     "DeadLetterQueue": {
      "type": "object"
@@ -128,6 +184,25 @@
     "Environment": {},
     "EphemeralStorage": {},
     "EventInvokeConfig": {},
+    "FileSystemConfigs": {
+     "items": {
+      "additionalProperties": false,
+      "properties": {
+       "Arn": {
+        "type": "string"
+       },
+       "LocalMountPath": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "Arn",
+       "LocalMountPath"
+      ],
+      "type": "object"
+     },
+     "type": "array"
+    },
     "FunctionScalingConfig": {},
     "Handler": {
      "type": "string"
