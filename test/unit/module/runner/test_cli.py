@@ -351,6 +351,35 @@ class TestCli(BaseTestCase):
             with open(output, encoding="utf-8") as f:
                 self.assertIn("'\u4e2d\u6587\U0001f680' does not match", f.read())
 
+    def test_output_file_created_when_no_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "output.txt")
+            config = ConfigMixIn(["--output-file", output])
+            runner = Runner(config)
+
+            with self.assertRaises(SystemExit) as e:
+                runner._cli_output([])
+
+            self.assertEqual(e.exception.code, 0)
+            self.assertTrue(os.path.exists(output))
+            with open(output, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "")
+
+    def test_output_file_truncated_when_no_matches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "output.txt")
+            with open(output, "w", encoding="utf-8") as f:
+                f.write("stale output\n")
+            config = ConfigMixIn(["--output-file", output])
+            runner = Runner(config)
+
+            with self.assertRaises(SystemExit) as e:
+                runner._cli_output([])
+
+            self.assertEqual(e.exception.code, 0)
+            with open(output, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "")
+
 
 class TestMainOverrideSpec(BaseTestCase):
     """main() turns a bad override spec into an exit code, not a traceback"""
@@ -419,6 +448,22 @@ class TestRunnerTemplatesNotFound(BaseTestCase):
         self.assertEqual(
             report[0]["Message"], f"{self.glob} could not be processed by glob.glob"
         )
+
+    def test_cli_pretty_exits_two_with_a_formatted_match(self):
+        # The pretty footer re-reads config.templates, which raises again
+        # for an unresolvable glob. That must not turn the E0003 report
+        # into an uncaught traceback (see issue #4967).
+        runner = Runner(ConfigMixIn(["--template", self.glob, "--format", "pretty"]))
+
+        with patch("sys.stdout", new_callable=StringIO) as mock_stdout:
+            with self.assertRaises(SystemExit) as e:
+                runner.cli()
+
+        self.assertEqual(e.exception.code, 2)
+        output = mock_stdout.getvalue()
+        self.assertIn("E0003", output)
+        self.assertIn(f"{self.glob} could not be processed by glob.glob", output)
+        self.assertIn("Cfn-lint scanned 0 templates", output)
 
     def test_cli_honors_non_zero_exit_code_none(self):
         runner = Runner(

@@ -296,7 +296,9 @@ LIMITS: dict[str, Any] = {
         "value": 4096,  # in bytes
     },
     "Resources": {"number": 500, "name": 255},  # in characters
-    "template": {"body": 1000000},  # in bytes  # in bytes
+    # in bytes. "body" is the limit for a template read from S3, "inline_body"
+    # for a template passed in the TemplateBody request parameter
+    "template": {"body": 1000000, "inline_body": 51200},
     "threshold": 0.9,  # for rules about approaching the other limit values
 }
 
@@ -688,6 +690,19 @@ def is_custom_resource(resource_type):
         resource_type == "AWS::CloudFormation::CustomResource"
         or resource_type.startswith("Custom::")
     )
+
+
+def lowercase_engine(instance: Any) -> Any:
+    """
+    Return the properties with a string Engine in lowercase.
+
+    RDS and ElastiCache accept engine names regardless of case. This returns a
+    copy because the instance is the template itself, and changing it would make
+    the result of other rules depend on the order the rules are loaded in.
+    """
+    if isinstance(instance, dict) and isinstance(instance.get("Engine"), str):
+        return {**instance, "Engine": instance["Engine"].lower()}
+    return instance
 
 
 def bool_compare(first, second):
