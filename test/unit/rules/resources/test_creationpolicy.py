@@ -133,7 +133,23 @@ def template():
             "Valid instance",
             {"ResourceSignal": {"Timeout": "PT15M", "Count": "5"}},
             {
-                "path": deque(["Resources", "MyWaitCondition", "CreationPolicy"]),
+                "path": deque(["Resources", "MyInstance", "CreationPolicy"]),
+            },
+            [],
+        ),
+        (
+            "Valid instance without a count",
+            {"ResourceSignal": {"Timeout": "PT15M"}},
+            {
+                "path": deque(["Resources", "MyInstance", "CreationPolicy"]),
+            },
+            [],
+        ),
+        (
+            "Valid instance with a function",
+            {"ResourceSignal": {"Count": {"Ref": "AWS::NoValue"}}},
+            {
+                "path": deque(["Resources", "MyInstance", "CreationPolicy"]),
             },
             [],
         ),
@@ -153,12 +169,39 @@ def template():
             ],
         ),
         (
-            "Invalid Instance",
-            {"Foo": {"Bar"}},
+            "Invalid instance with an unknown property",
+            {"ResourceSignals": {"Count": 1}},
             {
                 "path": deque(["Resources", "MyInstance", "CreationPolicy"]),
             },
-            [],
+            [
+                ValidationError(
+                    "Additional properties are not allowed ('ResourceSignals' "
+                    "was unexpected. Did you mean 'ResourceSignal'?)",
+                    rule=CreationPolicy(),
+                    path=deque(["ResourceSignals"]),
+                    schema_path=deque(["additionalProperties"]),
+                    validator="additionalProperties",
+                )
+            ],
+        ),
+        (
+            "Invalid instance with a bad count",
+            {"ResourceSignal": {"Timeout": "PT15M", "Count": "five"}},
+            {
+                "path": deque(["Resources", "MyInstance", "CreationPolicy"]),
+            },
+            [
+                ValidationError(
+                    "'five' is not of type 'integer'",
+                    rule=CreationPolicy(),
+                    path=deque(["ResourceSignal", "Count"]),
+                    schema_path=deque(
+                        ["properties", "ResourceSignal", "properties", "Count", "type"]
+                    ),
+                    validator="type",
+                )
+            ],
         ),
         (
             "Wait condition ignored on wrong type",
