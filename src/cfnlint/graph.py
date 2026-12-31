@@ -11,12 +11,27 @@ import json
 import logging
 import warnings
 from copy import deepcopy
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import networkx
 import regex as re
 
+from cfnlint._graph import MultiDiGraph, NoCycleError
+
+if TYPE_CHECKING:
+    import networkx
+
 LOGGER = logging.getLogger("cfnlint.graph")
+
+
+def _import_networkx():
+    try:
+        import networkx
+    except ImportError as e:
+        raise ImportError(
+            "Drawing the graph requires networkx. "
+            "Install it with `pip install cfn-lint[graph]`."
+        ) from e
+    return networkx
 
 
 class EdgeSetting:
@@ -58,7 +73,8 @@ class GraphSettings:
     def _pydot_list_convert(self, value: list[str | int]) -> str:
         return json.dumps(json.dumps(value))
 
-    def subgraph_view(self, graph) -> networkx.MultiDiGraph:
+    def subgraph_view(self, graph: MultiDiGraph) -> networkx.MultiDiGraph:
+        networkx = _import_networkx()
         view = networkx.MultiDiGraph(name="template")
         resources: list[str] = [
             n for n, v in graph.nodes.items() if v["type"] in ["Resource"]
@@ -111,7 +127,7 @@ class Graph:
         self.settings = DefaultGraphSettings()
 
         # Directed graph that allows self loops and parallel edges
-        self.graph = networkx.MultiDiGraph(name="template")
+        self.graph = MultiDiGraph(name="template")
 
         self._add_resources(cfn)
         self._add_parameters(cfn)
@@ -126,7 +142,7 @@ class Graph:
         # Find those nodes once (strongly connected components) instead of
         # walking the graph from every resource.
         cyclic = set()
-        for component in networkx.strongly_connected_components(self.graph):
+        for component in self.graph.strongly_connected_components():
             if len(component) > 1:
                 cyclic.update(component)
             else:
@@ -149,25 +165,26 @@ class Graph:
             if starting_resource not in candidates:
                 continue
             try:
-                for edge in list(networkx.find_cycle(self.graph, starting_resource)):
+                for edge in self.graph.find_cycle(starting_resource):
                     if edge not in seen:
                         seen.add(edge)
                         result.append(edge)
-            except networkx.NetworkXNoCycle:
+            except NoCycleError:
                 continue
         return result
 
     def _add_parameters(self, cfn: Any) -> None:
         # add all parameters in the template as nodes
-        for parameter_id, parameter_values in cfn.template.get(
-            "Parameters", {}
-        ).items():
+        parameters = cfn.template.get("Parameters", {})
+        if not isinstance(parameters, dict):
+            return
+        for parameter_id, parameter_values in parameters.items():
             if not isinstance(parameter_values, dict):
                 continue
             type_val = parameter_values.get("Type", "")
             if not isinstance(type_val, str):
                 continue
-            graph_label = str.format(f'"{parameter_id}\\n<{type_val}>"')
+            graph_label = f'"{parameter_id}\\n<{type_val}>"'
             self._add_node(
                 parameter_id, label=graph_label, settings=self.settings.parameter
             )
@@ -178,18 +195,21 @@ class Graph:
         if not isinstance(outputs, dict):
             return
         for output_id in outputs.keys():
-            graph_label = str.format(f'"{output_id}"')
+            graph_label = f'"{output_id}"'
             self._add_node(output_id, settings=self.settings.output, label=graph_label)
 
     def _add_resources(self, cfn: Any):
         # add all resources in the template as nodes
-        for resourceId, resourceVals in cfn.template.get("Resources", {}).items():
+        resources = cfn.template.get("Resources", {})
+        if not isinstance(resources, dict):
+            return
+        for resourceId, resourceVals in resources.items():
             if not isinstance(resourceVals, dict):
                 continue
             type_val = resourceVals.get("Type", "")
             if not isinstance(type_val, str):
                 continue
-            graph_label = str.format(f"{resourceId}\\n<{type_val}>")
+            graph_label = f"{resourceId}\\n<{type_val}>"
             self._add_node(
                 resourceId,
                 settings=self.settings.resource,
@@ -280,7 +300,7 @@ class Graph:
             if isinstance(value, list):
                 if not value:
                     continue
-                if len(value) == 2:
+                if len(value) == 2 and isinstance(value[1], dict):
                     sub_parameter_values = value[1]
                 sub_parameters = self._find_parameter(value[0])
             elif isinstance(value, (str)):
@@ -321,7 +341,10 @@ class Graph:
         """Check if the identifier is that of a Resource"""
         if not isinstance(identifier, str):
             return {}
-        return cfn.template.get("Resources", {}).get(identifier, {})
+        resources = cfn.template.get("Resources", {})
+        if not isinstance(resources, dict):
+            return {}
+        return resources.get(identifier, {})
 
     def _find_parameter(self, string):
         """Search string for tokenized fields"""
@@ -334,6 +357,7 @@ class Graph:
     # pylint: disable=import-outside-toplevel,unused-variable
     def to_dot(self, path):
         """Export the graph to a file with DOT format"""
+        networkx = _import_networkx()
         graph = deepcopy(self.graph)
         view = self.settings.subgraph_view(graph)
         try:
@@ -352,6 +376,7 @@ class Graph:
         """Export the graph to a DOT format string"""
         from io import StringIO
 
+        networkx = _import_networkx()
         graph = deepcopy(self.graph)
         view = self.settings.subgraph_view(graph)
         try:

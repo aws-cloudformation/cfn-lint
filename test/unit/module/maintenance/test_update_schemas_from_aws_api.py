@@ -71,6 +71,7 @@ def _run_rds_api(module, engine_versions):
         patch.object(module, "write_db_instance") as write_db_instance,
         patch.object(module, "write_db_instance_deprecated") as write_deprecated,
         patch.object(module, "write_db_instance_version_dbinstanceclass"),
+        patch.object(module, "write_docdb_cluster_engine_version"),
     ):
         module.rds_api()
 
@@ -110,6 +111,46 @@ class TestRdsEngineVersionStatus(BaseTestCase):
             },
         )
         self.assertEqual(deprecated_results, {"mysql": {"5.7.44": {}}})
+
+
+class TestDocDbEngineVersion(BaseTestCase):
+    """DocumentDB versions come from the same DescribeDBEngineVersions call."""
+
+    def test_rds_api_collects_docdb_versions(self):
+        module = _load_update_schemas_from_aws_api()
+        engine_versions = _ENGINE_VERSIONS + [
+            {"Engine": "docdb", "EngineVersion": "8.0.3", "Status": "available"},
+            {"Engine": "docdb", "EngineVersion": "5.0.0", "Status": "available"},
+        ]
+        client = _StubRdsClient(engine_versions)
+        with (
+            patch.object(module, "rds_client", client),
+            patch.object(module, "write_db_cluster"),
+            patch.object(module, "write_db_cluster_deprecated"),
+            patch.object(module, "write_db_instance") as write_db_instance,
+            patch.object(module, "write_db_instance_deprecated"),
+            patch.object(module, "write_db_instance_version_dbinstanceclass"),
+            patch.object(module, "write_docdb_cluster_engine_version") as write,
+        ):
+            module.rds_api()
+
+        write.assert_called_once_with({"8.0.3", "5.0.0"})
+        self.assertNotIn("docdb", write_db_instance.call_args.args[0])
+        self.assertNotIn(("docdb", "8.0.3"), client.orderable_calls)
+
+    def test_write_docdb_cluster_engine_version_adds_major_minor(self):
+        module = _load_update_schemas_from_aws_api()
+        with patch.object(module, "write_output") as write_output:
+            module.write_docdb_cluster_engine_version({"8.0.3", "8.0.0", "5.0.2"})
+
+        resource, filename, schema = write_output.call_args.args
+        self.assertEqual(
+            (resource, filename), ("aws_docdb_dbcluster", "engine_version")
+        )
+        self.assertEqual(
+            schema["then"]["properties"]["EngineVersion"]["enum"],
+            ["5.0", "5.0.2", "8.0", "8.0.0", "8.0.3"],
+        )
 
 
 class _NeptuneOrderablePaginator:
@@ -306,6 +347,33 @@ class TestSageMakerInstanceTypes(BaseTestCase):
             # write_output owns the description, so the pricing one must not persist
             self.assertNotIn("description", outputs[resource], resource)
 
+    def test_retired_generations_are_dropped(self):
+        """Retired P2 and P3 values never reach the enums (#5080)."""
+        module = _load_update_schemas_from_aws_api()
+        enums = {
+            shape: ["ml.m5.large", "ml.p2.xlarge", "ml.p3.2xlarge"]
+            for shape in module._SAGEMAKER_INSTANCE_TYPE_SHAPES.values()
+        }
+        schema = {
+            "description": "Automatically updated using update_specs_from_pricing",
+            "us-east-1": {"enum": ["ml.p2.8xlarge", "ml.priced.one"]},
+        }
+
+        with (
+            patch.object(module, "sagemaker_client", _StubSageMakerClient(enums)),
+            patch.object(module, "read_output", return_value=schema),
+            patch.object(module, "write_output") as write_output,
+        ):
+            module.sagemaker_api()
+
+        outputs = {call.args[0]: call.args[2] for call in write_output.call_args_list}
+        for resource in module._SAGEMAKER_INSTANCE_TYPE_SHAPES:
+            self.assertEqual(
+                outputs[resource],
+                {"us-east-1": {"enum": ["ml.m5.large", "ml.priced.one"]}},
+                resource,
+            )
+
     def test_main_collects_sagemaker(self):
         """sagemaker_api is wired into main."""
         module = _load_update_schemas_from_aws_api()
@@ -315,6 +383,8 @@ class TestSageMakerInstanceTypes(BaseTestCase):
             patch.object(module, "rds_api"),
             patch.object(module, "neptune_api"),
             patch.object(module, "elasticache_api"),
+            patch.object(module, "ec2_api"),
+            patch.object(module, "gamelift_api"),
             patch.object(module, "sagemaker_api") as sagemaker_api,
         ):
             module.main()

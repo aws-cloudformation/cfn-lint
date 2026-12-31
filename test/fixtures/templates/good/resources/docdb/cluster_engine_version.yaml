@@ -1,0 +1,41 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Version:
+    Type: String
+    Default: "8.0.3"
+  UseNew:
+    Type: String
+    AllowedValues: ["true", "false"]
+Conditions:
+  IsNew: !Equals [!Ref UseNew, "true"]
+Resources:
+  # Full release version
+  Full:
+    Type: AWS::DocDB::DBCluster
+    Properties:
+      EngineVersion: "8.0.3"
+  # DocumentDB picks the latest release under a major.minor version
+  Short:
+    Type: AWS::DocDB::DBCluster
+    Properties:
+      EngineVersion: "8.0"
+  # Unquoted YAML number
+  Number:
+    Type: AWS::DocDB::DBCluster
+    Properties:
+      EngineVersion: 5.0
+  NoVersion:
+    Type: AWS::DocDB::DBCluster
+    Properties: {}
+  Parameter:
+    Type: AWS::DocDB::DBCluster
+    Properties:
+      EngineVersion: !Ref Version
+  Sub:
+    Type: AWS::DocDB::DBCluster
+    Properties:
+      EngineVersion: !Sub "${Version}"
+  Condition:
+    Type: AWS::DocDB::DBCluster
+    Properties:
+      EngineVersion: !If [IsNew, "8.0.3", "5.0.2"]

@@ -138,7 +138,7 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
         except ImportError:
             LOGGER.error(
                 "Could not write the graph in DOT format. "
-                "Please install either `pygraphviz` or `pydot` modules."
+                "Please install the graph extra (`pip install cfn-lint[graph]`), which provides `networkx` and `pydot`."
             )
 
     def has_language_extensions_transform(self) -> bool:
@@ -301,7 +301,7 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
         """
         results = cfnlint.helpers.RegexDict()
         parameters = self.template.get("Parameters", {})
-        if parameters:
+        if isinstance(parameters, dict):
             for name, value in parameters.items():
                 if isinstance(value, dict):
                     if "Type" in value:
@@ -310,8 +310,10 @@ class Template:  # pylint: disable=R0904,too-many-lines,too-many-instance-attrib
                         element["From"] = "Parameters"
                         results[name] = element
         resources = self.template.get("Resources", {})
-        if resources:
+        if isinstance(resources, dict):
             for name, value in resources.items():
+                if not isinstance(value, dict):
+                    continue
                 resource_type = value.get("Type", "")
                 if not isinstance(resource_type, str):
                     continue

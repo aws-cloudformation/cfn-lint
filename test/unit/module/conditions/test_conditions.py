@@ -535,6 +535,205 @@ class TestConditions(TestCase):
         self.assertListEqual(scenarios("RegionAvailable", "us-west-1"), [False])
         self.assertListEqual(scenarios("RegionAvailable", "eu-west-1"), [True, False])
 
+    def test_build_scenarios_with_region(self):
+        """Scenarios for a region leave out the values the region rules out"""
+        template = decode_str(
+            """
+        Parameters:
+          Env:
+            Type: String
+        Conditions:
+          IsUsEast1: !Equals [!Ref AWS::Region, "us-east-1"]
+          IsChina: !Equals [!Ref AWS::Partition, "aws-cn"]
+          IsProd: !Equals [!Ref Env, "prod"]
+        """
+        )[0]
+
+        cfn = Template("", template)
+
+        def scenarios(conditions, region):
+            return list(cfn.conditions.build_scenarios(conditions, region))
+
+        self.assertListEqual(
+            scenarios({"IsUsEast1": None, "IsProd": None}, "us-west-2"),
+            [
+                {"IsUsEast1": False, "IsProd": True},
+                {"IsUsEast1": False, "IsProd": False},
+            ],
+        )
+        self.assertListEqual(
+            scenarios({"IsUsEast1": {True}, "IsProd": None}, "us-west-2"), []
+        )
+        self.assertListEqual(
+            scenarios({"IsChina": None, "IsProd": None}, "cn-north-1"),
+            [
+                {"IsChina": True, "IsProd": True},
+                {"IsChina": True, "IsProd": False},
+            ],
+        )
+
+    def test_build_scenarios_with_region_fixes_single_values(self):
+        """A condition with one possible value does not use up the scenario
+        limit when a region is given"""
+        conditions = {"Never": {"Fn::Equals": ["a", "b"]}}
+        parameters = {}
+        for i in range(8):
+            parameters[f"P{i}"] = {"Type": "String"}
+            conditions[f"C{i}"] = {"Fn::Equals": [{"Ref": f"P{i}"}, "x"]}
+        cfn = Template("", {"Parameters": parameters, "Conditions": conditions})
+
+        scenarios = list(
+            cfn.conditions.build_scenarios(dict.fromkeys(conditions), "us-east-1")
+        )
+
+        self.assertEqual(len(scenarios), 128)
+        self.assertTrue(all(s["Never"] is False for s in scenarios))
+
+    def test_group_regions(self):
+        """Regions that decide the region and partition conditions the same
+        way are grouped"""
+        template = decode_str(
+            """
+        Conditions:
+          IsUsEast1: !Equals [!Ref AWS::Region, "us-east-1"]
+          IsChina: !Equals [!Ref AWS::Partition, "aws-cn"]
+        """
+        )[0]
+        cfn = Template("", template)
+
+        self.assertListEqual(
+            cfn.conditions.group_regions(
+                ["us-east-1", "us-west-2", "eu-west-1", "cn-north-1", "cn-northwest-1"]
+            ),
+            [
+                ["us-east-1"],
+                ["us-west-2", "eu-west-1"],
+                ["cn-north-1", "cn-northwest-1"],
+            ],
+        )
+        self.assertListEqual(
+            cfn.conditions.group_regions(["us-east-2", "us-west-2"]),
+            [["us-east-2", "us-west-2"]],
+        )
+        # Only the Fn::Equals behind the named conditions split the regions.
+        self.assertListEqual(
+            cfn.conditions.group_regions(
+                ["us-east-1", "us-west-2", "cn-north-1"], ["IsChina"]
+            ),
+            [["us-east-1", "us-west-2"], ["cn-north-1"]],
+        )
+        self.assertListEqual(
+            Template("", {"Conditions": {}}).conditions.group_regions(
+                ["us-east-1", "us-west-2"]
+            ),
+            [["us-east-1", "us-west-2"]],
+        )
+
+    def test_region_possible(self):
+        """A template with no conditions or rules allows every region; a
+        rule that asserts another region rules one out"""
+        self.assertTrue(
+            Template("", {"Resources": {}}).conditions.region_possible("us-east-1")
+        )
+        template = decode_str(
+            """
+        Rules:
+          OnlyEuWest1:
+            Assertions:
+              - Assert: !Equals [!Ref AWS::Region, eu-west-1]
+        """
+        )[0]
+        cfn = Template("", template)
+        self.assertTrue(cfn.conditions.region_possible("eu-west-1"))
+        self.assertFalse(cfn.conditions.region_possible("us-east-1"))
+
+    def test_group_regions_with_find_in_map_on_region(self):
+        """A condition that reads AWS::Region through Fn::FindInMap splits
+        the regions by the value the region facts force on it"""
+        template = decode_str(
+            """
+        Mappings:
+          Map:
+            us-east-1: {Big: "true"}
+            us-west-2: {Big: "false"}
+        Conditions:
+          IsUsWest2: !Equals [!Ref AWS::Region, "us-west-2"]
+          IsBig: !Equals ["true", !FindInMap [Map, !Ref AWS::Region, Big]]
+        """
+        )[0]
+        cfn = Template("", template)
+
+        self.assertListEqual(
+            cfn.conditions.group_regions(["us-east-1", "us-west-2"], ["IsBig"]),
+            [["us-east-1"], ["us-west-2"]],
+        )
+
+    def test_rule_names_a_condition_with_a_lookup(self):
+        """The condition a rule names is the condition itself, lookup
+        resolved, so the rule adds no Fn::Equals of its own on Env"""
+        template = decode_str(
+            """
+        Parameters:
+          Env:
+            Type: String
+            AllowedValues: [a, b]
+        Mappings:
+          M:
+            k:
+              v: a
+        Rules:
+          R:
+            RuleCondition: !Condition IsA
+            Assertions:
+              - Assert: !Equals [x, x]
+        Conditions:
+          IsA: !Equals [!Ref Env, !FindInMap [M, k, v]]
+          IsB: !Equals [!Ref Env, b]
+          AorB: !Or [!Condition IsA, !Condition IsB]
+        """
+        )[0]
+        conditions = Template("", template).conditions
+
+        self.assertTrue(conditions.is_always_true("AorB"))
+        self.assertListEqual(
+            list(conditions.build_scenarios({"IsA": [], "IsB": []})),
+            [{"IsA": True, "IsB": False}, {"IsA": False, "IsB": True}],
+        )
+
+    def test_group_regions_with_rules(self):
+        """A rule that reads AWS::Region can tie any Fn::Equals to the
+        region, so the rule's own Fn::Equals on AWS::Region split the
+        regions.  A rule that does not read it changes nothing."""
+        template = decode_str(
+            """
+        Parameters:
+          Env:
+            Type: String
+        Rules:
+          ProdInUsEast1:
+            RuleCondition: !Equals [!Ref AWS::Region, "us-east-1"]
+            Assertions:
+              - Assert: !Equals [!Ref Env, "prod"]
+        Conditions:
+          IsProd: !Equals [!Ref Env, "prod"]
+          IsUsEast1: !Equals [!Ref AWS::Region, "us-east-1"]
+        """
+        )[0]
+        regions = ["us-east-1", "us-west-2"]
+
+        self.assertListEqual(
+            Template("", template).conditions.group_regions(regions, ["IsProd"]),
+            [["us-east-1"], ["us-west-2"]],
+        )
+
+        template["Rules"]["ProdInUsEast1"]["RuleCondition"] = {
+            "Fn::Equals": [{"Ref": "Env"}, "dev"]
+        }
+        self.assertListEqual(
+            Template("", template).conditions.group_regions(regions, ["IsProd"]),
+            [regions],
+        )
+
     def test_build_scenerios_on_region_with_condition_dne(self):
         """Get condition and test"""
         template = decode_str(
@@ -593,6 +792,71 @@ class TestConditions(TestCase):
             cfn.conditions.satisfiable(
                 {"NonExistentCondition": True}, {"Environment": "dev"}
             )
+
+    def test_satisfiable_with_static_equals(self):
+        """The status of a condition with a static Fn::Equals is decided
+        by the solver, whatever parameter values are given"""
+        template = decode_str(
+            """
+        Parameters:
+          Toggle:
+            Type: String
+        Mappings:
+          Settings:
+            Current:
+              Mode: standard
+        Conditions:
+          IsExtended: !Equals [extended, !FindInMap [Settings, Current, Mode]]
+          IsStandard: !Equals [standard, !FindInMap [Settings, Current, Mode]]
+          IsLiteral: !Equals [extended, standard]
+          IsNotExtended: !Not [!Condition IsExtended]
+          IsExtendedAndOn: !And
+            - !Equals [extended, !FindInMap [Settings, Current, Mode]]
+            - !Equals [!Ref Toggle, "on"]
+          IsExtendedOrOn: !Or
+            - !Equals [extended, !FindInMap [Settings, Current, Mode]]
+            - !Equals [!Ref Toggle, "on"]
+        """
+        )[0]
+
+        cfn = Template("", template)
+
+        def statuses(name, parameter_values):
+            return [
+                status
+                for status in (True, False)
+                if cfn.conditions.satisfiable({name: status}, parameter_values)
+            ]
+
+        region = {"AWS::Region": "us-east-1"}
+        for name, expected in (
+            ("IsExtended", [False]),
+            ("IsStandard", [True]),
+            ("IsLiteral", [False]),
+            ("IsNotExtended", [True]),
+            ("IsExtendedAndOn", [False]),
+            # Toggle decides the Fn::Or, and it has no value here
+            ("IsExtendedOrOn", [True, False]),
+        ):
+            with self.subTest(name=name):
+                self.assertEqual(statuses(name, region), expected)
+
+        for name, toggle, expected in (
+            ("IsExtendedAndOn", "on", [False]),
+            ("IsExtendedOrOn", "on", [True]),
+            ("IsExtendedOrOn", "off", [False]),
+        ):
+            with self.subTest(name=name, toggle=toggle):
+                self.assertEqual(statuses(name, {"Toggle": toggle}), expected)
+
+        self.assertTrue(
+            cfn.conditions.satisfiable(
+                {"IsExtended": False, "IsStandard": True}, region
+            )
+        )
+        self.assertFalse(
+            cfn.conditions.satisfiable({"IsExtended": True, "IsStandard": True}, region)
+        )
 
     def test_satisfiable_answers_each_question_once(self):
         """Repeated satisfiable questions reuse the first answer"""

@@ -447,10 +447,30 @@ def write_elasticache_engines(results):
     write_output("aws_elasticache_cachecluster", "engine_version", schema)
 
 
+def write_docdb_cluster_engine_version(engine_versions):
+    # DocumentDB accepts major.minor (8.0) and picks a release under it
+    versions = set(engine_versions)
+    versions.update(".".join(v.split(".")[0:2]) for v in engine_versions)
+
+    # An empty string deploys with the default version
+    schema = {
+        "if": {
+            "properties": {
+                "EngineVersion": {"type": ["string", "number"], "minLength": 1}
+            },
+            "required": ["EngineVersion"],
+        },
+        "then": {"properties": {"EngineVersion": {"enum": sorted(versions)}}},
+    }
+
+    write_output("aws_docdb_dbcluster", "engine_version", schema)
+
+
 def rds_api():
     results = {}
     deprecated_results = {}
     available_results = {}
+    docdb_versions = set()
 
     # Get all versions including deprecated ones
     for page in rds_client.get_paginator("describe_db_engine_versions").paginate(
@@ -458,6 +478,9 @@ def rds_api():
     ):
         for version in page.get("DBEngineVersions"):
             engine = version.get("Engine")
+            if engine == "docdb":
+                docdb_versions.add(version.get("EngineVersion"))
+                continue
             if engine not in _ENGINE_SUPPORTED:
                 continue
             engine_version = version.get("EngineVersion")
@@ -478,6 +501,8 @@ def rds_api():
                     available_results[engine] = {}
                 available_results[engine][engine_version] = {}
 
+    if docdb_versions:
+        write_docdb_cluster_engine_version(docdb_versions)
     write_db_cluster(results)
     write_db_cluster_deprecated(deprecated_results, available_results)
     write_db_instance(results)
@@ -579,6 +604,7 @@ def _replace_regional_enum(resource_file, get_types, label):
 
     results = {}
     fallback = []
+    superset = set()
     for region, value in sorted(existing.items()):
         # "all" is a pricing placeholder, not a region
         if region == "all":
@@ -591,12 +617,9 @@ def _replace_regional_enum(resource_file, get_types, label):
             instance_types = set()
         if instance_types:
             results[region] = {"enum": sorted(instance_types)}
+            superset.update(instance_types)
         else:
             fallback.append(region)
-
-    superset = set()
-    for value in results.values():
-        superset.update(value["enum"])
 
     for region in fallback:
         if superset:
@@ -657,11 +680,22 @@ _SAGEMAKER_INSTANCE_TYPE_SHAPES = {
     "aws_sagemaker_transform": "TransformInstanceType",
 }
 
+# SageMaker retired the P2 and P3 generations, but the service model still
+# enumerates them, so unioning the shape enum admits values the service
+# refuses (#5080). Families do not un-retire, so exclude by prefix rather
+# than listing sizes. This is the smaller fix from #5080: it does not cover
+# sizes a property does not offer (for example ml.c8i.large for processing),
+# which needs the EC2 offerings and service quotas passes described there.
+_RETIRED_SAGEMAKER_INSTANCE_PREFIXES = ("ml.p2.", "ml.p3.")
+
 
 def sagemaker_api():
     """Add types the API accepts to the pricing derived enums (#4884).
 
     Runs after update_specs_from_pricing, which only sees priced products.
+    Retired generations are dropped from the union (#5080): the service
+    model enumerates every value the API has ever accepted, including ones
+    the service now refuses.
     """
     service_model = sagemaker_client.meta.service_model
 
@@ -672,7 +706,13 @@ def sagemaker_api():
             resource,
             "instancetype_enum",
             {
-                region: {"enum": sorted(set(values["enum"]) | instance_types)}
+                region: {
+                    "enum": sorted(
+                        value
+                        for value in set(values["enum"]) | instance_types
+                        if not value.startswith(_RETIRED_SAGEMAKER_INSTANCE_PREFIXES)
+                    )
+                }
                 for region, values in schema.items()
                 if region != "description"
             },

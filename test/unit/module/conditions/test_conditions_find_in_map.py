@@ -97,6 +97,118 @@ class TestFindInMapConditions(TestCase):
         )
 
 
+_INCLUDE = (
+    "{Name: AWS::Include, "
+    'Parameters: {Location: "s3://amzn-s3-demo-bucket/snippet.yaml"}}'
+)
+
+_TRANSFORM_TEMPLATE = """
+AWSTemplateFormatVersion: "2010-09-09"
+Mappings:
+{mappings}
+Conditions:
+  IsGamma: !Equals [gamma, !FindInMap [Domains, Prod, Name]]
+Resources:
+  GammaOnly:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    Condition: IsGamma
+  Dependent:
+    Type: AWS::CloudFormation::WaitConditionHandle
+    DependsOn: GammaOnly
+"""
+
+_NO_TRANSFORM = """
+  Domains:
+    Prod:
+      Name: gamma
+"""
+
+# Fn::Transform at each level the lookup [Domains, Prod, Name] reads.
+_TRANSFORM_ON_LOOKUP_PATH = {
+    "map entry": f"""
+  Domains:
+    Prod:
+      Name: gamma
+      Fn::Transform: {_INCLUDE}
+""",
+    "map": f"""
+  Domains:
+    Prod:
+      Name: gamma
+    Fn::Transform: {_INCLUDE}
+""",
+    "Mappings section": f"""
+  Domains:
+    Prod:
+      Name: gamma
+  Fn::Transform: {_INCLUDE}
+""",
+}
+
+# Fn::Transform at levels the lookup [Domains, Prod, Name] does not read.
+_TRANSFORM_OFF_LOOKUP_PATH = {
+    "another map entry": f"""
+  Domains:
+    Prod:
+      Name: gamma
+    Other:
+      Fn::Transform: {_INCLUDE}
+""",
+    "another map": f"""
+  Domains:
+    Prod:
+      Name: gamma
+  Others:
+    Fn::Transform: {_INCLUDE}
+""",
+}
+
+
+class TestFindInMapTransform(TestCase):
+    """A Fn::Transform can set any key of the level it sits in, so a
+    Fn::FindInMap with literal keys is resolved only when no level it
+    reads holds one."""
+
+    def _is_gamma(self, mappings):
+        template = _TRANSFORM_TEMPLATE.format(mappings=mappings)
+        conditions = Template("", loads(template), ["us-east-1"]).conditions
+        return list(conditions.build_scenarios({"IsGamma": {True, False}}))
+
+    def test_transform_on_the_lookup_path_stays_unknown(self):
+        for level, mappings in _TRANSFORM_ON_LOOKUP_PATH.items():
+            with self.subTest(level=level):
+                self.assertEqual(
+                    self._is_gamma(mappings),
+                    [{"IsGamma": True}, {"IsGamma": False}],
+                )
+
+    def test_transform_off_the_lookup_path_is_resolved(self):
+        for level, mappings in {
+            "none": _NO_TRANSFORM,
+            **_TRANSFORM_OFF_LOOKUP_PATH,
+        }.items():
+            with self.subTest(level=level):
+                self.assertEqual(self._is_gamma(mappings), [{"IsGamma": True}])
+
+    def test_e3005_when_transform_is_on_the_lookup_path(self):
+        for level, mappings in _TRANSFORM_ON_LOOKUP_PATH.items():
+            with self.subTest(level=level):
+                matches = lint(_TRANSFORM_TEMPLATE.format(mappings=mappings))
+                self.assertEqual(
+                    [match.message for match in matches if match.rule.id == "E3005"],
+                    ["'GammaOnly' will not exist when condition 'IsGamma' is False"],
+                )
+
+    def test_no_e3005_when_the_lookup_is_resolved(self):
+        for level, mappings in {
+            "none": _NO_TRANSFORM,
+            **_TRANSFORM_OFF_LOOKUP_PATH,
+        }.items():
+            with self.subTest(level=level):
+                matches = lint(_TRANSFORM_TEMPLATE.format(mappings=mappings))
+                self.assertNotIn("E3005", [match.rule.id for match in matches])
+
+
 _ALARM = """
   {name}:
     Type: AWS::CloudWatch::Alarm
@@ -478,3 +590,87 @@ Resources:
             dev_value="true", prod_value="true", literal="true"
         )
         self.assertIn("E3020", [match.rule.id for match in lint(overlapping)])
+
+
+_LOOKUP = "!Equals [extended, !FindInMap [Settings, Current, Mode]]"
+_TOGGLE = '!Equals [!Ref Toggle, "on"]'
+
+
+def _queue_template(condition, delay, resource_condition="", mode="standard"):
+    return f"""
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  LongDelay:
+    Type: Number
+    Default: 9999
+  Toggle:
+    Type: String
+    Default: "off"
+    AllowedValues: ["on", "off"]
+Mappings:
+  Settings:
+    Current:
+      Mode: {mode}
+Conditions:
+  UseLongDelay: {condition}
+Resources:
+  Queue:
+    Type: AWS::SQS::Queue
+    {resource_condition}
+    Properties:
+      DelaySeconds: {delay}
+  Placeholder:
+    Type: AWS::CloudFormation::WaitConditionHandle
+"""
+
+
+class TestFindInMapResolvedRef(TestCase):
+    """A Ref is validated with its resolved value (W1030) where the
+    condition a literal key lookup decides lets the value be used.
+    The default of LongDelay is above the maximum of DelaySeconds."""
+
+    _IF_TRUE = "!If [UseLongDelay, !Ref LongDelay, 0]"
+    _IF_FALSE = "!If [UseLongDelay, 0, !Ref LongDelay]"
+
+    def _w1030(self, *args, **kwargs):
+        return [
+            match.message
+            for match in lint(_queue_template(*args, **kwargs))
+            if match.rule.id == "W1030"
+        ]
+
+    def test_ref_on_the_branch_the_lookup_selects(self):
+        for delay, mode, branch in (
+            (self._IF_FALSE, "standard", "Fn::If/2'"),
+            (self._IF_TRUE, "extended", "Fn::If/1'"),
+        ):
+            messages = self._w1030(_LOOKUP, delay, mode=mode)
+            self.assertEqual(len(messages), 1)
+            self.assertTrue(messages[0].endswith(branch), messages[0])
+
+    def test_ref_on_the_branch_the_lookup_never_selects(self):
+        self.assertEqual(self._w1030(_LOOKUP, self._IF_TRUE), [])
+        self.assertEqual(self._w1030(_LOOKUP, self._IF_FALSE, mode="extended"), [])
+
+    def test_ref_in_a_resource_with_the_condition(self):
+        condition = "Condition: UseLongDelay"
+        self.assertEqual(self._w1030(_LOOKUP, "!Ref LongDelay", condition), [])
+        self.assertEqual(
+            len(self._w1030(_LOOKUP, "!Ref LongDelay", condition, mode="extended")),
+            1,
+        )
+
+    def test_literal_comparison(self):
+        literal = "!Equals [extended, standard]"
+        self.assertEqual(self._w1030(literal, self._IF_TRUE), [])
+        self.assertEqual(len(self._w1030(literal, self._IF_FALSE)), 1)
+
+    def test_lookup_combined_with_a_parameter(self):
+        # The Fn::And is false whatever Toggle is.  The Fn::Or follows
+        # Toggle, so either branch can be selected.
+        fn_and = f"!And [{_LOOKUP}, {_TOGGLE}]"
+        fn_or = f"!Or [{_LOOKUP}, {_TOGGLE}]"
+        self.assertEqual(self._w1030(fn_and, self._IF_TRUE), [])
+        self.assertEqual(len(self._w1030(fn_and, self._IF_FALSE)), 1)
+        self.assertEqual(len(self._w1030(fn_or, self._IF_TRUE)), 1)
+        self.assertEqual(len(self._w1030(fn_or, self._IF_FALSE)), 1)

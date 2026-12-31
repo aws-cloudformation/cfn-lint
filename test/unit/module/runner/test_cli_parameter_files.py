@@ -26,7 +26,7 @@ Resources:
     [
         ('[{"ParameterKey": "Cidr", "ParameterValue": "10.0.0.0/16"}]', 0),
         # no usable parameter file: the template is still linted once
-        ("{{bad", 2),
+        ("{{bad", 3),
     ],
 )
 def test_parameter_files_lint_once(tmp_path, parameter_file, expected):
