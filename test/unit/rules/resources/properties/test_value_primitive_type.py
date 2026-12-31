@@ -3,6 +3,8 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
+from datetime import date
+
 from test.unit.rules import BaseRuleTestCase
 
 from cfnlint.jsonschema import CfnTemplateValidator
@@ -47,6 +49,34 @@ class TestType(BaseRuleTestCase):
                 "expected_type": "number",
             },
         )
+
+    def test_validation_null(self):
+        self.rule.config["strict"] = False
+        self.check_args(
+            types="string",
+            instance=None,
+            extra_args={
+                "actual_type": "null",
+                "expected_type": "string",
+            },
+        )
+        self.check_args(
+            types=["array", "boolean", "integer", "number", "object", "string"],
+            instance=None,
+            extra_args={
+                "actual_type": "null",
+                "expected_type": "array",
+            },
+        )
+
+    def test_validation_null_message(self):
+        errs = list(self.rule.type(self.validator, "string", None, {}))
+        self.assertEqual(len(errs), 1)
+        self.assertEqual(errs[0].message, "null is not of type 'string'")
+
+    def test_validation_skips_non_json_types(self):
+        errs = list(self.rule.type(self.validator, "string", date(2012, 10, 17), {}))
+        self.assertEqual(errs, [])
 
     def test_validation_strict(self):
         self.rule.config["strict"] = True
