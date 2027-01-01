@@ -81,6 +81,19 @@ _condition = {"IsProd": {"Fn::Equals": ["a", "b"]}}
             },
             [],
         ),
+        (
+            "Fn::If is an empty list",
+            {
+                "Conditions": _condition,
+                "Resources": {
+                    "MyBucket": {
+                        "Type": "AWS::S3::Bucket",
+                        "Properties": {"BucketName": {"Fn::If": []}},
+                    }
+                },
+            },
+            ["Condition IsProd not used"],
+        ),
     ],
     indirect=["template"],
 )
