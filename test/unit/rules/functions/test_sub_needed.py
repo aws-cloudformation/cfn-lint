@@ -236,6 +236,197 @@ class TestSubNeeded(BaseRuleTestCase):
             {"Resources": ["Bucket"]},
             0,
         ),
+        (
+            "Resources is a list with Properties Body AWS variable",
+            {
+                "Resources": [
+                    {
+                        "Type": "AWS::ApiGateway::RestApi",
+                        "Properties": {"Body": "${AWS::Region}"},
+                    }
+                ]
+            },
+            1,
+        ),
+        (
+            "Resources is a list with Properties Body stageVariables",
+            {
+                "Resources": [
+                    {
+                        "Type": "AWS::ApiGateway::RestApi",
+                        "Properties": {"Body": "${stageVariables.Alias}"},
+                    }
+                ]
+            },
+            0,
+        ),
+        (
+            "StepFunctions Properties Fn::If with matching DefinitionSubstitutions",
+            {
+                "Conditions": {"IsProd": {"Fn::Equals": ["a", "a"]}},
+                "Resources": {
+                    "StateMachine": {
+                        "Type": "AWS::StepFunctions::StateMachine",
+                        "Properties": {
+                            "Fn::If": [
+                                "IsProd",
+                                {
+                                    "DefinitionString": '{"Resource": "${MyVar}"}',
+                                    "DefinitionSubstitutions": {"MyVar": "val"},
+                                },
+                                {
+                                    "DefinitionString": '{"Resource": "${MyVar}"}',
+                                    "DefinitionSubstitutions": {"MyVar": "val2"},
+                                },
+                            ]
+                        },
+                    }
+                },
+            },
+            0,
+        ),
+        (
+            "StepFunctions Properties Fn::If without matching DefinitionSubstitutions",
+            {
+                "Conditions": {"IsProd": {"Fn::Equals": ["a", "a"]}},
+                "Resources": {
+                    "StateMachine": {
+                        "Type": "AWS::StepFunctions::StateMachine",
+                        "Properties": {
+                            "Fn::If": [
+                                "IsProd",
+                                {
+                                    "DefinitionString": '{"Resource": "${Missing}"}',
+                                },
+                                {
+                                    "DefinitionString": "{}",
+                                },
+                            ]
+                        },
+                    }
+                },
+            },
+            1,
+        ),
+        (
+            "StepFunctions Properties Fn::If with Definition and matching substitution",
+            {
+                "Conditions": {"IsProd": {"Fn::Equals": ["a", "a"]}},
+                "Parameters": {"MyVar": {"Type": "String"}},
+                "Resources": {
+                    "StateMachine": {
+                        "Type": "AWS::StepFunctions::StateMachine",
+                        "Properties": {
+                            "Fn::If": [
+                                "IsProd",
+                                {
+                                    "Definition": {"Resource": "${MyVar}"},
+                                    "DefinitionSubstitutions": {"MyVar": "val"},
+                                },
+                                {
+                                    "Definition": {"Resource": "ok"},
+                                },
+                            ]
+                        },
+                    }
+                },
+            },
+            0,
+        ),
+        (
+            "StepFunctions non-dict DefinitionSubstitutions (None)",
+            {
+                "Resources": {
+                    "StateMachine": {
+                        "Type": "AWS::StepFunctions::StateMachine",
+                        "Properties": {
+                            "DefinitionString": '{"Resource": "${MyVar}"}',
+                            "DefinitionSubstitutions": None,
+                        },
+                    }
+                }
+            },
+            1,
+        ),
+        (
+            "StepFunctions non-dict DefinitionSubstitutions (list)",
+            {
+                "Resources": {
+                    "StateMachine": {
+                        "Type": "AWS::StepFunctions::StateMachine",
+                        "Properties": {
+                            "DefinitionString": '{"Resource": "${MyVar}"}',
+                            "DefinitionSubstitutions": ["MyVar"],
+                        },
+                    }
+                }
+            },
+            1,
+        ),
+        (
+            "StepFunctions falsy DefinitionSubstitutions values in DefinitionString",
+            {
+                "Resources": {
+                    "StateMachine": {
+                        "Type": "AWS::StepFunctions::StateMachine",
+                        "Properties": {
+                            "DefinitionString": (
+                                '{"a": "${EmptyStr}", "b": "${Zero}", "c": "${Flag}"}'
+                            ),
+                            "DefinitionSubstitutions": {
+                                "EmptyStr": "",
+                                "Zero": 0,
+                                "Flag": False,
+                            },
+                        },
+                    }
+                }
+            },
+            0,
+        ),
+        (
+            "StepFunctions falsy DefinitionSubstitutions values in Definition",
+            {
+                "Parameters": {
+                    "EmptyStr": {"Type": "String"},
+                    "Zero": {"Type": "String"},
+                    "Flag": {"Type": "String"},
+                },
+                "Resources": {
+                    "StateMachine": {
+                        "Type": "AWS::StepFunctions::StateMachine",
+                        "Properties": {
+                            "Definition": {
+                                "a": "${EmptyStr}",
+                                "b": "${Zero}",
+                                "c": "${Flag}",
+                            },
+                            "DefinitionSubstitutions": {
+                                "EmptyStr": "",
+                                "Zero": 0,
+                                "Flag": False,
+                            },
+                        },
+                    }
+                },
+            },
+            0,
+        ),
+        (
+            "StepFunctions empty DefinitionSubstitutions still flags missing variable",
+            {
+                "Resources": {
+                    "StateMachine": {
+                        "Type": "AWS::StepFunctions::StateMachine",
+                        "Properties": {
+                            "DefinitionString": '{"Resource": "${MyVar}"}',
+                            "DefinitionSubstitutions": {},
+                        },
+                    }
+                }
+            },
+            1,
+        ),
     ],
     indirect=["template"],
 )
