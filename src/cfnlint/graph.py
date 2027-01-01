@@ -208,7 +208,9 @@ class Graph:
                 continue
             type_val = resourceVals.get("Type", "")
             if not isinstance(type_val, str):
-                continue
+                # E3001 reports the type. Keep the node so that edges
+                # to and from this resource have both ends
+                type_val = ""
             graph_label = f"{resourceId}\\n<{type_val}>"
             self._add_node(
                 resourceId,
@@ -329,6 +331,10 @@ class Graph:
         self.graph.add_node(node_id, **attr)
 
     def _add_edge(self, source_id, target_id, source_path, settings):
+        # add_edge creates missing nodes without any attributes. The source is
+        # missing when its definition is malformed, which other rules report
+        if source_id not in self.graph.nodes:
+            return
         self.graph.add_edge(
             source_id,
             target_id,
@@ -344,7 +350,10 @@ class Graph:
         resources = cfn.template.get("Resources", {})
         if not isinstance(resources, dict):
             return {}
-        return resources.get(identifier, {})
+        resource = resources.get(identifier, {})
+        if not isinstance(resource, dict):
+            return {}
+        return resource
 
     def _find_parameter(self, string):
         """Search string for tokenized fields"""
