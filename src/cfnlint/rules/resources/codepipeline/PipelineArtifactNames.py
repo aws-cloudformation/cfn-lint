@@ -93,14 +93,11 @@ class PipelineArtifactNames(CfnLintKeyword):
         if output.stage != input.stage:
             return output.stage < input.stage
 
-        if (
-            output.run_order is not None
-            and input.run_order is not None
-            and output.run_order != input.run_order
-        ):
-            return output.run_order < input.run_order
+        if output.run_order is None or input.run_order is None:
+            return output.action < input.action
 
-        return output.action < input.action
+        # Actions with the same RunOrder run in parallel
+        return output.run_order < input.run_order
 
     def _is_satisfiable(self, first: _Artifact, second: _Artifact) -> bool:
         try:
