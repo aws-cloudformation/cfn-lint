@@ -220,6 +220,79 @@ class TestIdentityPolicies(TestCase):
             list(errs[0].path), ["Statement", 0, "Condition", "iam:PassedToService"]
         )
 
+    def test_binary_equals_condition_operators(self):
+        """BinaryEquals accepts the set-operator prefixes"""
+        validator = CfnTemplateValidator()
+
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "kms:Decrypt",
+                    "Resource": "*",
+                    "Condition": {
+                        "BinaryEquals": {
+                            "kms:EncryptionContext:key": "QmluYXJ5VmFsdWVJbkJhc2U2NA=="
+                        },
+                        "ForAnyValue:BinaryEquals": {
+                            "kms:EncryptionContext:key": "QmluYXJ5VmFsdWVJbkJhc2U2NA=="
+                        },
+                        "ForAllValues:BinaryEquals": {
+                            "kms:EncryptionContext:key": "QmluYXJ5VmFsdWVJbkJhc2U2NA=="
+                        },
+                    },
+                }
+            ],
+        }
+
+        errs = list(
+            self.rule.validate(
+                validator=validator, policy=policy, schema={}, policy_type=None
+            )
+        )
+        self.assertListEqual(errs, [])
+
+    def test_binary_equals_unknown_operator(self):
+        """BinaryEquals IfExists variants and unknown names are rejected"""
+        validator = CfnTemplateValidator()
+
+        rejected = [
+            "BinaryNotEquals",
+            "BinaryEqualsIfExists",
+            "ForAnyValue:BinaryEqualsIfExists",
+            "ForAllValues:BinaryEqualsIfExists",
+        ]
+        policy = {
+            "Version": "2012-10-17",
+            "Statement": [
+                {
+                    "Effect": "Allow",
+                    "Action": "kms:Decrypt",
+                    "Resource": "*",
+                    "Condition": {
+                        op: {
+                            "kms:EncryptionContext:key": "QmluYXJ5VmFsdWVJbkJhc2U2NA=="
+                        }
+                        for op in rejected
+                    },
+                }
+            ],
+        }
+
+        errs = list(
+            self.rule.validate(
+                validator=validator, policy=policy, schema={}, policy_type=None
+            )
+        )
+        self.assertEqual(len(errs), len(rejected), errs)
+        errs_by_op = {list(err.path)[-1]: err for err in errs}
+        self.assertEqual(set(errs_by_op), set(rejected))
+        for op in rejected:
+            err = errs_by_op[op]
+            self.assertTrue(err.message.startswith(f"'{op}' does not match"), err)
+            self.assertListEqual(list(err.path), ["Statement", 0, "Condition", op])
+
     def test_duplicate_sid(self):
         validator = CfnTemplateValidator()
 
