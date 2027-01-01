@@ -28,13 +28,15 @@ _DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
 
 # (field, minimum, maximum, names, wildcards) from
 # https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-scheduled-rule-pattern.html
+# EventBridge also accepts a Year before 1970 and '/' in Day-of-week,
+# which the table leaves out.
 _CRON_FIELDS = [
     ("Minutes", 0, 59, [], ",-*/"),
     ("Hours", 0, 23, [], ",-*/"),
     ("Day-of-month", 1, 31, [], ",-*?/LW"),
     ("Month", 1, 12, _MONTHS, ",-*/"),
-    ("Day-of-week", 1, 7, _DAYS, ",-*?L#"),
-    ("Year", 1970, 2199, [], ",-*/"),
+    ("Day-of-week", 1, 7, _DAYS, ",-*?/L#"),
+    ("Year", 0, 2199, [], ",-*/"),
 ]
 
 
@@ -160,18 +162,24 @@ class RuleScheduleExpression(CfnLintKeyword):
         if "#" in value and "," in value:
             return f"has more than one expression with '#' in {name}"
 
+        if "W" in wildcards and "," in value and ("L" in value or "W" in value):
+            return f"has 'L' or 'W' in a list in {name}"
+
         for item in value.split(","):
             if "/" in item:
                 if "/" not in wildcards:
                     return f"has '/' in {name}, which only allows {wildcards!r}"
                 item, step = item.split("/", 1)
-                if not step.isdigit() or int(step) < 1:
-                    return (
-                        f"has increment {step!r} in {name}, "
-                        "which is not a positive integer"
-                    )
+                if not step.isdigit():
+                    return f"has increment {step!r} in {name}, which is not a number"
 
             if item == "*" or (item == "L" and "L" in wildcards):
+                continue
+            if "W" in wildcards and item.startswith("L-"):
+                if not item[2:].isdigit():
+                    return (
+                        f"has {item[2:]!r} after 'L-' in {name}, which is not a number"
+                    )
                 continue
             if "W" in wildcards and item.endswith("W"):
                 item = item[:-1]
@@ -181,14 +189,14 @@ class RuleScheduleExpression(CfnLintKeyword):
                 item = item[:-1]
             elif "#" in wildcards and "#" in item:
                 item, nth = item.split("#", 1)
-                if not nth.isdigit():
-                    return f"has {nth!r} after '#' in {name}, which is not a number"
+                if not nth.isdigit() or not 1 <= int(nth) <= 5:
+                    return f"has {nth!r} after '#' in {name}, which is not one of 1-5"
 
             for part in item.split("-", 1):
                 if part.isdigit():
                     if minimum <= int(part) <= maximum:
                         continue
-                elif part.upper() in names:
+                elif part.isalpha() and part[:3].upper() in names:
                     continue
                 allowed = f"{minimum}-{maximum}"
                 if names:

@@ -84,8 +84,38 @@ def rule():
             [],
         ),
         (
-            "Last day and nearest weekday",
-            "cron(0 0 L,15W JAN,jun ? */2)",
+            "Last day of the month",
+            "cron(0 0 L JAN,jun ? */2)",
+            [],
+        ),
+        (
+            "Nearest weekday to the 15th",
+            "cron(0 0 15W * ? *)",
+            [],
+        ),
+        (
+            "Third day before the last day of the month",
+            "cron(0 0 L-3 * ? *)",
+            [],
+        ),
+        (
+            "Full month name",
+            "cron(0 0 1 JANUARY ? *)",
+            [],
+        ),
+        (
+            "Year before 1970",
+            "cron(0 0 1 * ? 1969)",
+            [],
+        ),
+        (
+            "Increment in Day-of-week",
+            "cron(0 0 ? * 1/2 *)",
+            [],
+        ),
+        (
+            "Increment of 0",
+            "cron(0/0 * * * ? *)",
             [],
         ),
         (
@@ -240,16 +270,6 @@ def rule():
             ],
         ),
         (
-            "Unknown month name",
-            "cron(0 0 1 JANUARY ? *)",
-            [
-                ValidationError(
-                    "'0 0 1 JANUARY ? *' has 'JANUARY' in Month, "
-                    "which is not one of 1-12 or JAN-DEC",
-                )
-            ],
-        ),
-        (
             "Day-of-week of 0",
             "cron(0 0 ? * 0 *)",
             [
@@ -285,17 +305,36 @@ def rule():
             [
                 ValidationError(
                     "'0 0 ? * 3#x *' has 'x' after '#' in Day-of-week, "
-                    "which is not a number",
+                    "which is not one of 1-5",
                 )
             ],
         ),
         (
-            "Year before 1970",
-            "cron(0 0 1 * ? 1969)",
+            "Sixth day of the week in the month",
+            "cron(0 0 ? * 3#6 *)",
             [
                 ValidationError(
-                    "'0 0 1 * ? 1969' has '1969' in Year, "
-                    "which is not one of 1970-2199",
+                    "'0 0 ? * 3#6 *' has '6' after '#' in Day-of-week, "
+                    "which is not one of 1-5",
+                )
+            ],
+        ),
+        (
+            "Last day and nearest weekday in a list",
+            "cron(0 0 L,15W * ? *)",
+            [
+                ValidationError(
+                    "'0 0 L,15W * ? *' has 'L' or 'W' in a list in Day-of-month",
+                )
+            ],
+        ),
+        (
+            "Offset from the last day is not a number",
+            "cron(0 0 L-x * ? *)",
+            [
+                ValidationError(
+                    "'0 0 L-x * ? *' has 'x' after 'L-' in Day-of-month, "
+                    "which is not a number",
                 )
             ],
         ),
@@ -305,26 +344,6 @@ def rule():
             [
                 ValidationError(
                     "'? 0 1 * ? *' has '?' in Minutes, which only allows ',-*/'",
-                )
-            ],
-        ),
-        (
-            "Increment in Day-of-week",
-            "cron(0 0 ? * 1/2 *)",
-            [
-                ValidationError(
-                    "'0 0 ? * 1/2 *' has '/' in Day-of-week, "
-                    "which only allows ',-*?L#'",
-                )
-            ],
-        ),
-        (
-            "Increment of 0",
-            "cron(0/0 * * * ? *)",
-            [
-                ValidationError(
-                    "'0/0 * * * ? *' has increment '0' in Minutes, "
-                    "which is not a positive integer",
                 )
             ],
         ),
