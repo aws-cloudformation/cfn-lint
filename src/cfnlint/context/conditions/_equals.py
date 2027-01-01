@@ -18,6 +18,7 @@ from cfnlint.helpers import is_function
 
 LOGGER = logging.getLogger(__name__)
 REF_REGION = get_hash({"Ref": "AWS::Region"})
+REF_PARTITION = get_hash({"Ref": "AWS::Partition"})
 
 
 def _sorted(a: dict[str, str] | str, b: dict[str, str] | str) -> int:
