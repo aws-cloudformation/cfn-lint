@@ -280,8 +280,8 @@ class _Transform:
                 v = "true" if v else "false"
             elif isinstance(v, (int, float)):
                 v = str(v)
-            new_s = re.sub(rf"\$\{{{k}\}}", v, new_s)
-            new_s = re.sub(rf"\&\{{{k}\}}", re.sub("[^0-9a-zA-Z]+", "", v), new_s)
+            new_s = new_s.replace(f"${{{k}}}", v)
+            new_s = new_s.replace(f"&{{{k}}}", re.sub("[^0-9a-zA-Z]+", "", v))
 
         if isinstance(s, str_node):
             new_s = str_node(new_s, s.start_mark, s.end_mark)
