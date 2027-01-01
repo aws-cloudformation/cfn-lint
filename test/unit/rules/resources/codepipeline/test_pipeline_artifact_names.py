@@ -4,7 +4,6 @@ SPDX-License-Identifier: MIT-0
 """
 
 from collections import deque
-from typing import Iterable
 
 import pytest
 
@@ -37,317 +36,197 @@ def template():
     }
 
 
-_standard_path = deque(["Resources", "TestPipeline", "Properties", "Stages"])
+_path = ["Resources", "TestPipeline", "Properties", "Stages"]
 
 
-def _append_queues(queue1: Iterable, queue2: Iterable) -> deque:
-    new_queue: deque = deque()
-    new_queue.extend(queue1)
-    new_queue.extend(queue2)
-    return new_queue
+def _action(inputs=None, outputs=None, run_order=None):
+    action = {}
+    if inputs:
+        action["InputArtifacts"] = [{"Name": name} for name in inputs]
+    if outputs:
+        action["OutputArtifacts"] = [{"Name": name} for name in outputs]
+    if run_order is not None:
+        action["RunOrder"] = run_order
+    return action
+
+
+def _if(condition, when_true, when_false):
+    return {"Fn::If": [condition, when_true, when_false]}
+
+
+def _stage(*actions):
+    return {"Actions": list(actions)}
+
+
+def _duplicate(name, *path):
+    return ValidationError(
+        f"{name!r} is already a defined 'OutputArtifact' Name",
+        rule=PipelineArtifactNames(),
+        path_override=deque([*_path, *path]),
+    )
+
+
+def _undefined(name, *path):
+    return ValidationError(
+        f"{name!r} is not previously defined as an 'OutputArtifact'",
+        rule=PipelineArtifactNames(),
+        path_override=deque([*_path, *path]),
+    )
 
 
 @pytest.mark.parametrize(
-    "instances,expected",
+    "name,stages,expected",
     [
+        ("Wrong type for stages", "foo", []),
+        ("Wrong type for an artifact name", [_stage(_action(outputs=[[]]))], []),
         (
+            "Inputs defined by an earlier action",
             [
-                (
-                    [],
-                    _append_queues(
-                        _standard_path, [0, "Actions", 0, "OutputArtifacts", 0, "Name"]
-                    ),
-                    {},
-                ),
-                (
-                    [],
-                    _standard_path,
-                    {},
-                ),
-            ],
-            [],
-        ),
-        # Issue #4584: Fn::If for OutputArtifacts Name should not be a false positive.
-        # When the validator processes Fn::If branches, it may call the rule twice for
-        # the same resolved value (same path + same conditions). This should not be
-        # treated as a duplicate.
-        (
-            [
-                # First call for SourceGit (Fn::If branch 1)
-                (
-                    "SourceGit",
-                    _append_queues(
-                        _standard_path,
-                        [0, "Actions", 0, "OutputArtifacts", 0, "Name", "Fn::If", 1],
-                    ),
-                    {"IsUsEast1": True},
-                ),
-                # Second call for same SourceGit (validator calls twice)
-                (
-                    "SourceGit",
-                    _append_queues(
-                        _standard_path,
-                        [0, "Actions", 0, "OutputArtifacts", 0, "Name", "Fn::If", 1],
-                    ),
-                    {"IsUsEast1": True},
-                ),
-                # First call for SourceZip (Fn::If branch 2)
-                (
-                    "SourceZip",
-                    _append_queues(
-                        _standard_path,
-                        [0, "Actions", 0, "OutputArtifacts", 0, "Name", "Fn::If", 2],
-                    ),
-                    {"IsUsEast1": False},
-                ),
-                # Second call for same SourceZip (validator calls twice)
-                (
-                    "SourceZip",
-                    _append_queues(
-                        _standard_path,
-                        [0, "Actions", 0, "OutputArtifacts", 0, "Name", "Fn::If", 2],
-                    ),
-                    {"IsUsEast1": False},
-                ),
-                # InputArtifacts with Fn::If
-                (
-                    "SourceGit",
-                    _append_queues(
-                        _standard_path,
-                        [1, "Actions", 0, "InputArtifacts", 0, "Name", "Fn::If", 1],
-                    ),
-                    {"IsUsEast1": True},
-                ),
-                (
-                    "SourceZip",
-                    _append_queues(
-                        _standard_path,
-                        [1, "Actions", 0, "InputArtifacts", 0, "Name", "Fn::If", 2],
-                    ),
-                    {"IsUsEast1": False},
-                ),
-            ],
-            [],  # No errors expected
-        ),
-        (
-            [
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 0, "OutputArtifacts", 0, "Name"]
-                    ),
-                    {},
-                ),
-                (
-                    "Bar",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 0, "OutputArtifacts", 1, "Name"]
-                    ),
-                    {},
-                ),
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 1, "InputArtifacts", 0, "Name"]
-                    ),
-                    {},
-                ),
-                (
-                    "Bar",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 1, "InputArtifacts", 1, "Name"]
-                    ),
-                    {},
-                ),
-            ],
-            [],
-        ),
-        (
-            [
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 0, "OutputArtifacts", 0, "Name"]
-                    ),
-                    {},
-                ),
-                (
-                    "Foo",
-                    deque(
-                        [
-                            "Resources",
-                            1,
-                            "Properties",
-                            "Stages",
-                            0,
-                            "Actions",
-                            0,
-                            "OutputArtifacts",
-                            0,
-                            "Name",
-                        ]
-                    ),
-                    {},
-                ),
-            ],
-            [],
-        ),
-        (
-            [
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 0, "OutputArtifacts", 0, "Name"]
-                    ),
-                    {},
-                ),
-                (
-                    "Foo",
-                    deque(
-                        [
-                            "Resources",
-                            "AnotherPipeline",
-                            "Properties",
-                            "Stages",
-                            0,
-                            "Actions",
-                            0,
-                            "OutputArtifacts",
-                            0,
-                            "Name",
-                        ]
-                    ),
-                    {},
-                ),
-            ],
-            [],
-        ),
-        (
-            [
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 0, "OutputArtifacts", 0, "Name"]
-                    ),
-                    {},
-                ),
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 0, "OutputArtifacts", 1, "Name"]
-                    ),
-                    {},
-                ),
-            ],
-            [
-                ValidationError(
-                    "'Foo' is already a defined 'OutputArtifact' Name",
-                    rule=PipelineArtifactNames(),
+                _stage(
+                    _action(outputs=["Foo", "Bar"]),
+                    _action(inputs=["Foo", "Bar"]),
                 )
             ],
+            [],
         ),
         (
+            "Input defined by an earlier stage",
             [
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 0, "OutputArtifacts", 0, "Name"]
-                    ),
-                    {
-                        "IsUsEast1": True,
-                        "IsUsEast2": False,
-                    },
-                ),
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 1, "OutputArtifacts", 0, "Name"]
-                    ),
-                    {
-                        "IsUsEast1": False,
-                        "IsUsEast2": True,
-                    },
-                ),
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 1, "InputArtifacts", 0, "Name"]
-                    ),
-                    {
-                        "IsUsEast1": True,
-                        "IsUsEast2": False,
-                    },
-                ),
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 1, "InputArtifacts", 1, "Name"]
-                    ),
-                    {
-                        "IsUsEast1": False,
-                        "IsUsEast2": True,
-                    },
-                ),
+                _stage(_action(outputs=["Foo"], run_order=2)),
+                _stage(_action(inputs=["Foo"], run_order=1)),
             ],
             [],
         ),
         (
+            "Input defined by a later stage",
             [
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 0, "OutputArtifacts", 0, "Name"]
-                    ),
-                    {
-                        "IsUsEast1": True,
-                        "IsUsEast2": False,
-                    },
-                ),
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 1, "OutputArtifacts", 0, "Name"]
-                    ),
-                    {
-                        "IsUsEast1": True,
-                        "IsUsEast2": False,
-                    },
-                ),
-                (
-                    "Foo",
-                    _append_queues(
-                        _standard_path, [0, "Actions", 0, "InputArtifacts", 0, "Name"]
-                    ),
-                    {
-                        "IsUsEast1": False,
-                        "IsUsEast2": True,
-                    },
-                ),
+                _stage(_action(inputs=["Foo"], run_order=2)),
+                _stage(_action(outputs=["Foo"], run_order=1)),
+            ],
+            [_undefined("Foo", 0, "Actions", 0, "InputArtifacts", 0, "Name")],
+        ),
+        (
+            "Input is an output of the same action",
+            [_stage(_action(inputs=["Foo"], outputs=["Foo"]))],
+            [_undefined("Foo", 0, "Actions", 0, "InputArtifacts", 0, "Name")],
+        ),
+        (
+            "Output name used twice",
+            [_stage(_action(outputs=["Foo", "Foo"]))],
+            [_duplicate("Foo", 0, "Actions", 0, "OutputArtifacts", 1, "Name")],
+        ),
+        # Issue #4584: Fn::If for OutputArtifacts Name should not be a false positive.
+        (
+            "Names with the same Fn::If",
+            [
+                _stage(_action(outputs=[_if("IsUsEast1", "SourceGit", "SourceZip")])),
+                _stage(_action(inputs=[_if("IsUsEast1", "SourceGit", "SourceZip")])),
+            ],
+            [],
+        ),
+        (
+            "Output name used twice under conditions that exclude each other",
+            [
+                _stage(
+                    _if("IsUsEast1", _action(outputs=["Foo"]), {"Ref": "AWS::NoValue"}),
+                    _if("IsUsEast2", _action(outputs=["Foo"]), {"Ref": "AWS::NoValue"}),
+                    _if("IsUsEast", _action(inputs=["Foo"]), {"Ref": "AWS::NoValue"}),
+                )
+            ],
+            [],
+        ),
+        (
+            "Output only defined under the other condition",
+            [
+                _stage(
+                    _if("IsUsEast1", _action(outputs=["Foo"]), {"Ref": "AWS::NoValue"}),
+                    _if("IsUsEast1", _action(outputs=["Foo"]), {"Ref": "AWS::NoValue"}),
+                    _if("IsUsEast2", _action(inputs=["Foo"]), {"Ref": "AWS::NoValue"}),
+                )
             ],
             [
-                ValidationError(
-                    "'Foo' is already a defined 'OutputArtifact' Name",
-                    rule=PipelineArtifactNames(),
+                _duplicate(
+                    "Foo", 0, "Actions", 1, "Fn::If", 1, "OutputArtifacts", 0, "Name"
                 ),
-                ValidationError(
-                    "'Foo' is not previously defined as an 'OutputArtifact'",
-                    rule=PipelineArtifactNames(),
+                _undefined(
+                    "Foo", 0, "Actions", 2, "Fn::If", 1, "InputArtifacts", 0, "Name"
                 ),
             ],
+        ),
+        # Issue #5323: RunOrder decides which action of a stage runs first
+        (
+            "RunOrder puts the producer first",
+            [
+                _stage(
+                    _action(inputs=["Foo"], run_order=2),
+                    _action(outputs=["Foo"], run_order=1),
+                )
+            ],
+            [],
+        ),
+        (
+            "RunOrder is 1 when it isn't specified",
+            [
+                _stage(
+                    _action(inputs=["Foo"], run_order="2"),
+                    _action(outputs=["Foo"]),
+                )
+            ],
+            [],
+        ),
+        (
+            "RunOrder puts the producer last",
+            [
+                _stage(
+                    _action(outputs=["Foo"], run_order=2),
+                    _action(inputs=["Foo"], run_order=1),
+                )
+            ],
+            [_undefined("Foo", 0, "Actions", 1, "InputArtifacts", 0, "Name")],
+        ),
+        (
+            "Unknown RunOrder falls back to the order of the actions",
+            [
+                _stage(
+                    _action(outputs=["Foo"], run_order={"Ref": "RunOrder"}),
+                    _action(inputs=["Foo"], run_order=1),
+                )
+            ],
+            [],
+        ),
+        (
+            "RunOrder with an Fn::If that always runs later",
+            [
+                _stage(
+                    _action(
+                        inputs=["Foo"],
+                        outputs=["Bar"],
+                        run_order=_if("IsUsEast1", 2, 3),
+                    ),
+                    _action(outputs=["Foo"], run_order=1),
+                )
+            ],
+            [],
+        ),
+        (
+            "RunOrder with an Fn::If that runs later under one condition",
+            [
+                _stage(
+                    _action(inputs=["Foo"], run_order=_if("IsUsEast1", 2, 1)),
+                    _action(outputs=["Foo"], run_order=1),
+                )
+            ],
+            [_undefined("Foo", 0, "Actions", 0, "InputArtifacts", 0, "Name")],
         ),
     ],
 )
-def test_validate(instances, expected, rule, validator):
-    errs = []
-    for instance in instances:
-        instance_validator = validator.evolve(
-            context=validator.context.evolve(
-                path=Path(path=instance[1]),
-                conditions=validator.context.conditions.evolve(
-                    instance[2],
-                ),
-            )
-        )
-        errs.extend(list(rule.validate(instance_validator, "", instance[0], {})))
+def test_validate(name, stages, expected, rule, validator):
+    stages_validator = validator.evolve(
+        context=validator.context.evolve(path=Path(path=deque(_path)))
+    )
+    errs = list(rule.validate(stages_validator, "", stages, {}))
 
-    assert errs == expected, f"Expected {expected} got {errs}"
+    assert errs == expected, f"Test {name!r} got {errs!r}"
+    assert [err.path_override for err in errs] == [
+        err.path_override for err in expected
+    ]
