@@ -28,7 +28,8 @@ class Used(CloudFormationLintRule):
 
             for iftree in iftrees:
                 if isinstance(iftree[-1], list):
-                    ref_conditions.append(iftree[-1][0])
+                    if iftree[-1]:
+                        ref_conditions.append(iftree[-1][0])
                 else:
                     ref_conditions.append(iftree[-1])
 
