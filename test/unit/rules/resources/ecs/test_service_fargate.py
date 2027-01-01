@@ -371,6 +371,129 @@ _service = {
             deque(["Resources", "Service", "Properties"]),
             [],
         ),
+        # awsvpc with an explicit EC2 only list is still invalid for Fargate.
+        # The awsvpc exemption only covers an omitted RequiresCompatibilities.
+        (
+            {
+                "Resources": {
+                    "TaskDefinition": jsonpatch.apply_patch(
+                        dict(_task_definition),
+                        [
+                            {
+                                "op": "add",
+                                "path": "/Properties/NetworkMode",
+                                "value": "awsvpc",
+                            },
+                            {
+                                "op": "replace",
+                                "path": "/Properties/RequiresCompatibilities",
+                                "value": ["EC2"],
+                            },
+                        ],
+                    ),
+                    "Service": dict(_service),
+                }
+            },
+            deque(["Resources", "Service", "Properties"]),
+            [
+                ValidationError(
+                    "['EC2'] does not contain items matching 'FARGATE'",
+                    validator="contains",
+                    rule=ServiceFargate(),
+                    path_override=deque(
+                        [
+                            "Resources",
+                            "TaskDefinition",
+                            "Properties",
+                            "RequiresCompatibilities",
+                        ]
+                    ),
+                    schema_path=deque(
+                        [
+                            "cfnGather",
+                            "schema",
+                            "then",
+                            "properties",
+                            "taskDef",
+                            "properties",
+                            "RequiresCompatibilities",
+                            "then",
+                            "contains",
+                        ]
+                    ),
+                )
+            ],
+        ),
+        (
+            {
+                "Resources": {
+                    "TaskDefinition": jsonpatch.apply_patch(
+                        dict(_task_definition),
+                        [
+                            {
+                                "op": "add",
+                                "path": "/Properties/NetworkMode",
+                                "value": "bridge",
+                            },
+                            {
+                                "op": "replace",
+                                "path": "/Properties/RequiresCompatibilities",
+                                "value": ["EC2"],
+                            },
+                        ],
+                    ),
+                    "Service": dict(_service),
+                }
+            },
+            deque(["Resources", "Service", "Properties"]),
+            [
+                ValidationError(
+                    "['EC2'] does not contain items matching 'FARGATE'",
+                    validator="contains",
+                    rule=ServiceFargate(),
+                    path_override=deque(
+                        [
+                            "Resources",
+                            "TaskDefinition",
+                            "Properties",
+                            "RequiresCompatibilities",
+                        ]
+                    ),
+                    schema_path=deque(
+                        [
+                            "cfnGather",
+                            "schema",
+                            "then",
+                            "properties",
+                            "taskDef",
+                            "properties",
+                            "RequiresCompatibilities",
+                            "then",
+                            "contains",
+                        ]
+                    ),
+                )
+            ],
+        ),
+        (
+            {
+                "Resources": {
+                    "TaskDefinition": jsonpatch.apply_patch(
+                        dict(_task_definition),
+                        [
+                            {
+                                "op": "add",
+                                "path": "/Properties/NetworkMode",
+                                "value": "awsvpc",
+                            },
+                        ],
+                    ),
+                    "Service": dict(_service),
+                }
+            },
+            deque(["Resources", "Service", "Properties"]),
+            [],
+        ),
         (
             {
                 "Parameters": {"MyNetworkMode": {"Type": "String"}},
