@@ -59,7 +59,7 @@ class Modules(CloudFormationLintRule):
         """Ensure invalid policies are not used"""
         matches = []
         properties = resource_values.get("Properties", {})
-        if properties.get("Tags"):
+        if isinstance(properties, dict) and properties.get("Tags"):
             path = ["Resources", resource_name, "Properties", "Tags"]
             matches.append(RuleMatch(path, "Tags is not permitted within Modules"))
 
