@@ -84,7 +84,7 @@ def _undefined(name, *path):
             [
                 _stage(
                     _action(outputs=["Foo", "Bar"]),
-                    _action(inputs=["Foo", "Bar"]),
+                    _action(inputs=["Foo", "Bar"], run_order=2),
                 )
             ],
             [],
@@ -130,7 +130,11 @@ def _undefined(name, *path):
                 _stage(
                     _if("IsUsEast1", _action(outputs=["Foo"]), {"Ref": "AWS::NoValue"}),
                     _if("IsUsEast2", _action(outputs=["Foo"]), {"Ref": "AWS::NoValue"}),
-                    _if("IsUsEast", _action(inputs=["Foo"]), {"Ref": "AWS::NoValue"}),
+                    _if(
+                        "IsUsEast",
+                        _action(inputs=["Foo"], run_order=2),
+                        {"Ref": "AWS::NoValue"},
+                    ),
                 )
             ],
             [],
@@ -182,6 +186,31 @@ def _undefined(name, *path):
                     _action(inputs=["Foo"], run_order=1),
                 )
             ],
+            [_undefined("Foo", 0, "Actions", 1, "InputArtifacts", 0, "Name")],
+        ),
+        (
+            "Same RunOrder with the producer listed first",
+            [
+                _stage(
+                    _action(outputs=["Foo"], run_order=1),
+                    _action(inputs=["Foo"], run_order=1),
+                )
+            ],
+            [_undefined("Foo", 0, "Actions", 1, "InputArtifacts", 0, "Name")],
+        ),
+        (
+            "Same RunOrder with the producer listed last",
+            [
+                _stage(
+                    _action(inputs=["Foo"], run_order=1),
+                    _action(outputs=["Foo"], run_order=1),
+                )
+            ],
+            [_undefined("Foo", 0, "Actions", 0, "InputArtifacts", 0, "Name")],
+        ),
+        (
+            "No RunOrder on either action",
+            [_stage(_action(outputs=["Foo"]), _action(inputs=["Foo"]))],
             [_undefined("Foo", 0, "Actions", 1, "InputArtifacts", 0, "Name")],
         ),
         (
