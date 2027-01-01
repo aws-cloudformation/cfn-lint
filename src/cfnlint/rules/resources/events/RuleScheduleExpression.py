@@ -10,6 +10,35 @@ from typing import Any
 from cfnlint.jsonschema import ValidationError, ValidationResult, Validator
 from cfnlint.rules.jsonschema.CfnLintKeyword import CfnLintKeyword
 
+_MONTHS = [
+    "JAN",
+    "FEB",
+    "MAR",
+    "APR",
+    "MAY",
+    "JUN",
+    "JUL",
+    "AUG",
+    "SEP",
+    "OCT",
+    "NOV",
+    "DEC",
+]
+_DAYS = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
+
+# (field, minimum, maximum, names, wildcards) from
+# https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-scheduled-rule-pattern.html
+# EventBridge also accepts a Year before 1970 and '/' in Day-of-week,
+# which the table leaves out.
+_CRON_FIELDS = [
+    ("Minutes", 0, 59, [], ",-*/"),
+    ("Hours", 0, 23, [], ",-*/"),
+    ("Day-of-month", 1, 31, [], ",-*?/LW"),
+    ("Month", 1, 12, _MONTHS, ",-*/"),
+    ("Day-of-week", 1, 7, _DAYS, ",-*?/L#"),
+    ("Year", 0, 2199, [], ",-*/"),
+]
+
 
 class RuleScheduleExpression(CfnLintKeyword):
     """Validate AWS Events Schedule expression format"""
@@ -101,7 +130,7 @@ class RuleScheduleExpression(CfnLintKeyword):
             if len(items) != 6:
                 yield ValidationError(
                     message=(
-                        f"{items[0]!r} is not of length {6!r}. "
+                        f"{cron_expression!r} is not of length {6!r}. "
                         "(Minutes Hours Day-of-month Month Day-of-week Year)"
                     ),
                 )
@@ -116,3 +145,62 @@ class RuleScheduleExpression(CfnLintKeyword):
                         "(Minutes Hours Day-of-month Month Day-of-week Year)"
                     ),
                 )
+
+            for field, item in zip(_CRON_FIELDS, items):
+                message = self._check_cron_field(field, item)
+                if message:
+                    yield ValidationError(f"{cron_expression!r} {message}")
+
+    def _check_cron_field(self, field, value) -> str | None:
+        """Return why one cron field is not valid, or None"""
+        name, minimum, maximum, names, wildcards = field
+        if value == "?":
+            if "?" in wildcards:
+                return None
+            return f"has '?' in {name}, which only allows {wildcards!r}"
+
+        if "#" in value and "," in value:
+            return f"has more than one expression with '#' in {name}"
+
+        if "W" in wildcards and "," in value and ("L" in value or "W" in value):
+            return f"has 'L' or 'W' in a list in {name}"
+
+        for item in value.split(","):
+            if "/" in item:
+                if "/" not in wildcards:
+                    return f"has '/' in {name}, which only allows {wildcards!r}"
+                item, step = item.split("/", 1)
+                if not step.isdigit():
+                    return f"has increment {step!r} in {name}, which is not a number"
+
+            if item == "*" or (item == "L" and "L" in wildcards):
+                continue
+            if "W" in wildcards and item.startswith("L-"):
+                if not item[2:].isdigit():
+                    return (
+                        f"has {item[2:]!r} after 'L-' in {name}, which is not a number"
+                    )
+                continue
+            if "W" in wildcards and item.endswith("W"):
+                item = item[:-1]
+                if item == "L":
+                    continue
+            elif "#" in wildcards and item.endswith("L"):
+                item = item[:-1]
+            elif "#" in wildcards and "#" in item:
+                item, nth = item.split("#", 1)
+                if not nth.isdigit() or not 1 <= int(nth) <= 5:
+                    return f"has {nth!r} after '#' in {name}, which is not one of 1-5"
+
+            for part in item.split("-", 1):
+                if part.isdigit():
+                    if minimum <= int(part) <= maximum:
+                        continue
+                elif part.isalpha() and part[:3].upper() in names:
+                    continue
+                allowed = f"{minimum}-{maximum}"
+                if names:
+                    allowed += f" or {names[0]}-{names[-1]}"
+                return f"has {part!r} in {name}, which is not one of {allowed}"
+
+        return None
