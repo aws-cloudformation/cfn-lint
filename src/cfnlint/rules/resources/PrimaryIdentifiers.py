@@ -3,15 +3,26 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
+import itertools
 from copy import copy
 from dataclasses import dataclass, field
-from typing import Any, Dict, Set
+from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
 from cfnlint._typing import RuleMatches
 from cfnlint.jsonschema._utils import equal
 from cfnlint.rules import CloudFormationLintRule, RuleMatch
 from cfnlint.schema import PROVIDER_SCHEMA_MANAGER, ResourceNotFoundError
 from cfnlint.template import Template
+
+
+@dataclass
+class _Cache:
+    """Answers that do not depend on the region, kept across region groups:
+    each resource's scenarios, and whether a set of merged conditions has a
+    scenario."""
+
+    scenarios: Dict[str, Any] = field(default_factory=dict)
+    merged: Dict[Any, List[Dict[str, bool]]] = field(default_factory=dict)
 
 
 @dataclass
@@ -73,16 +84,42 @@ class PrimaryIdentifiers(CloudFormationLintRule):
 
         return conditions1
 
-    def _validate_resource_type_uniqueness(self, cfn, resource_type, ids):
-        matches = []
-        seens = []
+    def _find_duplicates(
+        self,
+        cfn: Template,
+        resource_type: str,
+        ids: List[str],
+        region: Optional[str],
+        cache: _Cache,
+    ) -> List[_Seen]:
+        """The identifier values more than one resource has in ``region``.
+        ``cache`` keeps the answers that do not depend on the region, for the
+        other region groups."""
+        seens: List[_Seen] = []
         for resource_name, resource_attributes in cfn.get_resources(
             resource_type
         ).items():
             condition = resource_attributes.get("Condition")
+            if (
+                region is not None
+                and condition
+                and True
+                not in cfn.conditions.build_scenerios_on_region(condition, region)
+            ):
+                # The resource is not created in this region.  Building its
+                # scenarios with the region would rule them all out too; this
+                # only saves building them.
+                continue
             properties = resource_attributes.get("Properties", {})
-            path = ["Resources", resource_name, "Properties"]
-            for scenario in cfn.get_object_without_conditions(properties):
+            if resource_name in cache.scenarios:
+                scenarios = cache.scenarios[resource_name]
+            else:
+                scenarios = cfn.get_object_without_conditions(properties, region=region)
+                if cfn.conditions.region_independent(
+                    self._conditions_used([resource_attributes])
+                ):
+                    cache.scenarios[resource_name] = scenarios
+            for scenario in scenarios:
                 object = scenario.get("Object")
                 conditions = scenario.get("Scenario")
                 if conditions is None:
@@ -125,7 +162,9 @@ class PrimaryIdentifiers(CloudFormationLintRule):
                             if not merged_conditions:
                                 found = True
                                 seen.resources.add(resource_name)
-                            for _ in cfn.conditions.build_scenarios(merged_conditions):
+                            for _ in self._merged_scenarios(
+                                cfn, merged_conditions, region, cache
+                            ):
                                 seen.resources.add(resource_name)
                                 # because the conditions could be unique
                                 # we will validate conditions being equal
@@ -141,22 +180,130 @@ class PrimaryIdentifiers(CloudFormationLintRule):
                 if not found:
                     seens.append(element)
 
-        for seen in seens:
-            # build errors for any seen items with more than 1 resource
-            if len(seen.resources) > 1:
+        return [seen for seen in seens if len(seen.resources) > 1]
+
+    @staticmethod
+    def _has_nested_if(properties: Any) -> bool:
+        """Whether ``properties`` is an Fn::If with another Fn::If inside a
+        branch."""
+        if not isinstance(properties, dict) or list(properties) != ["Fn::If"]:
+            return False
+
+        def has_if(value: Any) -> bool:
+            if isinstance(value, dict):
+                return "Fn::If" in value or any(has_if(v) for v in value.values())
+            if isinstance(value, list):
+                return any(has_if(v) for v in value)
+            return False
+
+        branches = properties["Fn::If"]
+        return isinstance(branches, list) and any(has_if(b) for b in branches[1:])
+
+    @staticmethod
+    def _conditions_used(resources: Iterable[Dict[str, Any]]) -> Set[str]:
+        """The names in each resource's Condition and in the Fn::If of its
+        Properties.  This must include every name that
+        get_object_without_conditions builds scenarios from, or regions that
+        differ for that name share one group."""
+        names: Set[str] = set()
+
+        def walk(value) -> None:
+            if isinstance(value, dict):
+                fn_if = value.get("Fn::If")
+                if isinstance(fn_if, list) and fn_if and isinstance(fn_if[0], str):
+                    names.add(fn_if[0])
+                for v in value.values():
+                    walk(v)
+            elif isinstance(value, list):
+                for v in value:
+                    walk(v)
+
+        for resource in resources:
+            if isinstance(resource.get("Condition"), str):
+                names.add(resource["Condition"])
+            walk(resource.get("Properties"))
+        return names
+
+    @staticmethod
+    def _merged_scenarios(
+        cfn: Template,
+        conditions: Dict[str, Set[bool]],
+        region: Optional[str],
+        cache: _Cache,
+    ) -> List[Dict[str, bool]]:
+        key = frozenset((k, frozenset(v)) for k, v in conditions.items())
+        if key in cache.merged:
+            return cache.merged[key]
+        # The loop that reads this stops at the first scenario.
+        scenarios = list(
+            itertools.islice(cfn.conditions.build_scenarios(conditions, region), 1)
+        )
+        if cfn.conditions.region_independent(conditions):
+            cache.merged[key] = scenarios
+        return scenarios
+
+    @staticmethod
+    def _merge_duplicate(
+        duplicates: List[Tuple[str, _Seen]], resource: str, seen: _Seen
+    ) -> None:
+        for name, duplicate in duplicates:
+            if name == resource and equal(duplicate.instance, seen.instance):
+                duplicate.resources.update(seen.resources)
+                return
+        duplicates.append(
+            (resource, _Seen(instance=seen.instance, resources=set(seen.resources)))
+        )
+
+    def _validate_resource_type_uniqueness(self, cfn, resource_type, ids):
+        # Resources and Fn::If branches can differ by region, so each group
+        # of regions that decides the region conditions the same way is
+        # checked on its own (see Conditions.group_regions).  A resource
+        # gets one finding for each identifier value, naming every resource
+        # that shares it in any of the regions.
+        resources = cfn.get_resources(resource_type).values()
+        conditions = self._conditions_used(resources)
+        groups = [cfn.regions]
+        if any(self._has_nested_if(r.get("Properties")) for r in resources):
+            # get_object_without_conditions leaves such an Fn::If unresolved,
+            # so a region could hide the scenario where the names match.
+            # The check is broad on purpose: compare once without a region.
+            groups = [[None]]
+        elif conditions and len(cfn.regions) > 1:
+            groups = cfn.conditions.group_regions(cfn.regions, conditions)
+
+        duplicates: List[Tuple[str, _Seen]] = []
+        # Per resource type, so it is keyed by resource name only.
+        cache = _Cache()
+        compared_without_region = False
+        for regions in groups:
+            region: Optional[str] = regions[0]
+            if region is not None and not cfn.conditions.region_possible(region):
+                # The rules rule the region out, so no scenario holds there.
+                # Compare without a region instead, once for all such groups.
+                if compared_without_region:
+                    continue
+                compared_without_region = True
+                region = None
+            for seen in self._find_duplicates(
+                cfn, resource_type, ids, region=region, cache=cache
+            ):
                 for resource in seen.resources:
-                    path = ["Resources", resource, "Properties"]
-                    if len(seen.instance) == 1:
-                        key = list(seen.instance.keys())[0]
-                        path.append(key)
+                    self._merge_duplicate(duplicates, resource, seen)
 
-                    message = (
-                        f"Primary identifiers {seen.instance!r} should "
-                        "have unique values across the resources "
-                        f"{seen.resources!r}"
-                    )
+        matches = []
+        for resource, seen in duplicates:
+            path = ["Resources", resource, "Properties"]
+            if len(seen.instance) == 1:
+                key = list(seen.instance.keys())[0]
+                path.append(key)
 
-                    matches.append(RuleMatch(path, message))
+            message = (
+                f"Primary identifiers {seen.instance!r} should "
+                "have unique values across the resources "
+                f"{seen.resources!r}"
+            )
+
+            matches.append(RuleMatch(path, message))
 
         return matches
 
