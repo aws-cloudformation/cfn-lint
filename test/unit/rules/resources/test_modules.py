@@ -5,7 +5,10 @@ SPDX-License-Identifier: MIT-0
 
 from test.unit.rules import BaseRuleTestCase
 
+import pytest
+
 from cfnlint.rules.resources.Modules import Modules
+from cfnlint.template import Template
 
 
 class TestModules(BaseRuleTestCase):
@@ -44,3 +47,20 @@ class TestModules(BaseRuleTestCase):
         self.helper_file_negative(
             "test/fixtures/templates/bad/modules/bad_has_tags.yaml", 1
         )
+
+
+@pytest.mark.parametrize("properties", [None, ["Tags"], "Tags"])
+def test_properties_is_not_an_object(properties):
+    cfn = Template(
+        "",
+        {
+            "Resources": {
+                "MyModule": {
+                    "Type": "My::Test::Thing::MODULE",
+                    "Properties": properties,
+                }
+            }
+        },
+    )
+
+    assert Modules().match(cfn) == []
