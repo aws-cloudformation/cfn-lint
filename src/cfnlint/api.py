@@ -33,7 +33,9 @@ def lint(
         The rules to run against s. When omitted the full built-in rule set is
         loaded for this call; pass a prebuilt collection to reuse it across calls.
     regions : list[str]
-        The regions to test against s
+        The regions to test against s.
+    config : ManualArgs
+        Additional settings. A regions entry here takes precedence over regions.
 
     Returns
     -------
@@ -47,15 +49,12 @@ def lint(
     if template is None:
         return []
 
-    if not regions:
-        regions = [REGION_PRIMARY]
-
     if not config:
-        config_mixin = ConfigMixIn(
-            regions=regions,
-        )
-    else:
-        config_mixin = ConfigMixIn(**config)
+        config = ManualArgs(regions=regions or [REGION_PRIMARY])
+    elif regions and "regions" not in config:
+        config = {**config, "regions": regions}
+
+    config_mixin = ConfigMixIn(**config)
 
     if isinstance(rules, (Rules, RulesCollection)):
         return list(
