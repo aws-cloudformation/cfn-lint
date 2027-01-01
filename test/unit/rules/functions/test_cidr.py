@@ -73,15 +73,89 @@ def rule():
         ),
         (
             "Valid Fn::Cidr with a compressed IPv6 ipBlock",
-            {"Fn::Cidr": ["::1/128", 2, 128]},
+            {"Fn::Cidr": ["fe80::/10", 2, 64]},
             {"type": "array"},
             [],
         ),
         (
             "Valid Fn::Cidr with a full IPv6 ipBlock",
-            {"Fn::Cidr": ["2001:0db8:0000:0000:0000:0000:0000:0001/64", 2, 64]},
+            {"Fn::Cidr": ["2001:0db8:0000:0000:0000:0000:0000:0000/56", 2, 64]},
             {"type": "array"},
             [],
+        ),
+        (
+            "Valid Fn::Cidr count fits in the ipBlock",
+            {"Fn::Cidr": ["10.0.0.0/16", 100, 2]},
+            {"type": "array"},
+            [],
+        ),
+        (
+            "Valid Fn::Cidr count exactly fills the ipBlock",
+            {"Fn::Cidr": ["192.168.0.0/24", 8, 5]},
+            {"type": "array"},
+            [],
+        ),
+        (
+            "Valid Fn::Cidr with string count and cidrBits",
+            {"Fn::Cidr": ["192.168.0.0/24", "6", "5"]},
+            {"type": "array"},
+            [],
+        ),
+        (
+            "Invalid Fn::Cidr count exceeds the blocks in the ipBlock",
+            {"Fn::Cidr": ["192.168.0.0/24", 9, 5]},
+            {"type": "array"},
+            [
+                ValidationError(
+                    "'Fn::Cidr' count 9 exceeds the 8 /27 blocks available "
+                    "in ipBlock '192.168.0.0/24'",
+                    path=deque(["Fn::Cidr"]),
+                    schema_path=deque([]),
+                    validator="fn_cidr",
+                ),
+            ],
+        ),
+        (
+            "Invalid Fn::Cidr blocks larger than the ipBlock",
+            {"Fn::Cidr": ["10.0.0.0/16", 2, 20]},
+            {"type": "array"},
+            [
+                ValidationError(
+                    "'Fn::Cidr' cidrBits 20 creates /12 blocks, which are "
+                    "larger than ipBlock '10.0.0.0/16'",
+                    path=deque(["Fn::Cidr"]),
+                    schema_path=deque([]),
+                    validator="fn_cidr",
+                ),
+            ],
+        ),
+        (
+            "Invalid Fn::Cidr cidrBits exceeds the IPv4 address length",
+            {"Fn::Cidr": ["10.0.0.0/16", 2, 40]},
+            {"type": "array"},
+            [
+                ValidationError(
+                    "'Fn::Cidr' cidrBits 40 exceeds the 32 bits in "
+                    "IPv4 ipBlock '10.0.0.0/16'",
+                    path=deque(["Fn::Cidr"]),
+                    schema_path=deque([]),
+                    validator="fn_cidr",
+                ),
+            ],
+        ),
+        (
+            "Invalid Fn::Cidr IPv6 blocks larger than the ipBlock",
+            {"Fn::Cidr": ["2001:db8::/56", 2, 80]},
+            {"type": "array"},
+            [
+                ValidationError(
+                    "'Fn::Cidr' cidrBits 80 creates /48 blocks, which are "
+                    "larger than ipBlock '2001:db8::/56'",
+                    path=deque(["Fn::Cidr"]),
+                    schema_path=deque([]),
+                    validator="fn_cidr",
+                ),
+            ],
         ),
         (
             "Invalid Fn::Cidr with an invalid function",
