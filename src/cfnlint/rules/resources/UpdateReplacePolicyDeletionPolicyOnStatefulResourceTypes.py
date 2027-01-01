@@ -40,6 +40,9 @@ class UpdateReplacePolicyDeletionPolicyOnStatefulResourceTypes(CfnLintJsonSchema
         self._schema = {"required": ["DeletionPolicy", "UpdateReplacePolicy"]}
 
     def validate(self, validator: Validator, s: Any, instance: Any, schema: Any):
+        if not validator.is_type(instance, "object"):
+            return
+
         resource_type = instance.get("Type")
 
         if not isinstance(resource_type, str):

@@ -94,6 +94,8 @@ def schema():
                 )
             ],
         ),
+        ("foo", []),
+        (None, []),
     ],
 )
 def test_validate(instance, expected, rule, validator, schema):

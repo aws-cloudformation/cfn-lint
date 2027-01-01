@@ -27,6 +27,14 @@ def rule():
             [],
         ),
         (
+            "foo",
+            [],
+        ),
+        (
+            None,
+            [],
+        ),
+        (
             {
                 "DeleteAfterDays": 100,
                 "MoveToColdStorageAfterDays": 10,

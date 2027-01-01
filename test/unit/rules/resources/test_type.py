@@ -35,6 +35,14 @@ class TestType(BaseRuleTestCase):
             errors,
         )
 
+    def test_non_object_resource(self):
+        validator = CfnTemplateValidator({})
+        for instance in ("foo", None):
+            errors = list(
+                self.rule.validate(validator, "cfnResourceType", instance, {})
+            )
+            self.assertListEqual(errors, [], errors)
+
     @patch("cfnlint.template.Template", autospec=True)
     def test_types_with_conditions(self, cfn):
         cfn = Mock()

@@ -207,6 +207,8 @@ class StateMachineDefinition(CfnLintJsonSchema):
 
         Reference: https://states-language.net/spec.html#toplevelfields
         """
+        if not isinstance(definition, dict):
+            return
 
         start_at = definition.get("StartAt")
         states = definition.get("States")
@@ -314,6 +316,9 @@ class StateMachineDefinition(CfnLintJsonSchema):
     def validate(
         self, validator: Validator, keywords: Any, instance: Any, schema: dict[str, Any]
     ) -> ValidationResult:
+        if not validator.is_type(instance, "object"):
+            return
+
         definition_keys = ["Definition"]
         if not validator.cfn.has_serverless_transform():
             definition_keys.append("DefinitionString")

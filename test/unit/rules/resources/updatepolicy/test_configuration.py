@@ -20,6 +20,8 @@ def rule():
     "name,instance,expected",
     [
         ("Valid with a non updatable type", {"Type": "AWS::Foo::Bar"}, []),
+        ("Non-object resource", "foo", []),
+        ("None resource", None, []),
         (
             "Invalid with autoscaling group wrong type",
             {"Type": "AWS::AutoScaling::AutoScalingGroup", "UpdatePolicy": []},

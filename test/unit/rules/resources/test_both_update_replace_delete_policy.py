@@ -41,6 +41,18 @@ def template():
             [],
         ),
         (
+            "Non-object resource",
+            "foo",
+            deque(["Resources", "MyResource"]),
+            [],
+        ),
+        (
+            "None resource",
+            None,
+            deque(["Resources", "MyResource"]),
+            [],
+        ),
+        (
             "Valid both update and replacy policy",
             {
                 "Type": "AWS::S3::Bucket",
