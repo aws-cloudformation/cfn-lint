@@ -1866,3 +1866,187 @@ class TestFnJoinSplit(TestCase):
                 )
                 with self.assertRaises(_ResolveError):
                     _ForEachValue.create(obj).value(cfn)
+
+
+class TestForEachValueRefParameterDefaults(TestCase):
+    @staticmethod
+    def _template(parameters):
+        return Template(
+            "",
+            {
+                "Transform": "AWS::LanguageExtensions",
+                "Parameters": parameters,
+                "Resources": {},
+            },
+            regions=["us-east-1"],
+        )
+
+    def test_falsy_default_not_skipped(self):
+        cfn = self._template(
+            {
+                "ZeroParam": {"Type": "Number", "Default": 0, "AllowedValues": [1, 2]},
+                "EmptyParam": {
+                    "Type": "String",
+                    "Default": "",
+                    "AllowedValues": ["fallback"],
+                },
+                "ZeroStringParam": {
+                    "Type": "String",
+                    "Default": 0,
+                    "AllowedValues": ["1"],
+                },
+                "EmptyListParam": {
+                    "Type": "CommaDelimitedList",
+                    "Default": "",
+                },
+                "StringListParam": {
+                    "Type": "CommaDelimitedList",
+                    "Default": "1",
+                },
+            }
+        )
+        for name, expected in [
+            ("ZeroParam", "0"),
+            ("EmptyParam", ""),
+            ("ZeroStringParam", "0"),
+            ("EmptyListParam", [""]),
+            ("StringListParam", ["1"]),
+        ]:
+            with self.subTest(param=name):
+                self.assertEqual(
+                    _ForEachValue.create({"Ref": name}).value(cfn), expected
+                )
+
+    def test_find_in_map_fallback_when_default_key_missing(self):
+        from cfnlint.api import lint
+
+        template = """
+Transform: AWS::LanguageExtensions
+Parameters:
+  Env:
+    Type: String
+    Default: ""
+Mappings:
+  EnvMap:
+    prod:
+      Retention: ["7", "14"]
+    dev:
+      Retention: ["1"]
+Resources:
+  Fn::ForEach::Logs:
+    - Days
+    - !FindInMap [EnvMap, !Ref Env, Retention]
+    - Log${Days}:
+        Type: AWS::Logs::LogGroup
+        Properties:
+          RetentionInDays: !Ref Days
+"""
+        matches = lint(template)
+        self.assertEqual(matches, [])
+
+    def test_find_in_map_four_args_uses_default_value_when_key_missing(self):
+        for default_val in ("", "staging"):
+            with self.subTest(default=default_val):
+                cfn = Template(
+                    "",
+                    {
+                        "Transform": "AWS::LanguageExtensions",
+                        "Parameters": {
+                            "Env": {"Type": "String", "Default": default_val},
+                        },
+                        "Mappings": {
+                            "EnvMap": {
+                                "prod": {"Retention": ["7", "14"]},
+                                "dev": {"Retention": ["1"]},
+                            }
+                        },
+                        "Resources": {},
+                    },
+                    regions=["us-east-1"],
+                )
+                self.assertEqual(
+                    _ForEachValue.create(
+                        {
+                            "Fn::FindInMap": [
+                                "EnvMap",
+                                {"Ref": "Env"},
+                                "Retention",
+                                {"DefaultValue": ["30"]},
+                            ]
+                        }
+                    ).value(cfn),
+                    ["30"],
+                )
+
+    def test_find_in_map_only_params_does_not_fallback_invalid_loop_var(self):
+        from cfnlint.api import lint
+
+        template = """
+Transform: AWS::LanguageExtensions
+Mappings:
+  EnvMap:
+    prod:
+      Retention: 7
+Resources:
+  Fn::ForEach::Logs:
+    - Env
+    - [invalid]
+    - Log${Env}:
+        Type: AWS::Logs::LogGroup
+        Properties:
+          RetentionInDays: !FindInMap [EnvMap, !Ref Env, Retention]
+"""
+        matches = lint(template)
+        self.assertEqual([m.rule.id for m in matches], ["E1011"])
+
+    def test_find_in_map_int_default_matches_string_key(self):
+        cfn = Template(
+            "",
+            {
+                "Transform": "AWS::LanguageExtensions",
+                "Parameters": {
+                    "Env": {"Type": "String", "Default": 0},
+                },
+                "Mappings": {
+                    "EnvMap": {
+                        "0": {"Topics": ["a", "b"]},
+                        "1": {"Topics": ["c"]},
+                    }
+                },
+                "Resources": {},
+            },
+            regions=["us-east-1"],
+        )
+        self.assertEqual(
+            _ForEachValue.create(
+                {"Fn::FindInMap": ["EnvMap", {"Ref": "Env"}, "Topics"]}
+            ).value(cfn),
+            ["a", "b"],
+        )
+
+    def test_malformed_parameters_raise_resolve_error(self):
+        for parameters in [
+            None,
+            ["not-a-dict"],
+            {"BadParam": "not-a-dict"},
+            {"BadType": {"Type": 123, "Default": "a"}},
+            {"BadAllowed": {"Type": "String", "AllowedValues": "not-a-list"}},
+            {"NumListFalsyDefault": {"Type": "List<Number>", "Default": 0}},
+            {"NumListTruthyDefault": {"Type": "List<Number>", "Default": 80}},
+            {"CommaListIntDefault": {"Type": "CommaDelimitedList", "Default": 1}},
+            {"CommaListAllowed": {"Type": "CommaDelimitedList", "AllowedValues": [42]}},
+            {"BoolListDefault": {"Type": "List<Number>", "Default": True}},
+            {"ListListDefault": {"Type": "CommaDelimitedList", "Default": [1, 2]}},
+            {"BoolListAllowed": {"Type": "List<Number>", "AllowedValues": [True]}},
+            {
+                "ListListAllowed": {
+                    "Type": "CommaDelimitedList",
+                    "AllowedValues": [[1, 2]],
+                }
+            },
+        ]:
+            with self.subTest(parameters=parameters):
+                cfn = self._template(parameters)
+                name = next(iter(parameters)) if isinstance(parameters, dict) else "P"
+                with self.assertRaises(_ResolveError):
+                    _ForEachValue.create({"Ref": name}).value(cfn)

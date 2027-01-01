@@ -435,9 +435,19 @@ class _ForEachValueFnFindInMap(_ForEachValue):
             pass
 
         if isinstance(mapping, dict):
+            search_top_key = False
             try:
-                t_map[1].value(cfn, params, only_params)
+                top_key = t_map[1].value(cfn, params, only_params)
+                if (
+                    not only_params
+                    and len(self._map) != 4
+                    and isinstance(t_map[1], _ForEachValueRef)
+                    and (not isinstance(top_key, Hashable) or top_key not in mapping)
+                ):
+                    search_top_key = True
             except _ResolveError:
+                search_top_key = True
+            if search_top_key:
                 try:
                     t_map_2_value = t_map[2].value(cfn, params, only_params)
                     if isinstance(t_map_2_value, Hashable):
@@ -642,22 +652,43 @@ class _ForEachValueRef(_ForEachValue):
         if v == "AWS::URLSuffix":
             return get_url_suffix(region)
 
-        p = cfn.template.get("Parameters", {}).get(v)
-        if not p:
+        parameters = cfn.template.get("Parameters")
+        if not isinstance(parameters, dict):
+            raise _ResolveError("Can't resolve Fn::Ref", self._obj)
+        p = parameters.get(v)
+        if not p or not isinstance(p, dict):
             raise _ResolveError("Can't resolve Fn::Ref", self._obj)
         t = p.get("Type", "String")
-        if t.startswith("AWS::SSM::Parameter"):
+        if not isinstance(t, str) or t.startswith("AWS::SSM::Parameter"):
             raise _ResolveError("Can't resolve Fn::Ref", self._obj)
         default = p.get("Default")
-        if default:
+        if default is not None:
             if "List" in t:
-                return [x.strip() for x in default.split(",")]
-            return default
+                if isinstance(default, str):
+                    return [x.strip() for x in default.split(",")]
+                raise _ResolveError("Can't resolve Fn::Ref", self._obj)
+            if isinstance(default, str):
+                return default
+            if isinstance(default, bool):
+                return "true" if default else "false"
+            if isinstance(default, _SCALAR_TYPES):
+                return str(default)
+            raise _ResolveError("Can't resolve Fn::Ref", self._obj)
         allowed_values = p.get("AllowedValues", [])
-        if len(allowed_values) > 0:
-            if "List" in t:
-                return [x.strip() for x in allowed_values[0].split(",")]
-            return allowed_values[0]
+        if isinstance(allowed_values, list) and len(allowed_values) > 0:
+            first = allowed_values[0]
+            if first is not None:
+                if "List" in t:
+                    if isinstance(first, str):
+                        return [x.strip() for x in first.split(",")]
+                    raise _ResolveError("Can't resolve Fn::Ref", self._obj)
+                if isinstance(first, str):
+                    return first
+                if isinstance(first, bool):
+                    return "true" if first else "false"
+                if isinstance(first, _SCALAR_TYPES):
+                    return str(first)
+                raise _ResolveError("Can't resolve Fn::Ref", self._obj)
 
         if "List" in t:
             return [{"Fn::Select": [0, {"Ref": v}]}, {"Fn::Select": [1, {"Ref": v}]}]
