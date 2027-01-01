@@ -34,13 +34,7 @@ class PreviousGenerationInstanceType(CloudFormationLintRule):
                 matches.extend(self._check_instance_type(resource_name, resource, path))
 
         for resource_type, top_level_property_type, property_type in [
-            (
-                "AWS::EC2::EC2Fleet",
-                "FleetLaunchTemplateOverridesRequest",
-                "InstanceType",
-            ),
             ("AWS::EC2::LaunchTemplate", "LaunchTemplateData", "InstanceType"),
-            ("AWS::EC2::SpotFleet", "SpotFleetLaunchSpecification", "InstanceType"),
             ("AWS::OpenSearchService::Domain", "ClusterConfig", "InstanceType"),
             (
                 "AWS::Elasticsearch::Domain",
@@ -51,22 +45,48 @@ class PreviousGenerationInstanceType(CloudFormationLintRule):
             for resource_name, resource in cfn.get_resources([resource_type]).items():
                 path = ["Properties", top_level_property_type, property_type]
                 matches.extend(self._check_instance_type(resource_name, resource, path))
+
+        # "*" stands for every item of a list
+        overrides = ["LaunchTemplateConfigs", "*", "Overrides", "*", "InstanceType"]
+        spot_fleet = ["Properties", "SpotFleetRequestConfigData"]
+        for resource_type, path in [
+            ("AWS::EC2::EC2Fleet", ["Properties", *overrides]),
+            ("AWS::EC2::SpotFleet", [*spot_fleet, *overrides]),
+            (
+                "AWS::EC2::SpotFleet",
+                [*spot_fleet, "LaunchSpecifications", "*", "InstanceType"],
+            ),
+        ]:
+            for resource_name, resource in cfn.get_resources([resource_type]).items():
+                matches.extend(self._check_instance_type(resource_name, resource, path))
         return matches
 
     def _check_instance_type(self, resource_name, resource, path):
-        instance_type = resource
-        for key in path:
-            if not isinstance(instance_type, dict):
-                return
-            instance_type = instance_type.get(key)
+        for value_path, instance_type in self._get_values(resource, path):
+            if isinstance(
+                instance_type, str
+            ) and self.__is_previous_generation_instance_type(instance_type):
+                yield RuleMatch(
+                    ["Resources", resource_name, *value_path],
+                    f"Upgrade previous generation instance type: {instance_type}",
+                )
 
-        if isinstance(
-            instance_type, str
-        ) and self.__is_previous_generation_instance_type(instance_type):
-            yield RuleMatch(
-                ["Resources", resource_name, *path],
-                f"Upgrade previous generation instance type: {instance_type}",
-            )
+    def _get_values(self, value, path):
+        if not path:
+            yield [], value
+            return
+
+        key, *rest = path
+        items = []
+        if key == "*":
+            if isinstance(value, list):
+                items = list(enumerate(value))
+        elif isinstance(value, dict) and key in value:
+            items = [(key, value[key])]
+
+        for item_key, item in items:
+            for item_path, item_value in self._get_values(item, rest):
+                yield [item_key, *item_path], item_value
 
     def __is_previous_generation_instance_type(self, instance_type):
         return (
