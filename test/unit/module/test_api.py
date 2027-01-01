@@ -564,6 +564,24 @@ class TestLintWithRules(TestCase):
         self.assertListEqual([m.rule.id for m in matches], ["E9999"])
         self.assertEqual(matches[0].message, "1 resources")
 
+    def test_regions_with_config(self):
+        class ReportRegions(_CountResources):
+            def match(self, cfn):
+                return [RuleMatch(["Resources"], ",".join(cfn.regions))]
+
+        rules = Rules()
+        rules.register(ReportRegions())
+        template = "Resources:\n  Bucket:\n    Type: AWS::S3::Bucket\n"
+        config = ManualArgs(ignore_checks=["W"])
+        regions = ["us-west-2", "eu-west-1"]
+        matches = lint(template, rules=rules, regions=regions, config=config)
+        self.assertEqual([m.message for m in matches], ["us-west-2,eu-west-1"])
+        self.assertNotIn("regions", config)
+
+        config["regions"] = ["us-east-1"]
+        matches = lint(template, rules=rules, regions=regions, config=config)
+        self.assertEqual([m.message for m in matches], ["us-east-1"])
+
     def test_rules_collection_with_config(self):
         rules = Rules()
         rules.register(_CountResources())
