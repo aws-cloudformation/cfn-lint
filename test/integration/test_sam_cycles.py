@@ -228,3 +228,140 @@ def test_sam_dependencies_without_property_schema(resource_type, explicit_depend
     assert cfn.graph is original_graph
     assert list(original_graph.graph.edges(data=True, keys=True)) == graph_edges
     assert template == original_template
+
+
+# Regression test for issue #5108: E1020 was not reported for unknown
+# resource names inside SAM policy expansions (for example the BucketName
+# of an S3ReadPolicy), because the SAM Policies schema is a bare anyOf
+# and function validation inside composite keywords ran in unresolvable
+# mode, which dropped the finding entirely.
+_SAM_E1020_TEMPLATE = """AWSTemplateFormatVersion: 2010-09-09
+Transform: AWS::Serverless-2016-10-31
+
+Resources:
+
+  LambdaHandlerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handler.lambda_handler
+      Runtime: python3.14
+      CodeUri:
+        Bucket: mybucket
+        Key: mycode.zip
+      Environment:
+        Variables:
+          BUCKET: !Ref BucketNameOne
+      Policies:
+      - S3ReadPolicy:
+          BucketName: !Ref BucketNameTwo
+"""
+
+
+def test_sam_policy_expansion_reports_unknown_refs():
+    # Check the full list of findings, not only that E1020 is present:
+    # the Policies value has the right shape and only the Ref is wrong,
+    # so the anyOf branches must not also fail with E3012/E3017.
+    bucket_path = (
+        "Resources",
+        "LambdaHandlerFunction",
+        "Properties",
+        "Environment",
+        "Variables",
+        "BUCKET",
+        "Ref",
+    )
+    policies_path = (
+        "Resources",
+        "LambdaHandlerFunction",
+        "Properties",
+        "Policies",
+        0,
+        "S3ReadPolicy",
+        "BucketName",
+        "Ref",
+    )
+    matches = lint(_SAM_E1020_TEMPLATE)
+    assert sorted((match.rule.id, tuple(match.path)) for match in matches) == sorted(
+        (rule_id, path)
+        for path in (bucket_path, policies_path)
+        for rule_id in ("E1020", "E3030", "E3031")
+    )
+
+
+def test_sam_policy_expansion_valid_refs_lint_clean():
+    template = _SAM_E1020_TEMPLATE.replace("BucketNameOne", "AWS::Region").replace(
+        "BucketNameTwo", "AWS::Region"
+    )
+    assert lint(template) == []
+
+
+def test_sam_policies_wrong_shape_still_errors():
+    # Control case: a Policies value with the wrong shape (a nested
+    # list, where only a string or an object is allowed) must still
+    # fail the anyOf branches.
+    template = _SAM_E1020_TEMPLATE.replace("BucketNameOne", "AWS::Region").replace(
+        "Policies:\n      - S3ReadPolicy:\n          BucketName: !Ref BucketNameTwo",
+        "Policies:\n      - - nested",
+    )
+    matches = lint(template)
+    assert sorted((match.rule.id, tuple(match.path)) for match in matches) == sorted(
+        [
+            (
+                "E3017",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                ),
+            ),
+            (
+                "E3012",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                ),
+            ),
+            (
+                "E3012",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                ),
+            ),
+            (
+                "E3017",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                    0,
+                ),
+            ),
+            (
+                "E3012",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                    0,
+                ),
+            ),
+            (
+                "E3012",
+                (
+                    "Resources",
+                    "LambdaHandlerFunction",
+                    "Properties",
+                    "Policies",
+                    0,
+                ),
+            ),
+        ]
+    )
