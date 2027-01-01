@@ -5,12 +5,27 @@ SPDX-License-Identifier: MIT-0
 
 from __future__ import annotations
 
-from typing import Any
+from collections import deque
+from typing import Any, Iterator, NamedTuple
 
 from cfnlint.context.conditions import Unsatisfiable
 from cfnlint.jsonschema import ValidationResult, Validator
 from cfnlint.jsonschema.exceptions import ValidationError
+from cfnlint.rules.helpers import get_value_from_path
 from cfnlint.rules.jsonschema.CfnLintKeyword import CfnLintKeyword
+
+
+class _Artifact(NamedTuple):
+    name: str
+    stage: int
+    action: int
+    # None when the value isn't known, for example a Ref to a parameter
+    run_order: int | None
+    validator: Validator
+
+    @property
+    def path(self) -> tuple[str | int, ...]:
+        return tuple(self.validator.context.path.path)
 
 
 class PipelineArtifactNames(CfnLintKeyword):
@@ -25,88 +40,114 @@ class PipelineArtifactNames(CfnLintKeyword):
 
     def __init__(self) -> None:
         super().__init__(
-            keywords=[
-                "Resources/AWS::CodePipeline::Pipeline/Properties/Stages/*/Actions/*/InputArtifacts/*/Name",
-                "Resources/AWS::CodePipeline::Pipeline/Properties/Stages/*/Actions/*/OutputArtifacts/*/Name",
-            ],
+            keywords=["Resources/AWS::CodePipeline::Pipeline/Properties/Stages"],
         )
-        self._output_artifact_names: dict[str, list[tuple[str, dict, tuple]]] = {}
 
-    def initialize(self, cfn):
-        self._output_artifact_names = {}
-        return super().initialize(cfn)
+    def _run_orders(
+        self, validator: Validator, action: Any
+    ) -> Iterator[tuple[int | None, Validator]]:
+        for run_order, run_order_validator in get_value_from_path(
+            validator, action, deque(["RunOrder"])
+        ):
+            # Keep the conditions of the RunOrder but go back to the action's path
+            action_validator = run_order_validator.evolve(
+                context=run_order_validator.context.evolve(path=validator.context.path)
+            )
+            if run_order is None:
+                # CodePipeline uses 1 when there is no RunOrder
+                yield 1, action_validator
+                continue
+            try:
+                yield int(run_order), action_validator
+            except (TypeError, ValueError):
+                yield None, action_validator
+
+    def _artifacts(
+        self, validator: Validator, stages: Any, key: str
+    ) -> Iterator[_Artifact]:
+        for stage_idx, (stage, stage_validator) in enumerate(
+            get_value_from_path(validator, stages, deque(["*"]))
+        ):
+            for action_idx, (action, action_validator) in enumerate(
+                get_value_from_path(stage_validator, stage, deque(["Actions", "*"]))
+            ):
+                for run_order, run_order_validator in self._run_orders(
+                    action_validator, action
+                ):
+                    for value, value_validator in get_value_from_path(
+                        run_order_validator, action, deque([key, "*", "Name"])
+                    ):
+                        for name, name_validator, _ in value_validator.resolve_value(
+                            value
+                        ):
+                            if validator.is_type(name, "string"):
+                                yield _Artifact(
+                                    name,
+                                    stage_idx,
+                                    action_idx,
+                                    run_order,
+                                    name_validator,
+                                )
+
+    def _runs_before(self, output: _Artifact, input: _Artifact) -> bool:
+        if output.stage != input.stage:
+            return output.stage < input.stage
+
+        if (
+            output.run_order is not None
+            and input.run_order is not None
+            and output.run_order != input.run_order
+        ):
+            return output.run_order < input.run_order
+
+        return output.action < input.action
+
+    def _is_satisfiable(self, first: _Artifact, second: _Artifact) -> bool:
+        try:
+            first.validator.context.conditions.evolve(
+                second.validator.context.conditions.status
+            )
+            return True
+        except Unsatisfiable:
+            return False
 
     def validate(
         self, validator: Validator, keywords: Any, instance: Any, schema: dict[str, Any]
     ) -> ValidationResult:
-        if not validator.is_type(instance, "string"):
-            return
+        outputs: list[_Artifact] = []
+        reported: set[tuple[str, tuple[str | int, ...]]] = set()
 
-        resource_name = validator.context.path.path[1]
-        if not isinstance(resource_name, str):
-            return
-
-        if resource_name not in self._output_artifact_names:
-            self._output_artifact_names[resource_name] = []
-
-        if "OutputArtifacts" in validator.context.path.path:
-            current_status = validator.context.conditions.status
-            current_path = tuple(validator.context.path.path)
-
-            for (
-                output_name,
-                output_condition,
-                output_path,
-            ) in self._output_artifact_names[resource_name]:
-                if output_name != instance:
-                    continue
-
-                # Skip if this is the exact same path with the same conditions.
-                # This happens when the validator processes the same Fn::If branch
-                # multiple times (once per scenario iteration). We only want to
-                # flag duplicates from different paths (i.e., different actions).
-                if output_path == current_path and output_condition == current_status:
-                    return
-
-                try:
-                    validator.evolve(
-                        context=validator.context.evolve(
-                            conditions=validator.context.conditions.evolve(
-                                output_condition
-                            )
-                        )
-                    )
+        for artifact in self._artifacts(validator, instance, "OutputArtifacts"):
+            # The same path can show up more than once, for example with a RunOrder
+            # that uses an Fn::If. Only another path is a duplicate.
+            if any(
+                output.name == artifact.name
+                and output.path != artifact.path
+                and self._is_satisfiable(artifact, output)
+                for output in outputs
+            ):
+                if (artifact.name, artifact.path) not in reported:
+                    reported.add((artifact.name, artifact.path))
                     yield ValidationError(
-                        f"{instance!r} is already a defined 'OutputArtifact' Name",
+                        f"{artifact.name!r} is already a defined 'OutputArtifact' Name",
                         rule=self,
+                        path_override=deque(artifact.path),
                     )
-                    return
-                except Unsatisfiable:
-                    pass
+            outputs.append(artifact)
 
-            self._output_artifact_names[resource_name].append(
-                (instance, current_status, current_path)
-            )
-        elif "InputArtifacts" in validator.context.path.path:
-            for output_name, output_condition, _ in self._output_artifact_names[
-                resource_name
-            ]:
-                if output_name != instance:
-                    continue
-                try:
-                    validator.evolve(
-                        context=validator.context.evolve(
-                            conditions=validator.context.conditions.evolve(
-                                output_condition
-                            )
-                        )
-                    )
-                    break
-                except Unsatisfiable:
-                    pass
-            else:
+        for artifact in self._artifacts(validator, instance, "InputArtifacts"):
+            if any(
+                output.name == artifact.name
+                and self._runs_before(output, artifact)
+                and self._is_satisfiable(artifact, output)
+                for output in outputs
+            ):
+                continue
+            if (artifact.name, artifact.path) not in reported:
+                reported.add((artifact.name, artifact.path))
                 yield ValidationError(
-                    f"{instance!r} is not previously defined as an 'OutputArtifact'",
+                    f"{artifact.name!r} is not previously defined as an "
+                    "'OutputArtifact'",
                     rule=self,
+                    path_override=deque(artifact.path),
                 )
-                return
