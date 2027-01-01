@@ -690,11 +690,24 @@ class _ForEachCollection:
         if self._collection:
             for item in self._collection:
                 try:
-                    yield item.value(cfn, {}, False)
+                    # params carries the outer loop's identifier, so a nested
+                    # collection can use it. Hashing after that keeps the
+                    # cache key stable when the same item appears again.
+                    resolved = item.value(cfn, params, False)
+                    cache_key = get_hash(resolved)
                 except _ResolveError:
-                    v = "".join(random.choices(string.ascii_letters, k=_N))  # nosec
-                    collection_cache[item.hash] = v
-                    yield v
+                    resolved = None
+                    cache_key = item.hash
+                if cache_key in collection_cache:
+                    yield collection_cache[cache_key]
+                    continue
+                if resolved is not None:
+                    collection_cache[cache_key] = resolved
+                    yield resolved
+                    continue
+                v = "".join(random.choices(string.ascii_letters, k=_N))  # nosec
+                collection_cache[cache_key] = v
+                yield v
             return
         if self._fn:
             try:

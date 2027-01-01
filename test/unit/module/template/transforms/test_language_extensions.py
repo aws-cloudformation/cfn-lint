@@ -1730,6 +1730,93 @@ class TestForEachExpansionLimit(TestCase):
         self.assertEqual(sorted(result["Resources"]), ["Ba", "Bb"])
 
 
+class TestTransformUnresolvedRefIsStable(TestCase):
+    """The same unresolved collection item must get one placeholder.
+
+    A parameter with no Default cannot be resolved. Each Fn::ForEach that
+    lists that Ref used to invent a new name, so a resource created in one
+    loop could not be referenced from another.
+    """
+
+    def setUp(self) -> None:
+        self.template_obj = convert_dict(
+            {
+                "Transform": ["AWS::LanguageExtensions"],
+                "Parameters": {"TeamName": {"Type": "String"}},
+                "Resources": {
+                    "Fn::ForEach::Topics": [
+                        "Name",
+                        ["Shared", {"Ref": "TeamName"}],
+                        {"Topic${Name}": {"Type": "AWS::SNS::Topic"}},
+                    ],
+                    "Fn::ForEach::Subscriptions": [
+                        "Name",
+                        ["Shared", {"Ref": "TeamName"}],
+                        {
+                            "Subscription${Name}": {
+                                "Type": "AWS::SNS::Subscription",
+                                "Properties": {
+                                    "TopicArn": {"Ref": {"Fn::Sub": "Topic${Name}"}}
+                                },
+                            }
+                        },
+                    ],
+                },
+            }
+        )
+        return super().setUp()
+
+    def test_transform(self):
+        cfn = Template(filename="", template=self.template_obj, regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        topics = [
+            name
+            for name, resource in template["Resources"].items()
+            if resource["Type"] == "AWS::SNS::Topic"
+        ]
+        subscriptions = [
+            resource
+            for resource in template["Resources"].values()
+            if resource["Type"] == "AWS::SNS::Subscription"
+        ]
+        self.assertEqual(len(topics), 2)
+        self.assertEqual(len(subscriptions), 2)
+        referenced = sorted(
+            resource["Properties"]["TopicArn"]["Ref"] for resource in subscriptions
+        )
+        self.assertEqual(referenced, sorted(topics))
+
+
+class TestTransformNestedCollectionUsesOuterIdentifier(TestCase):
+    def setUp(self) -> None:
+        self.template_obj = convert_dict(
+            {
+                "Transform": ["AWS::LanguageExtensions"],
+                "Resources": {
+                    "Fn::ForEach::Outer": [
+                        "Prefix",
+                        ["A"],
+                        {
+                            "Fn::ForEach::Inner": [
+                                "Name",
+                                [{"Ref": "Prefix"}],
+                                {"Topic${Name}": {"Type": "AWS::SNS::Topic"}},
+                            ]
+                        },
+                    ]
+                },
+            }
+        )
+        return super().setUp()
+
+    def test_transform(self):
+        cfn = Template(filename="", template=self.template_obj, regions=["us-east-1"])
+        matches, template = language_extension(cfn)
+        self.assertListEqual(matches, [])
+        self.assertIn("TopicA", template["Resources"])
+
+
 class TestFnJoinSplit(TestCase):
     def _template(self, collection):
         return Template(
