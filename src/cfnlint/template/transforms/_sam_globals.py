@@ -89,7 +89,8 @@ def merge_globals(template: dict[str, Any]) -> dict[str, Any]:
 
         if isinstance(ignore, list):
             for key in ignore:
-                global_props.pop(key, None)
+                if isinstance(key, str):
+                    global_props.pop(key, None)
 
         local_props = resource.get("Properties")
         if not isinstance(local_props, dict):
