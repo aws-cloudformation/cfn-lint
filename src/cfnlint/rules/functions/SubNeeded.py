@@ -3,8 +3,6 @@ Copyright Amazon.com, Inc. or its affiliates. All Rights Reserved.
 SPDX-License-Identifier: MIT-0
 """
 
-import copy
-from functools import reduce  # pylint: disable=redefined-builtin
 from typing import Any
 
 import regex as re
@@ -100,7 +98,10 @@ class SubNeeded(CloudFormationLintRule):
         """Check if a path sits inside an API Gateway OpenAPI body"""
         if len(path) < 4 or path[0] != "Resources" or path[2] != "Properties":
             return False
-        resource = cfn.template.get("Resources", {}).get(path[1])
+        resources = cfn.template.get("Resources")
+        if not isinstance(resources, dict):
+            return False
+        resource = resources.get(path[1])
         if not isinstance(resource, dict):
             return False
         resource_type = resource.get("Type")
@@ -183,20 +184,26 @@ class SubNeeded(CloudFormationLintRule):
 
         for key in ["DefinitionString", "Definition"]:
             if key in parameter_string_path:
-                modified_parameter_string_path = copy.copy(parameter_string_path)
                 index = parameter_string_path.index(key)
-                modified_parameter_string_path[index] = "DefinitionSubstitutions"
-                modified_parameter_string_path = modified_parameter_string_path[
-                    : index + 1
-                ]
-                modified_parameter_string_path.append(var[2:-1])
+                node: Any = cfn.template
+                for segment in parameter_string_path[:index]:
+                    if isinstance(node, dict) and segment in node:
+                        node = node[segment]
+                    elif (
+                        isinstance(node, list)
+                        and isinstance(segment, int)
+                        and not isinstance(segment, bool)
+                        and 0 <= segment < len(node)
+                    ):
+                        node = node[segment]
+                    else:
+                        node = None
+                        break
 
-                if reduce(
-                    lambda c, k: c.get(k, {}),
-                    modified_parameter_string_path,
-                    cfn.template,
-                ):
-                    return True
+                if isinstance(node, dict):
+                    substitutions = node.get("DefinitionSubstitutions")
+                    if isinstance(substitutions, dict) and var[2:-1] in substitutions:
+                        return True
 
         return False
 
