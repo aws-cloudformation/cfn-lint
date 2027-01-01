@@ -34,17 +34,26 @@
       ]
      },
      "taskDef": {
-      "properties": {
-       "NetworkMode": {
-        "not": {
-         "const": "awsvpc"
-        },
-        "type": [
-         "string",
-         "null"
+      "anyOf": [
+       {
+        "properties": {
+         "NetworkMode": {
+          "not": {
+           "const": "awsvpc"
+          },
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        }
+       },
+       {
+        "required": [
+         "RequiresCompatibilities"
         ]
        }
-      }
+      ]
      }
     },
     "required": [
