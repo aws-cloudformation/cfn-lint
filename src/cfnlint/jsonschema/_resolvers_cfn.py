@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 from collections import deque
 from copy import deepcopy
+from itertools import product
 from typing import Any, Iterator
 
 import regex as re
@@ -317,22 +318,32 @@ def _join_expansion(
     if len(instances) == 0:
         return
 
-    if len(instances) == 1:
-        for value, instance_validator, _ in validator.resolve_value(instances[0]):
-            if not isinstance(value, (str, int, float, bool)):
-                raise ValueError(f"Incorrect value type for {value!r}")
-            yield [value], instance_validator
-        return
+    # Walk the combinations with a stack of resolvers, one for each item, instead of
+    # recursing so the length of the list isn't bound by the recursion limit
+    last = len(instances) - 1
+    values: list[Any] = []
+    resolvers = [iter(validator.resolve_value(instances[0]))]
+    while resolvers:
+        index = len(resolvers) - 1
+        del values[index:]
+        try:
+            value, instance_validator, errs = next(resolvers[-1])
+        except StopIteration:
+            resolvers.pop()
+            continue
 
-    for value, instance_validator, errs in validator.resolve_value(instances[0]):
-        if errs:
+        if errs and index < last:
             continue
         if not isinstance(value, (str, int, float, bool)):
             raise ValueError(f"Incorrect value type for {value!r}")
-        for values, expansion_validator in _join_expansion(
-            instance_validator, instances[1:]
-        ):
-            yield [value] + values, expansion_validator
+
+        values.append(value)
+        if index == last:
+            yield values.copy(), instance_validator
+        else:
+            resolvers.append(
+                iter(instance_validator.resolve_value(instances[index + 1]))
+            )
 
 
 def join(validator: Validator, instance: Any) -> ResolutionResult:
@@ -409,22 +420,12 @@ def split(validator: Validator, instance: Any) -> ResolutionResult:
 def _sub_parameter_expansion(
     validator: Validator, parameters: dict[str, Any]
 ) -> Iterator[dict[str, Any]]:
-    parameters = parameters.copy()
-    if len(parameters) == 0:
-        yield {}
-        return
-
-    if len(parameters) == 1:
-        for key, value in parameters.items():
-            for resolved_value, _, _ in validator.resolve_value(value):
-                yield {key: resolved_value}
-        return
-
-    key = list(parameters.keys())[0]
-    value = parameters.pop(key)
-    for resolved_value, _, _ in validator.resolve_value(value):
-        for values in _sub_parameter_expansion(validator, parameters):
-            yield dict({key: resolved_value}, **values)
+    resolved_values = [
+        [resolved_value for resolved_value, _, _ in validator.resolve_value(value)]
+        for value in parameters.values()
+    ]
+    for values in product(*resolved_values):
+        yield dict(zip(parameters, values))
 
 
 def _sub_string(validator: Validator, string: str) -> ResolutionResult:

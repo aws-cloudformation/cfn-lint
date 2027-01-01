@@ -885,6 +885,33 @@ def test_invalid_functions(name, instance, response):
             [],
         ),
         (
+            "Fn::Join with more values than the recursion limit",
+            {"Fn::Join": ["", [{"Ref": "Environment"}] + ["a"] * 2000]},
+            [
+                ("dev" + "a" * 2000, Context(ref_values={"Environment": "dev"}), None),
+                (
+                    "test" + "a" * 2000,
+                    Context(ref_values={"Environment": "test"}),
+                    None,
+                ),
+                (
+                    "prod" + "a" * 2000,
+                    Context(ref_values={"Environment": "prod"}),
+                    None,
+                ),
+            ],
+        ),
+        (
+            "Fn::Sub with more variables than the recursion limit",
+            {
+                "Fn::Sub": [
+                    "".join(f"${{V{i}}}" for i in range(2000)),
+                    {f"V{i}": "a" for i in range(2000)},
+                ]
+            },
+            [("a" * 2000, Context(), None)],
+        ),
+        (
             "Fn::Select resolves every index a Ref can take",
             {"Fn::Select": [{"Ref": "Index"}, ["a", "b"]]},
             [
