@@ -9,7 +9,7 @@ import re
 from collections import deque
 from typing import Any
 
-from cfnlint.helpers import REGEX_DYN_REF, is_function
+from cfnlint.helpers import REGEX_DYN_REF
 from cfnlint.jsonschema import ValidationError, ValidationResult, Validator
 from cfnlint.rules.helpers import get_value_from_path
 from cfnlint.rules.jsonschema.CfnLintKeyword import CfnLintKeyword
@@ -71,22 +71,28 @@ class RestApiPathPart(CfnLintKeyword):
         ):
             if not isinstance(paths, dict):
                 continue
-            for path, item in paths.items():
+            for path in paths:
                 # OpenAPI paths start with a slash. This leaves out the x-
                 # extensions and functions such as Fn::Transform.
                 if not isinstance(path, str) or not path.startswith("/"):
                     continue
                 if REGEX_DYN_REF.match(path):
                     continue
-                if is_function(item) == ("Ref", "AWS::NoValue"):
-                    continue
                 message = self._path_error(path)
-                if message:
+                if message and self._is_kept(paths_validator, paths, path):
                     yield ValidationError(
                         message,
                         path=[*list(paths_validator.context.path.path)[depth:], path],
                         rule=self,
                     )
+
+    def _is_kept(self, validator: Validator, paths: dict[str, Any], path: str) -> bool:
+        # AWS::NoValue removes the path, directly or from the Fn::If branches
+        # that are possible under the current conditions
+        return any(
+            item is not None
+            for item, _ in get_value_from_path(validator, paths, deque([path]))
+        )
 
     def _path_error(self, path: str) -> str | None:
         # The documentation does not say that empty parts ('/', '/a/', '/a//b')

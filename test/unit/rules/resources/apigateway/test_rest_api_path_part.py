@@ -119,6 +119,57 @@ def test_invalid_body_path(key, message, rule, validator):
         ({"Fn::Transform": {"Name": "AWS::Include"}}, []),
         ({"paths": {"/{$id}": {"Ref": "AWS::NoValue"}}}, []),
         (
+            {
+                "paths": {
+                    "/{$id}": {
+                        "Fn::If": [
+                            "IsProd",
+                            {"Ref": "AWS::NoValue"},
+                            {"Ref": "AWS::NoValue"},
+                        ]
+                    }
+                }
+            },
+            [],
+        ),
+        (
+            {"paths": {"/{$id}": {"Fn::If": ["IsProd", {"Ref": "AWS::NoValue"}, {}]}}},
+            [["paths", "/{$id}"]],
+        ),
+        # The path is removed in the only branch where its parent exists
+        (
+            {
+                "paths": {
+                    "Fn::If": [
+                        "IsProd",
+                        {
+                            "/{$id}": {
+                                "Fn::If": ["IsProd", {"Ref": "AWS::NoValue"}, {}]
+                            }
+                        },
+                        {"/a": {}},
+                    ]
+                }
+            },
+            [],
+        ),
+        (
+            {
+                "paths": {
+                    "Fn::If": [
+                        "IsProd",
+                        {
+                            "/{$id}": {
+                                "Fn::If": ["IsProd", {}, {"Ref": "AWS::NoValue"}]
+                            }
+                        },
+                        {"/a": {}},
+                    ]
+                }
+            },
+            [["paths", "Fn::If", 1, "/{$id}"]],
+        ),
+        (
             {"paths": {"Fn::Transform": {"Name": "AWS::Include"}, "/{$id}": {}}},
             [["paths", "/{$id}"]],
         ),
