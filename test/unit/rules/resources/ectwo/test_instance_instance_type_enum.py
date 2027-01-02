@@ -12,6 +12,7 @@ _BY_ID = {
     "LaunchTemplateId": {"Ref": "LaunchTemplate"},
     "Version": {"Fn::GetAtt": ["LaunchTemplate", "LatestVersionNumber"]},
 }
+_LISTED = {"InstanceType": "m7a.large"}
 _BY_NAME = {"LaunchTemplateName": "my-template", "Version": "1"}
 
 
@@ -45,10 +46,47 @@ def _group(spec, overrides):
             {"Id": {"Value": {"Fn::Sub": "${LaunchTemplate}"}}},
             1,
         ),
+        ([_group(_BY_ID, [_LISTED, *_OVERRIDES])], {}, 1),
+        ([_group(_BY_ID, _OVERRIDES), _group(_BY_ID, [_LISTED])], {}, 1),
+        ([_group(_BY_ID, [{"InstanceType": {"Ref": "Type"}}])], {}, 1),
+        (
+            [
+                _group(
+                    _BY_ID,
+                    [{"InstanceType": {"Fn::If": ["C", "m7a.large", "t3.micro"]}}],
+                )
+            ],
+            {},
+            1,
+        ),
+        (
+            [
+                _group(
+                    _BY_ID,
+                    [{"InstanceType": {"Fn::FindInMap": ["M", "a", "b"]}}],
+                )
+            ],
+            {},
+            1,
+        ),
+        (
+            [
+                _group(
+                    _BY_ID,
+                    [{"Fn::If": ["C", _LISTED, {"Ref": "AWS::NoValue"}]}],
+                )
+            ],
+            {},
+            1,
+        ),
+        ([_group(_BY_ID, {"Fn::If": ["C", [_LISTED], _OVERRIDES]})], {}, 1),
     ],
 )
 def test_launch_template_instance_type(groups, outputs, expected):
     template = {
+        "Parameters": {"Type": {"Type": "String", "Default": "m7a.large"}},
+        "Conditions": {"C": {"Fn::Equals": [{"Ref": "AWS::Region"}, "us-west-1"]}},
+        "Mappings": {"M": {"a": {"b": "m7a.large"}}},
         "Resources": {
             "LaunchTemplate": {
                 "Type": "AWS::EC2::LaunchTemplate",

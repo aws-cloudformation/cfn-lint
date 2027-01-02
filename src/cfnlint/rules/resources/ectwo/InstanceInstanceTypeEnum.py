@@ -43,16 +43,28 @@ class InstanceInstanceTypeEnum(CfnLintJsonSchemaRegional):
     ) -> ValidationResult:
         path = validator.context.path.path
         if "LaunchTemplateData" in path and _is_overridden(
-            validator.cfn.template, str(path[1])
+            validator.cfn.template, str(path[1]), instance
         ):
             return
         yield from super().validate(validator, keywords, instance, schema)
 
 
-def _is_overridden(template: Any, name: str) -> bool:
+def _replaces(override: Any, instance_type: Any) -> bool:
+    """True when the override picks something other than the instance type"""
+    if not isinstance(override, dict):
+        return False
+    if "InstanceType" not in override:
+        return "InstanceRequirements" in override
+    value = override["InstanceType"]
+    # Auto Scaling rejects the group if an override names a type the region
+    # doesn't offer. A function could resolve to the same type.
+    return isinstance(value, str) and value != instance_type
+
+
+def _is_overridden(template: Any, name: str, instance_type: Any) -> bool:
     """
     True when the launch template is used, and only by Auto Scaling groups
-    whose Overrides all pick their own instance types
+    whose Overrides all pick other instance types
     """
     resources = template.get("Resources", {})
     lt_name = resources[name].get("Properties", {}).get("LaunchTemplateName")
@@ -73,11 +85,7 @@ def _is_overridden(template: Any, name: str) -> bool:
         if (
             isinstance(overrides, list)
             and overrides
-            and all(
-                isinstance(o, dict)
-                and ("InstanceType" in o or "InstanceRequirements" in o)
-                for o in overrides
-            )
+            and all(_replaces(o, instance_type) for o in overrides)
         ):
             specs.append(value.get("LaunchTemplateSpecification"))
 
