@@ -100,3 +100,24 @@ def test_wrong_types(attributes, keys):
     # the wrong type is reported, without a crash or a mismatch on top
     assert "E3012" in rule_ids
     assert rule_ids.isdisjoint({"E0002", "E3039"})
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        "[{AttributeName: !Ref AWS::StackName, KeyType: HASH}]",
+        "[{AttributeName: !If [C, id, id], KeyType: HASH}]",
+        f"{_KEYS}\n      GlobalSecondaryIndexes:"
+        " [{KeySchema: [{AttributeName: !Ref AWS::StackName}]}]",
+    ],
+    ids=["ref", "if", "ref in an index"],
+)
+def test_unknown_key_names(keys):
+    attributes = (
+        "[{AttributeName: id, AttributeType: S}, {AttributeName: b, AttributeType: S}]"
+    )
+    template = _TEMPLATE.replace("{attributes}", attributes).replace("{keys}", keys)
+    template += "Conditions:\n  C: !Equals [!Ref AWS::Region, us-east-1]\n"
+    assert not [
+        m for m in lint(template, regions=["us-east-1"]) if m.rule.id == "E3039"
+    ]

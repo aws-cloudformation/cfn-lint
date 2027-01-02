@@ -33,9 +33,8 @@ class AttributeMismatch(CloudFormationLintRule):
             if not isinstance(properties, dict):
                 continue
             attribute_name = properties.get("AttributeName")
-            if not isinstance(attribute_name, str):
-                continue
-            keys.add(attribute_name)
+            # None stands for a name that isn't known, such as a Ref
+            keys.add(attribute_name if isinstance(attribute_name, str) else None)
         return keys
 
     def _get_attribute_secondary(self, property_sets):
@@ -106,6 +105,10 @@ class AttributeMismatch(CloudFormationLintRule):
         keys = keys.union(self._get_attribute_secondary(gsi))
         keys = keys.union(self._get_attribute_secondary(lsi))
         keys = keys.union(self._get_vector_index_attributes(vector_indexes))
+
+        if None in keys:
+            self.logger.info("key schemas are not using just strings")
+            return matches
 
         if attributes != keys:
             message = (

@@ -90,6 +90,11 @@ class CacheClusterFailover(CloudFormationLintRule):
                 if c_props.get("ReplicasPerNodeGroup") is not None:
                     return results
                 num_cache_nodes = c_props.get("NumCacheClusters", 0)
+                try:
+                    num_cache_nodes = int(num_cache_nodes)
+                except (TypeError, ValueError):
+                    # the value of a function such as Ref is not known
+                    return results
                 if num_cache_nodes <= 1:
                     pathmessage = path[:] + ["NumCacheClusters"]
                     if scenario is None:
