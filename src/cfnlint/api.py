@@ -8,6 +8,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import List
 
+from cfnlint.baseline import apply_baseline
 from cfnlint.config import ConfigMixIn, ManualArgs
 from cfnlint.decode.decode import decode_str
 from cfnlint.helpers import REGION_PRIMARY, REGIONS
@@ -59,10 +60,14 @@ def lint(
 
     if isinstance(rules, (Rules, RulesCollection)):
         return list(
-            run_template_by_data(
-                template,
-                config_mixin,
-                rules,  # type: ignore
+            apply_baseline(
+                run_template_by_data(
+                    template,
+                    config_mixin,
+                    rules,  # type: ignore
+                ),
+                config_mixin.baseline_file,
+                config_mixin.generate_baseline,
             )
         )
 

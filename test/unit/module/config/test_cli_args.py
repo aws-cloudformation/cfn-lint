@@ -284,3 +284,25 @@ class TestArgsParser(BaseTestCase):
         )
         self.assertEqual(result.returncode, 0)
         self.assertEqual(result.stdout.strip(), expected_output)
+
+    def test_baseline_defaults(self):
+        """Test default baseline CLI flags"""
+
+        config = cfnlint.config.CliArgs(["-t", "template1.yaml"])
+        self.assertIsNone(config.cli_args.baseline_file)
+        self.assertFalse(config.cli_args.generate_baseline)
+
+    def test_baseline_flags(self):
+        """Test --baseline-file and --generate-baseline CLI flags"""
+
+        config = cfnlint.config.CliArgs(
+            [
+                "--baseline-file",
+                "my-baseline.json",
+                "--generate-baseline",
+                "template1.yaml",
+            ]
+        )
+        self.assertEqual(config.cli_args.baseline_file, "my-baseline.json")
+        self.assertTrue(config.cli_args.generate_baseline)
+        self.assertEqual(config.cli_args.templates, ["template1.yaml"])
