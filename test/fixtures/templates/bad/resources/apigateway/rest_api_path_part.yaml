@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Parameters:
+  Stage:
+    Type: String
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+Resources:
+  RestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        openapi: 3.0.1
+        info:
+          title: api
+          version: 1.0.0
+        paths:
+          /pets/{petId}: {}
+          /tiles/{y}.png: {}
+          /{proxy+}/items: {}
+  ConditionalRestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        openapi: 3.0.1
+        info:
+          title: conditional
+          version: 1.0.0
+        paths: !If
+          - IsProd
+          - /prod/{id}: {}
+          - /dev/{$id}: {}
+  ConditionalBody:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body: !If
+        - IsProd
+        - openapi: 3.0.1
+          info:
+            title: prod
+            version: 1.0.0
+          paths:
+            /prod/id-{id}: {}
+        - !Ref AWS::NoValue
+      Name: conditional-body
+  PlainRestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: plain
+  TwoParts:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref PlainRestApi
+      ParentId: !GetAtt PlainRestApi.RootResourceId
+      PathPart: pets/{petId}
+  ConditionalPart:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref PlainRestApi
+      ParentId: !GetAtt PlainRestApi.RootResourceId
+      PathPart: !If [IsProd, "{id}", "{$id}"]

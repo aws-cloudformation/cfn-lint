@@ -194,3 +194,10 @@ def test_get_value_from_path(name, instance, v_path, status, expected, validator
         assert result[1].context.path.path == exp[2], (
             f"Test {name!r} got {result[1].context.path.path!r}"
         )
+
+
+@pytest.mark.parametrize("condition", [[], {}, None, 1])
+def test_get_value_from_path_fn_if_condition_not_a_string(validator, condition):
+    instance = {"foo": {"Fn::If": [condition, "bar", "baz"]}}
+
+    assert list(get_value_from_path(validator, instance, deque(["foo"]))) == []
