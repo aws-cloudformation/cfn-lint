@@ -1,0 +1,23 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Resources:
+  MiddlewareRestAPI:
+    Type: AWS::Serverless::Api
+    Properties:
+      Auth:
+        ApiKeyRequired: true
+      StageName: api-middleware
+      DefinitionBody:
+        openapi: 3.0.1
+        info:
+          title: API Middleware
+          version: 1.0.0
+        paths:
+          /clients/membership/{$clientId}:
+            get:
+              responses:
+                "200":
+                  description: 200 response
+              x-amazon-apigateway-integration:
+                passthroughBehavior: when_no_match
+                type: mock

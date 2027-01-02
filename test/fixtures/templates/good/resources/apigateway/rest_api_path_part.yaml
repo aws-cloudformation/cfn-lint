@@ -1,0 +1,104 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Parameters:
+  Part:
+    Type: String
+    Default: "{id}"
+    AllowedValues:
+      - "{id}"
+      - items
+  Stage:
+    Type: String
+Conditions:
+  IsProd: !Equals [!Ref Stage, prod]
+Resources:
+  RestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        openapi: 3.0.1
+        info:
+          title: api
+          version: 1.0.0
+        x-paths:
+          /{$ignored}: {}
+        paths:
+          x-vendor-$extension: {}
+          /: {}
+          /pets/: {}
+          /pets/{petId}: {}
+          /pets/{pet-id}/v1.0_a,b:batch-get: {}
+          /a//b: {}
+          /{proxy+}: {}
+          /removed/{$id}: !Ref AWS::NoValue
+  ConditionalRestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Body:
+        openapi: 3.0.1
+        info:
+          title: conditional
+          version: 1.0.0
+        paths: !If
+          - IsProd
+          - /prod/{id}: {}
+          - Fn::Transform:
+              Name: AWS::Include
+              Parameters:
+                Location: s3://bucket/paths.yaml
+  SamApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      StageName: prod
+      DefinitionBody:
+        openapi: 3.0.1
+        info:
+          title: sam
+          version: 1.0.0
+        paths:
+          /clients/membership/{clientId}: {}
+  # HTTP APIs have their own path rules
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Body:
+        openapi: 3.0.1
+        info:
+          title: http
+          version: 1.0.0
+        paths:
+          /tiles/{y}.png: {}
+  PlainRestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: plain
+  Literal:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref PlainRestApi
+      ParentId: !GetAtt PlainRestApi.RootResourceId
+      PathPart: v1.0_a,b:batch-get
+  Greedy:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref PlainRestApi
+      ParentId: !Ref Literal
+      PathPart: "{proxy+}"
+  FromParameter:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref PlainRestApi
+      ParentId: !GetAtt PlainRestApi.RootResourceId
+      PathPart: !Ref Part
+  Unresolved:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref PlainRestApi
+      ParentId: !GetAtt PlainRestApi.RootResourceId
+      PathPart: !Sub "${Stage}-api"
+  Dynamic:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref PlainRestApi
+      ParentId: !GetAtt PlainRestApi.RootResourceId
+      PathPart: "{{resolve:ssm:/api/part}}"
