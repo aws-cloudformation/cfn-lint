@@ -424,6 +424,19 @@ class ProviderSchemaManager:
             )
             return 2
 
+        if not pending_metadata:
+            LOGGER.debug("No schema ETag returned; cache metadata was not updated")
+
+        try:
+            version_content = get_url_content(_VERSION_URL)
+            with open(cache_dir / "version.json", "w", encoding="utf-8") as vf:
+                vf.write(version_content)
+        except Exception:
+            # A fresh process may still prefer the bundled schemas without the
+            # new date. Let the next ordinary update retry the download.
+            pending_metadata = None
+            LOGGER.debug("Could not install version.json; preserving cache metadata")
+
         if pending_metadata:
             try:
                 save_metadata(*pending_metadata)
@@ -434,15 +447,6 @@ class ProviderSchemaManager:
                     e,
                 )
                 return 2
-        else:
-            LOGGER.debug("No schema ETag returned; cache metadata was not updated")
-
-        try:
-            version_content = get_url_content(_VERSION_URL)
-            with open(cache_dir / "version.json", "w", encoding="utf-8") as vf:
-                vf.write(version_content)
-        except Exception:
-            LOGGER.debug("Could not download version.json")
 
         self._providers_dir = providers_dir
         self._resources_dir = resources_dir
