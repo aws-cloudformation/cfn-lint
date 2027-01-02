@@ -105,11 +105,20 @@ class TestFormat(unittest.TestCase):
         self.assertIsNone(
             cfn_format_checker.check("1970-01-01T00:00:00.000Z", "date-time")
         )
+        self.assertIsNone(
+            cfn_format_checker.check("1970-01-01T00:00:00+00:00", "date-time")
+        )
+        self.assertIsNone(
+            cfn_format_checker.check("1970-01-01T00:00:00-05:00", "date-time")
+        )
         self.assertIsNone(cfn_format_checker.check({"foo": "bar"}, "date-time"))
         with self.assertRaises(FormatError):
             cfn_format_checker.check("foo", "date-time")
+        with self.assertRaises(FormatError):
+            cfn_format_checker.check("1970-01-01T00:00:00++00:00", "date-time")
 
         self.assertIsNone(cfn_format_checker.check("00:00:00.000Z", "time"))
+        self.assertIsNone(cfn_format_checker.check("00:00:00+01:00", "time"))
         self.assertIsNone(cfn_format_checker.check({"foo": "bar"}, "time"))
         with self.assertRaises(FormatError):
             cfn_format_checker.check("foo", "time")
