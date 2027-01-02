@@ -26,6 +26,11 @@ def rule():
             [],
         ),
         (
+            "Valid Metadata with decimal numbers",
+            {"Version": 1.4, "Nested": {"x": -271.5}, "Weights": [0.2, 1]},
+            [],
+        ),
+        (
             "Wrong type",
             [],
             [
@@ -43,8 +48,8 @@ def rule():
             [
                 ValidationError(
                     "None is not of type "
-                    "'string', 'integer', 'object', "
-                    "'array', 'boolean'",
+                    "'string', 'integer', 'number', "
+                    "'object', 'array', 'boolean'",
                     validator="type",
                     schema_path=deque(["additionalProperties", "type"]),
                     path=deque(["foo"]),
