@@ -136,17 +136,18 @@ def test_invalid_body_path(key, message, rule, validator):
             {"paths": {"/{$id}": {"Fn::If": ["IsProd", {"Ref": "AWS::NoValue"}, {}]}}},
             [["paths", "/{$id}"]],
         ),
+        # E1028 reports the condition, the other paths are still checked
+        (
+            {"paths": {"/{$a}": {"Fn::If": [[], {}, {}]}, "/{$b}": {}}},
+            [["paths", "/{$b}"]],
+        ),
         # The path is removed in the only branch where its parent exists
         (
             {
                 "paths": {
                     "Fn::If": [
                         "IsProd",
-                        {
-                            "/{$id}": {
-                                "Fn::If": ["IsProd", {"Ref": "AWS::NoValue"}, {}]
-                            }
-                        },
+                        {"/{$id}": {"Fn::If": ["IsProd", {"Ref": "AWS::NoValue"}, {}]}},
                         {"/a": {}},
                     ]
                 }
@@ -158,11 +159,7 @@ def test_invalid_body_path(key, message, rule, validator):
                 "paths": {
                     "Fn::If": [
                         "IsProd",
-                        {
-                            "/{$id}": {
-                                "Fn::If": ["IsProd", {}, {"Ref": "AWS::NoValue"}]
-                            }
-                        },
+                        {"/{$id}": {"Fn::If": ["IsProd", {}, {"Ref": "AWS::NoValue"}]}},
                         {"/a": {}},
                     ]
                 }

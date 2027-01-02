@@ -19,6 +19,8 @@ def _get_relationship_fn_if(
     if not isinstance(value, list) or len(value) != 3:
         return
     condition = value[0]
+    if not isinstance(condition, str):
+        return
 
     for i in [1, 2]:
         try:
